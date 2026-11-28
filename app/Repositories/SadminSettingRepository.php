@@ -96,29 +96,20 @@ class SadminSettingRepository extends BaseRepository
                 'send_registration_mail',
                 'show_landing_page',
                 'default_country_code',
+                'email_verification',
             ]);
+
+            if (array_key_exists('email_verification', $settingInputArray)) {
+                $settingInputArray['email_verification'] = filter_var($settingInputArray['email_verification'], FILTER_VALIDATE_BOOLEAN) ? "1" : "0";
+            }
 
             foreach ($settingInputArray as $key => $value) {
                 SadminSetting::updateOrCreate(
                     ['key' => $key],
                     ['value' => $value]
                 );
-                // $setting = SadminSetting::where('key', $key)->first();
-                // if ($setting === null) {
-                //     SadminSetting::create(['key' => $key, 'value' => $value]);
-                // } else {
-                //     if ($key == 'show_version_on_footer' || $key == 'show_app_name_in_sidebar') {
-                //         if (empty($value)) {
-                //             $setting->update(['value' => false]);
-                //         }
-                //     }
-                //     if ($setting) {
-                //         $setting->update(['value' => $value]);
-                //     } else {
-                //         SadminSetting::create(['key' => $key, 'value' => $value]);
-                //     }
-                // }
             }
+            isEmailVerificationEnabled(true);
             DB::commit();
 
             return $input;

@@ -267,23 +267,42 @@ if (! function_exists('currentTenantId')) {
 
 if (! function_exists('getSadminSettingValue')) {
     /**
+     * @param string $keyName
+     * @param bool $refresh
      * @return mixed
      */
-    function getSadminSettingValue($keyName)
+    function getSadminSettingValue($keyName, bool $refresh = false)
     {
         $key = 'sadmin-setting' . '-' . $keyName;
 
-        static $sadminSettingValues;
+        static $sadminSettingValues = [];
 
-        if (isset($sadminSettingValues[$key])) {
-            return $sadminSettingValues[$key];
+        if ($refresh || ! array_key_exists($key, $sadminSettingValues)) {
+            /** @var SadminSetting $sadminSetting */
+            $sadminSetting = SadminSetting::where('key', '=', $keyName)->first();
+            $sadminSettingValues[$key] = $sadminSetting->value ?? null;
         }
 
-        /** @var SadminSetting $sadminSetting */
-        $sadminSetting = SadminSetting::where('key', '=', $keyName)->first();
-        $sadminSettingValues[$key] = $sadminSetting->value ?? null;
-
         return $sadminSettingValues[$key];
+    }
+}
+
+if (! function_exists('isEmailVerificationEnabled')) {
+    /**
+     * Check whether global email verification is required by Super Admin setting.
+     * Default: true (enabled).
+     *
+     * @param bool $refresh
+     * @return bool
+     */
+    function isEmailVerificationEnabled(bool $refresh = false): bool
+    {
+        $val = getSadminSettingValue('email_verification', $refresh);
+        if ($val === null) {
+            return true;
+        }
+
+        return filter_var($val, FILTER_VALIDATE_BOOLEAN);
     }
 }
 function getPayPalSupportedCurrencies()

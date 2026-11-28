@@ -29,5 +29,10 @@ class AppServiceProvider extends ServiceProvider
         if ($this->app->environment('production') && str_starts_with((string) config('app.url'), 'https://')) {
             URL::forceScheme('https');
         }
+
+        // Register global queue/bus middleware to enforce operational quiescence across all workers
+        \Illuminate\Support\Facades\Bus::pipeThrough([
+            \App\Jobs\Middleware\RestoreQuiescenceQueueMiddleware::class,
+        ]);
     }
 }

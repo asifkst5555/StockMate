@@ -78,7 +78,7 @@ class AuthController extends AppBaseController
         if (empty($email) or empty($password)) {
             return $this->sendError('username and password required', 422);
         }
-        $user = User::whereRaw('lower(email) = ?', [strtolower($email)])->first();
+        $user = User::withoutGlobalScope('tenant')->whereRaw('lower(email) = ?', [strtolower($email)])->first();
         
         if (empty($user)) {
             return $this->sendError(__('messages.error.invalid_username_password'), 422);
@@ -90,7 +90,7 @@ class AuthController extends AppBaseController
             return $this->sendError(__('messages.error.invalid_username_password'), 422);
         }
 
-        if ($user->email_verified_at == null) {
+        if (isEmailVerificationEnabled() && $user->email_verified_at == null) {
             return $this->sendError(__('messages.error.email_not_verified'), 422);
         }
 
@@ -141,7 +141,7 @@ class AuthController extends AppBaseController
             ->whereRaw('lower(email) = ?', [strtolower($targetEmail)])
             ->first();
 
-        if (! $user || ! $user->status || $user->email_verified_at === null) {
+        if (! $user || ! $user->status || (isEmailVerificationEnabled() && $user->email_verified_at === null)) {
             return $this->sendError('Demo login is currently unavailable.', 422);
         }
 
@@ -212,7 +212,7 @@ class AuthController extends AppBaseController
         $targetEmail = $allowedAccounts[$validated['role']];
         $user = User::withoutGlobalScopes()->whereRaw('lower(email) = ?', [strtolower($targetEmail)])->first();
 
-        if (! $user || ! $user->status || $user->email_verified_at === null) {
+        if (! $user || ! $user->status || (isEmailVerificationEnabled() && $user->email_verified_at === null)) {
             return $this->sendError('Predefined local account is unavailable.', 422);
         }
 
@@ -294,11 +294,17 @@ class AuthController extends AppBaseController
 
             $sadminSettingRow = SadminSetting::where('key', 'send_registration_mail')->first();
             $sadminSetting = $sadminSettingRow ? filter_var($sadminSettingRow->value, FILTER_VALIDATE_BOOLEAN) : true;
-            if ($sadminSetting) {
-                $user->sendEmailVerificationNotification();
+            if (isEmailVerificationEnabled()) {
+                if ($sadminSetting) {
+                    $user->sendEmailVerificationNotification();
+                } else {
+                    $user->email_verified_at = now();
+                    $user->save();
+                }
             } else {
-                $user->email_verified_at = now();
-                $user->save();
+                if ($sadminSetting) {
+                    $user->sendEmailVerificationNotification();
+                }
             }
 
             App::make(AdminRepository::class)->defaultSettings($tenant->id);

@@ -58,3 +58,5 @@ Homestead.yaml
 !/public/mix-manifest.json
 !/public/barcode-images
 !/public/import_demo_files
+.secrets/
+storage/backups/

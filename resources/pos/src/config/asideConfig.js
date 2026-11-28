@@ -492,6 +492,7 @@ export const userMenu = [
             { title: "receipt-settings.title" },
             { title: "taxes.title" },
             { title: "pos.settings.title" },
+            { title: "backup.restore.title" },
         ],
         items: [
             {
@@ -513,6 +514,10 @@ export const userMenu = [
             {
                 title: getFormattedMessage("pos.settings.title"),
                 to: "/app/user/pos-settings",
+            },
+            {
+                title: getFormattedMessage("backup.restore.title"),
+                to: "/app/user/backup-restore",
             },
         ],
     },

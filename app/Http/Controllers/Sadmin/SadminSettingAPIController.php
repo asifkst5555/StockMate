@@ -44,12 +44,14 @@ class SadminSettingAPIController extends AppBaseController
             'send_registration_mail',
             'show_landing_page',
             'default_country_code',
+            'email_verification',
         ];
         $settings = SadminSetting::whereIn('key', $keyName)->pluck('value', 'key')->toArray();
         $settings['app_logo'] = getAppLogoUrl();
         $settings['app_favicon'] = getAppFaviconUrl();
         $settings['send_registration_mail'] = isset($settings['send_registration_mail']) ? $settings['send_registration_mail'] : "true";
         $settings['show_landing_page'] = isset($settings['show_landing_page']) ? $settings['show_landing_page'] : 1;
+        $settings['email_verification'] = isset($settings['email_verification']) ? (filter_var($settings['email_verification'], FILTER_VALIDATE_BOOLEAN) ? "1" : "0") : "1";
 
         return $this->sendResponse(
             new SettingResource(['type' => 'settings', 'attributes' => $settings]),

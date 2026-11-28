@@ -15,6 +15,7 @@ use App\Http\Controllers\Sadmin\PlanAPIController;
 use App\Http\Controllers\Sadmin\SadminSettingAPIController;
 use App\Http\Controllers\Sadmin\StepAPIController;
 use App\Http\Controllers\Sadmin\SubscriptionAPIController;
+use App\Http\Controllers\Sadmin\SystemBackupController;
 use App\Http\Controllers\Sadmin\TestimonialAPIController;
 use App\Http\Controllers\Sadmin\WhyChooseUsAPIController;
 use Illuminate\Support\Facades\Route;
@@ -111,4 +112,12 @@ Route::middleware(['auth:sanctum', 'role:superadmin', 'verified', 'active_user']
     Route::resource('steps', StepAPIController::class)->only(['index', 'update']);
     Route::resource('features', FeatureAPIController::class)->only(['index', 'update']);
     Route::resource('faqs', FaqAPIController::class)->only(['index', 'store', 'show', 'update', 'destroy']);
+
+    // Super Admin Full System Backup (Phase 2A - Backup & Verification Only)
+    Route::get('system-backups', [SystemBackupController::class, 'index'])->name('sadmin.system-backups.index');
+    Route::post('system-backups', [SystemBackupController::class, 'store'])->name('sadmin.system-backups.store');
+    Route::get('system-backups/{systemBackup}', [SystemBackupController::class, 'show'])->name('sadmin.system-backups.show');
+    Route::get('system-backups/{systemBackup}/download', [SystemBackupController::class, 'download'])->name('sadmin.system-backups.download');
+    Route::post('system-backups/{systemBackup}/verify', [SystemBackupController::class, 'verify'])->name('sadmin.system-backups.verify');
+    Route::delete('system-backups/{systemBackup}', [SystemBackupController::class, 'destroy'])->name('sadmin.system-backups.destroy');
 });

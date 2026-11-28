@@ -33,6 +33,7 @@ use App\Http\Controllers\API\QuotationAPIController;
 use App\Http\Controllers\API\VariationAPIController;
 use App\Http\Controllers\API\WarehouseAPIController;
 use App\Http\Controllers\API\AdjustmentAPIController;
+use App\Http\Controllers\API\StoreBackupController;
 use App\Http\Controllers\API\CouponCodeAPIController;
 use App\Http\Controllers\API\SaleReturnAPIController;
 use App\Http\Controllers\API\SmsSettingAPIController;
@@ -83,6 +84,15 @@ Route::middleware(['auth:sanctum', 'verified', 'active_user'])->group(function (
         Route::resource('stores', StoreAPIController::class);
         Route::post('change-store/{store}', [StoreAPIController::class, 'changeStore']);
         Route::post('change-status/{store}', [StoreAPIController::class, 'changeStatus']);
+
+        // Store-wise Backup & Restore (Store Admin)
+        Route::get('store-backups', [StoreBackupController::class, 'index'])->name('store-backups.index');
+        Route::post('store-backups', [StoreBackupController::class, 'store'])->name('store-backups.store');
+        Route::get('store-backups/{backup}/download', [StoreBackupController::class, 'download'])->name('store-backups.download');
+        Route::post('store-backups/dry-run', [StoreBackupController::class, 'dryRun'])->name('store-backups.dry-run');
+        Route::post('store-backups/restore', [StoreBackupController::class, 'restore'])->name('store-backups.restore');
+        Route::get('store-backups/audits', [StoreBackupController::class, 'audits'])->name('store-backups.audits');
+        Route::delete('store-backups/{backup}', [StoreBackupController::class, 'destroy'])->name('store-backups.destroy');
 
         Route::middleware(['permission:manage_brands', 'plan_feature:inventory_management'])->group(function () {
             Route::post('/brands', [BrandAPIController::class, 'store']);

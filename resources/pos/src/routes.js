@@ -22,6 +22,7 @@ import CreateProduct from "./components/product/CreateProduct";
 import EditProduct from "./components/product/EditProduct";
 import ProductDetail from "./components/product/ProductDetail";
 import Settings from "./components/settings/Settings";
+import StoreBackup from "./components/store_backup/StoreBackup";
 import ExpenseCategory from "./components/expense-category/ExpenseCategory";
 import Expenses from "./components/expense/Expenses";
 import CreateExpense from "./components/expense/CreateExpense";
@@ -99,6 +100,7 @@ import EditAdminUser from "./components/admin/users/EditAdminUser";
 import CreatePlan from "./components/admin/plans/CreatePlan";
 import EditPlan from "./components/admin/plans/EditPlan";
 import PaymentSettings from "./components/admin/AdminSettings/PaymentSettings";
+import AuthSettings from "./components/admin/AdminSettings/AuthSettings";
 import ManageSubscription from "./components/manage-subscription";
 import UpgradePlan from "./components/manage-subscription/upgrade-plan";
 import ComparePlan from "./components/manage-subscription/ComparePlan";
@@ -307,6 +309,11 @@ export const route = [
     {
         path: "dual-screen-settings",
         ele: <DualScreenSetting />,
+        permission: Permissions.MANAGE_SETTING,
+    },
+    {
+        path: "backup-restore",
+        ele: <StoreBackup />,
         permission: Permissions.MANAGE_SETTING,
     },
     {
@@ -760,6 +767,11 @@ export const adminRoute = [
     {
         path: "mail-settings",
         ele: <MailSettings />,
+        permission: "",
+    },
+    {
+        path: "auth-settings",
+        ele: <AuthSettings />,
         permission: "",
     },
     {

@@ -24,6 +24,7 @@ const SystemSettings = ({ fetchAdminSettings, adminSetting, updateAdminSettings,
         show_app_name_in_sidebar: false,
         currency: "",
         send_registration_mail: true,
+        email_verification: true,
         show_landing_page: "1",
         default_country_code: ""
     });
@@ -65,6 +66,7 @@ const SystemSettings = ({ fetchAdminSettings, adminSetting, updateAdminSettings,
                 show_version_on_footer: adminSetting?.attributes?.show_version_on_footer == "true" || adminSetting?.attributes?.show_version_on_footer == "1" ? true : false,
                 show_app_name_in_sidebar: adminSetting?.attributes?.show_app_name_in_sidebar == "true" || adminSetting?.attributes?.show_app_name_in_sidebar == "1" ? true : false,
                 send_registration_mail: adminSetting?.attributes?.send_registration_mail == "true" || adminSetting?.attributes?.send_registration_mail == "1" ? true : false,
+                email_verification: adminSetting?.attributes?.email_verification == "1" || adminSetting?.attributes?.email_verification == "true" || adminSetting?.attributes?.email_verification === undefined ? true : false,
                 show_landing_page: adminSetting?.attributes?.show_landing_page == "true" || adminSetting?.attributes?.show_landing_page == "1" ? "1" : "0",
                 default_country_code: matchingCountry ? {
                     value: matchingCountry.countryCode,
@@ -86,6 +88,7 @@ const SystemSettings = ({ fetchAdminSettings, adminSetting, updateAdminSettings,
             show_app_name_in_sidebar: adminSetting?.attributes?.show_app_name_in_sidebar === "true" ? true : false,
             currency: Number(adminSetting?.attributes?.admin_default_currency),
             send_registration_mail: adminSetting?.attributes?.send_registration_mail === "true" ? true : false,
+            email_verification: adminSetting?.attributes?.email_verification === "1" || adminSetting?.attributes?.email_verification === "true" || adminSetting?.attributes?.email_verification === undefined ? true : false,
             show_landing_page: adminSetting?.attributes?.show_landing_page === "1" ? "1" : "0",
             default_country_code: adminSetting?.attributes?.default_country_code,
         };
@@ -99,6 +102,7 @@ const SystemSettings = ({ fetchAdminSettings, adminSetting, updateAdminSettings,
             settingValue.show_app_name_in_sidebar === originalSettings.show_app_name_in_sidebar &&
             settingValue.currency?.value === originalSettings.currency &&
             settingValue.send_registration_mail === originalSettings.send_registration_mail &&
+            settingValue.email_verification === originalSettings.email_verification &&
             settingValue.show_landing_page === originalSettings.show_landing_page &&
             settingValue.default_country_code?.value?.toLowerCase() === originalSettings.default_country_code?.toLowerCase();
 
@@ -186,6 +190,7 @@ const SystemSettings = ({ fetchAdminSettings, adminSetting, updateAdminSettings,
         formData.append("admin_default_currency", data.currency.value);
         formData.append("footer", data.footer);
         formData.append("send_registration_mail", data.send_registration_mail);
+        formData.append("email_verification", data.email_verification ? "1" : "0");
         formData.append("show_landing_page", data.show_landing_page);
         if (data.default_country_code) {
             formData.append("default_country_code", data.default_country_code.value.toLowerCase());
@@ -358,11 +363,36 @@ const SystemSettings = ({ fetchAdminSettings, adminSetting, updateAdminSettings,
                     </div>
                 </div>
                 <div className="col-lg-6 mb-3">
+                    <label className="form-label d-flex align-items-center">
+                        {getFormattedMessage("email-verification.title")}:
+                        <span className={`badge ms-2 ${settingValue.email_verification ? "bg-light-success text-success" : "bg-light-warning text-warning"}`}>
+                            {settingValue.email_verification ? getFormattedMessage("email-verification.enabled.badge") : getFormattedMessage("email-verification.disabled.badge")}
+                        </span>
+                    </label>
+                    <div className="form-check form-switch">
+                        <input
+                            className="form-check-input"
+                            type="checkbox"
+                            name="email_verification"
+                            checked={settingValue.email_verification}
+                            onChange={(e) => {
+                                setSettingValue(prev => ({
+                                    ...prev,
+                                    email_verification: e.target.checked
+                                }));
+                                setDisable(false);
+                            }}
+                        />
+                        <label className="form-check-label text-muted fs-7">
+                            {getFormattedMessage("email-verification.description")}
+                        </label>
+                    </div>
+                </div>
+                <div className="col-lg-6 mb-3">
                     <label className="form-label">
                         {getFormattedMessage(
                             "send.registration.mail.title"
-                        )}
-                        :
+                        )}:
                     </label>
                     <div className="form-check form-switch">
                         <input

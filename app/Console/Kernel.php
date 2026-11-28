@@ -20,15 +20,18 @@ class Kernel extends ConsoleKernel
         $schedule->command('queue:work database --stop-when-empty --max-time=50 --timeout=45 --tries=3 --backoff=10')
             ->everyMinute()
             ->withoutOverlapping(2)
+            ->when(fn () => !app(\App\Services\RestoreOperationalGuard::class)->isQuiescingOrQuiesced())
             ->appendOutputTo(storage_path('logs/queue-cron.log'));
 
         $schedule->command('queue:prune-failed --hours=168')
             ->dailyAt('02:30')
-            ->withoutOverlapping(10);
+            ->withoutOverlapping(10)
+            ->when(fn () => !app(\App\Services\RestoreOperationalGuard::class)->isQuiescingOrQuiesced());
 
         $schedule->command('sanctum:prune-expired --hours=24')
             ->dailyAt('03:00')
-            ->withoutOverlapping(10);
+            ->withoutOverlapping(10)
+            ->when(fn () => !app(\App\Services\RestoreOperationalGuard::class)->isQuiescingOrQuiesced());
     }
 
     /**

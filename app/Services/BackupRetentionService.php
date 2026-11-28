@@ -19,20 +19,17 @@ class BackupRetentionService
 
     protected RestoreWriterLock $lock;
     protected RestoreOperationalGuard $guard;
-    protected SystemRestoreCrashRecoveryService $recoveryService;
     protected string $journalsDir;
     protected string $systemBackupDir;
 
     public function __construct(
         ?RestoreWriterLock $lock = null,
         ?RestoreOperationalGuard $guard = null,
-        ?SystemRestoreCrashRecoveryService $recoveryService = null,
         ?string $journalsDir = null,
         ?string $systemBackupDir = null
     ) {
         $this->lock = $lock ?? new RestoreWriterLock();
         $this->guard = $guard ?? new RestoreOperationalGuard();
-        $this->recoveryService = $recoveryService ?? new SystemRestoreCrashRecoveryService();
         $this->journalsDir = $journalsDir ? rtrim($journalsDir, '/') : storage_path('app/private/journals');
         $this->systemBackupDir = $systemBackupDir ? rtrim($systemBackupDir, '/') : storage_path('app/backups/system');
     }

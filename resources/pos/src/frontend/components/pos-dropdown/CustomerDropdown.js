@@ -6,6 +6,7 @@ import { fetchAllCustomer } from "../../../store/action/customerAction";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faUserPlus } from "@fortawesome/free-solid-svg-icons";
 import { getFormattedMessage } from "../../../shared/sharedMethod";
+import { posSelectStyles, posSelectTheme } from "../../shared/posSelectTheme";
 
 const CustomerDropDown = (props) => {
     const {
@@ -43,7 +44,10 @@ const CustomerDropDown = (props) => {
     };
 
     return (
-        <div className="select-box col-6 ps-3 px-1 position-relative">
+        <div
+            className="select-box col-6 ps-3 px-1 position-relative"
+            title={selectedCustomerOption?.label || "Choose Customer"}
+        >
             <InputGroup className="flex-nowrap">
                 <InputGroup.Text
                     id="basic-addon1"
@@ -61,8 +65,13 @@ const CustomerDropDown = (props) => {
                         getFormattedMessage("no-option.label")
                     }
                     filterOption={filterOptions}
+                    theme={posSelectTheme}
+                    styles={posSelectStyles}
                 />
                 <Button
+                    type="button"
+                    title="Add Customer"
+                    aria-label="Add Customer"
                     onClick={() => customerModel(true)}
                     className="position-absolute"
                 >

@@ -15,6 +15,7 @@ import { toastType } from "../../../constants";
 import productImage from "../../../assets/images/brand_logo.png";
 import apiConfig from "../../../config/apiConfig";
 import { prepareCartArray } from "../../shared/PrepareCartArray";
+import { resolvePosAudioUrl } from "../../shared/SharedMethod";
 
 const ProductSearchbar = (props) => {
     const {
@@ -320,7 +321,7 @@ const ProductSearchbar = (props) => {
             className="position-relative my-3 search-bar col-xxl-8 col-lg-12 col-12"
             onKeyDown={handleKeyDown}
         >
-            <audio ref={clickAudioRef} src={settings?.attributes?.click_audio} preload="auto" />
+            <audio ref={clickAudioRef} src={resolvePosAudioUrl(settings?.attributes?.click_audio)} preload="auto" />
             <ReactSearchAutocomplete
                 placeholder={placeholderText("pos-globally.search.field.label")}
                 items={filterProduct}

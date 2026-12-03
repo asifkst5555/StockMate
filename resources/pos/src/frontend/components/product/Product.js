@@ -11,6 +11,17 @@ import {
 } from "../../../shared/sharedMethod";
 import { toastType } from "../../../constants";
 import Skelten from "../../../shared/components/loaders/Skelten";
+import { resolvePosAudioUrl } from "../../shared/SharedMethod";
+import { normalizeOptionalPrice } from "../../shared/PosMultiPriceHelpers";
+
+const ALLOWED_GRID_COLUMNS = [2, 3, 4, 5, 6];
+const DEFAULT_GRID_COLUMNS = 6;
+
+export const resolvePosGridColumns = (settings) => {
+    const raw = settings?.attributes?.pos_grid_columns;
+    const parsed = parseInt(raw, 10);
+    return ALLOWED_GRID_COLUMNS.includes(parsed) ? parsed : DEFAULT_GRID_COLUMNS;
+};
 
 const Product = (props) => {
     const {
@@ -250,11 +261,38 @@ const Product = (props) => {
                                     "1pc"}
                             </span>
                         </div>
+                        {(normalizeOptionalPrice(product.attributes?.showroom_price) !== null ||
+                            normalizeOptionalPrice(product.attributes?.wholesale_price) !== null) && (
+                            <div className="d-flex flex-wrap gap-1 mt-1" style={{ fontSize: "0.7rem" }}>
+                                {normalizeOptionalPrice(product.attributes?.showroom_price) !== null && (
+                                    <span className="badge bg-light-info text-info">
+                                        SR:{" "}
+                                        {currencySymbolHandling(
+                                            allConfigData,
+                                            settings.attributes && settings.attributes.currency_symbol,
+                                            product.attributes.showroom_price
+                                        )}
+                                    </span>
+                                )}
+                                {normalizeOptionalPrice(product.attributes?.wholesale_price) !== null && (
+                                    <span className="badge bg-light-success text-success">
+                                        WS:{" "}
+                                        {currencySymbolHandling(
+                                            allConfigData,
+                                            settings.attributes && settings.attributes.currency_symbol,
+                                            product.attributes.wholesale_price
+                                        )}
+                                    </span>
+                                )}
+                            </div>
+                        )}
                     </Card.Body>
                 </Card>
             </div>
         );
     };
+
+    const gridColumns = resolvePosGridColumns(settings);
 
     return (
         <div
@@ -264,8 +302,12 @@ const Product = (props) => {
                     : ""
                 } product-list-block pt-1`}
         >
-            <audio ref={clickAudioRef} src={settings?.attributes?.click_audio} preload="auto" />
-            <div className="d-flex flex-wrap product-list-block__product-block w-100">
+            <audio ref={clickAudioRef} src={resolvePosAudioUrl(settings?.attributes?.click_audio)} preload="auto" />
+            <div
+                className="product-list-block__product-block w-100"
+                data-grid-columns={gridColumns}
+                style={{ "--pos-grid-columns": gridColumns }}
+            >
                 {posFilterProduct && posFilterProduct.length === 0 ? (
                     isLoading ? (
                         <Skelten />

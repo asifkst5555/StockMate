@@ -1,6 +1,7 @@
 import React from "react";
 import { Modal, Table, Image } from "react-bootstrap";
 import { calculateProductCost } from "../../shared/SharedMethod";
+import { formatPriceTypeLabel } from "../../shared/PosMultiPriceHelpers";
 import {
     currencySymbolHandling,
     getFormattedDate,
@@ -175,6 +176,9 @@ const PaymentSlipModal = (props) => {
                                 <div className="p-0">
                                     {productName.name}{" "}
                                     {parseInt(settings?.attributes?.show_product_code) === 1 ? <span>({productName.code})</span> : ''}
+                                    {formatPriceTypeLabel(productName.price_type) ? (
+                                        <span> [{formatPriceTypeLabel(productName.price_type)}]</span>
+                                    ) : null}
                                 </div>
                                 {settings?.attributes?.show_tax === "1" && <div className="d-flex justify-content-between">
                                     <p className="m-0 ws-6">{getFormattedMessage("price.title")}: {currencySymbolHandling(allConfigData, currency, productName.product_price)}</p>

@@ -1,14 +1,66 @@
-import React, { useEffect, useState } from 'react'
-import MasterLayout from '../MasterLayout'
-import HeaderTitle from '../header/HeaderTitle'
-import { getFormattedMessage, placeholderText } from '../../shared/sharedMethod'
-import TabTitle from '../../shared/tab-title/TabTitle'
-import { useDispatch, useSelector } from 'react-redux'
-import { editPosSetting, fetchPosSetting } from '../../store/action/posSettingAction'
-import { OverlayTrigger, Tooltip } from 'react-bootstrap'
-import { faQuestionCircle } from '@fortawesome/free-solid-svg-icons'
-import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import MasterLayout from '../MasterLayout';
+import HeaderTitle from '../header/HeaderTitle';
+import { getFormattedMessage, placeholderText } from '../../shared/sharedMethod';
+import TabTitle from '../../shared/tab-title/TabTitle';
+import { useDispatch, useSelector } from 'react-redux';
+import { editPosSetting, fetchPosSetting } from '../../store/action/posSettingAction';
+import { Modal, OverlayTrigger, Tooltip } from 'react-bootstrap';
+import { faQuestionCircle } from '@fortawesome/free-solid-svg-icons';
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import './PosSetting.css';
 
+export const ALLOWED_GRID_COLUMNS = [2, 3, 4, 5, 6];
+
+export const POS_DISPLAY_DEFAULTS = {
+    pos_grid_columns: 6,
+    pos_show_product_image: true,
+    pos_show_product_name: true,
+    pos_show_product_price: true,
+    pos_show_stock_badge: true,
+    pos_show_sku: false,
+    pos_show_brand: true,
+    pos_show_category_filter: true,
+    pos_show_brand_filter: true,
+};
+
+export const POS_PRODUCT_INFO_FIELDS = [
+    { key: 'pos_show_product_image', label: 'Product Image' },
+    { key: 'pos_show_product_name', label: 'Product Name' },
+    { key: 'pos_show_product_price', label: 'Product Price' },
+    { key: 'pos_show_stock_badge', label: 'Stock Badge' },
+    { key: 'pos_show_sku', label: 'SKU / Barcode' },
+    { key: 'pos_show_brand', label: 'Brand Name' },
+];
+
+export const POS_FILTER_FIELDS = [
+    { key: 'pos_show_category_filter', label: 'Category Filter' },
+    { key: 'pos_show_brand_filter', label: 'Brand Filter' },
+];
+
+const parseBoolSetting = (value, fallback) => {
+    if (value === undefined || value === null || value === '') {
+        return fallback;
+    }
+    if (typeof value === 'boolean') {
+        return value;
+    }
+    const normalized = String(value).trim().toLowerCase();
+    if (normalized === 'true' || normalized === '1') {
+        return true;
+    }
+    if (normalized === 'false' || normalized === '0') {
+        return false;
+    }
+    return fallback;
+};
+
+const parseGridColumns = (value) => {
+    const parsed = parseInt(value, 10);
+    return ALLOWED_GRID_COLUMNS.includes(parsed)
+        ? parsed
+        : POS_DISPLAY_DEFAULTS.pos_grid_columns;
+};
 
 const PosSetting = () => {
     const dispatch = useDispatch();
@@ -16,39 +68,133 @@ const PosSetting = () => {
 
     const [posSettingValue, setPosSettingValue] = useState({
         enable_pos_click_audio: false,
-        click_audio: "",
+        click_audio: '',
         show_pos_stock_product: false,
+        ...POS_DISPLAY_DEFAULTS,
     });
 
+    const [warehouses, setWarehouses] = useState([]);
     const [errors, setErrors] = useState({
-        click_audio: "",
+        click_audio: '',
+        pos_grid_columns: '',
     });
-
-    const [disable, setDisable] = useState(true);
+    const [saveError, setSaveError] = useState('');
+    const [saveSuccess, setSaveSuccess] = useState('');
+    const [isDirty, setIsDirty] = useState(false);
+    const [isSaving, setIsSaving] = useState(false);
     const [selectAudio, setSelectAudio] = useState(null);
+    const [showResetModal, setShowResetModal] = useState(false);
+
+    const isDirtyRef = useRef(false);
+    isDirtyRef.current = isDirty;
 
     useEffect(() => {
         dispatch(fetchPosSetting());
-    }, []);
+    }, [dispatch]);
 
     useEffect(() => {
-        if (posSettings?.attributes) {
-            setPosSettingValue({
-                enable_pos_click_audio: posSettings.attributes.enable_pos_click_audio === 'true',
-                click_audio: posSettings.attributes.click_audio || "",
-                show_pos_stock_product: posSettings.attributes.show_pos_stock_product === 'true',
-            });
+        if (!posSettings?.attributes || isDirtyRef.current) {
+            return;
+        }
+        const attrs = posSettings.attributes;
+        setPosSettingValue({
+            enable_pos_click_audio: parseBoolSetting(attrs.enable_pos_click_audio, false),
+            click_audio: attrs.click_audio || '',
+            show_pos_stock_product: parseBoolSetting(attrs.show_pos_stock_product, false),
+            pos_grid_columns: parseGridColumns(attrs.pos_grid_columns),
+            pos_show_product_image: parseBoolSetting(
+                attrs.pos_show_product_image,
+                POS_DISPLAY_DEFAULTS.pos_show_product_image
+            ),
+            pos_show_product_name: parseBoolSetting(
+                attrs.pos_show_product_name,
+                POS_DISPLAY_DEFAULTS.pos_show_product_name
+            ),
+            pos_show_product_price: parseBoolSetting(
+                attrs.pos_show_product_price,
+                POS_DISPLAY_DEFAULTS.pos_show_product_price
+            ),
+            pos_show_stock_badge: parseBoolSetting(
+                attrs.pos_show_stock_badge,
+                POS_DISPLAY_DEFAULTS.pos_show_stock_badge
+            ),
+            pos_show_sku: parseBoolSetting(
+                attrs.pos_show_sku,
+                POS_DISPLAY_DEFAULTS.pos_show_sku
+            ),
+            pos_show_brand: parseBoolSetting(
+                attrs.pos_show_brand,
+                POS_DISPLAY_DEFAULTS.pos_show_brand
+            ),
+            pos_show_category_filter: parseBoolSetting(
+                attrs.pos_show_category_filter,
+                POS_DISPLAY_DEFAULTS.pos_show_category_filter
+            ),
+            pos_show_brand_filter: parseBoolSetting(
+                attrs.pos_show_brand_filter,
+                POS_DISPLAY_DEFAULTS.pos_show_brand_filter
+            ),
+        });
+
+        if (Array.isArray(attrs.warehouses)) {
+            setWarehouses(
+                attrs.warehouses.map((wh) => ({
+                    id: wh.id,
+                    name: wh.name,
+                    is_default: Boolean(wh.is_default),
+                    pos_enabled: wh.pos_enabled === undefined ? true : Boolean(wh.pos_enabled),
+                }))
+            );
         }
     }, [posSettings]);
 
+    const disabledDefaultWarehouses = useMemo(
+        () => warehouses.filter((wh) => wh.is_default && !wh.pos_enabled),
+        [warehouses]
+    );
+
+    const allWarehousesDisabled = useMemo(
+        () => warehouses.length > 0 && warehouses.every((wh) => !wh.pos_enabled),
+        [warehouses]
+    );
+
+    const markDirty = () => {
+        setIsDirty(true);
+        setSaveError('');
+        setSaveSuccess('');
+    };
+
     const handleInputChange = (e) => {
-        setDisable(false);
+        markDirty();
         const { name, value, type, checked } = e.target;
         setPosSettingValue((prev) => ({
             ...prev,
-            [name]: type === "checkbox" ? checked : value,
+            [name]: type === 'checkbox' ? checked : value,
         }));
-        setErrors({});
+        setErrors((prev) => ({ ...prev, [name]: '' }));
+    };
+
+    const handleGridColumnSelect = (cols) => {
+        if (!ALLOWED_GRID_COLUMNS.includes(cols)) {
+            return;
+        }
+        markDirty();
+        setPosSettingValue((prev) => ({
+            ...prev,
+            pos_grid_columns: cols,
+        }));
+        setErrors((prev) => ({ ...prev, pos_grid_columns: '' }));
+    };
+
+    const handleWarehouseToggle = (warehouseId) => {
+        markDirty();
+        setWarehouses((prev) =>
+            prev.map((wh) =>
+                wh.id === warehouseId
+                    ? { ...wh, pos_enabled: !wh.pos_enabled }
+                    : wh
+            )
+        );
     };
 
     const onSelectAudio = (e) => {
@@ -60,178 +206,504 @@ const PosSetting = () => {
 
         audio.onloadedmetadata = () => {
             if (audio.duration > 3) {
-                setErrors((prev) => ({ ...prev, click_audio: getFormattedMessage("pos.audio.length.tooltip.title") }));
-                e.target.value = "";
+                setErrors((prev) => ({
+                    ...prev,
+                    click_audio: getFormattedMessage('pos.audio.length.tooltip.title'),
+                }));
+                e.target.value = '';
                 return;
             }
 
-            setDisable(false);
+            markDirty();
             setSelectAudio(file);
             setPosSettingValue((inputs) => ({
                 ...inputs,
                 [e.target.name]: file,
             }));
-            setErrors({});
+            setErrors((prev) => ({ ...prev, click_audio: '' }));
         };
     };
 
     const handleValidation = () => {
-        let errorss = {};
-        let isValid = false;
-        if(posSettingValue.enable_pos_click_audio && !posSettingValue.click_audio) {
-            errorss["click_audio"] = getFormattedMessage("pos.audio.required");
+        const nextErrors = {};
+        let isValid = true;
+
+        if (posSettingValue.enable_pos_click_audio && !posSettingValue.click_audio) {
+            nextErrors.click_audio = getFormattedMessage('pos.audio.required');
             isValid = false;
-        } else {
-            isValid = true;
         }
-        setErrors(errorss);
+
+        if (!ALLOWED_GRID_COLUMNS.includes(Number(posSettingValue.pos_grid_columns))) {
+            nextErrors.pos_grid_columns = 'Products Grid Columns must be between 2 and 6.';
+            isValid = false;
+        }
+
+        setErrors(nextErrors);
         return isValid;
     };
 
     const prepareFormData = (data) => {
         const formData = new FormData();
-        if (selectAudio && posSettingValue?.enable_pos_click_audio) {
-            formData.append("click_audio", data.click_audio);
+        if (selectAudio && data?.enable_pos_click_audio) {
+            formData.append('click_audio', data.click_audio);
         }
-        formData.append("enable_pos_click_audio", data.enable_pos_click_audio);
-        formData.append("show_pos_stock_product", data.show_pos_stock_product);
+        formData.append('enable_pos_click_audio', String(Boolean(data.enable_pos_click_audio)));
+        formData.append('show_pos_stock_product', String(Boolean(data.show_pos_stock_product)));
+        formData.append('pos_grid_columns', String(data.pos_grid_columns));
+
+        [...POS_PRODUCT_INFO_FIELDS, ...POS_FILTER_FIELDS].forEach(({ key }) => {
+            formData.append(key, String(Boolean(data[key])));
+        });
+
+        warehouses.forEach((wh, index) => {
+            formData.append(`pos_warehouses[${index}][id]`, String(wh.id));
+            formData.append(
+                `pos_warehouses[${index}][pos_enabled]`,
+                wh.pos_enabled ? '1' : '0'
+            );
+        });
+
         return formData;
     };
 
-    const onEdit = (event) => {
+    const onEdit = async (event) => {
         event.preventDefault();
-        const valid = handleValidation();
-        if(valid){
-            dispatch(editPosSetting(prepareFormData(posSettingValue)));
+        if (isSaving) {
+            return;
+        }
+        if (!handleValidation()) {
+            return;
+        }
+
+        setIsSaving(true);
+        setSaveError('');
+        setSaveSuccess('');
+
+        try {
+            const result = await dispatch(editPosSetting(prepareFormData(posSettingValue)));
+            if (result?.ok) {
+                isDirtyRef.current = false;
+                setIsDirty(false);
+                setSelectAudio(null);
+                setSaveSuccess(result?.data?.message || 'POS settings updated successfully.');
+            } else {
+                setSaveError(result?.message || 'Failed to update POS settings.');
+            }
+        } catch (err) {
+            setSaveError(err?.message || 'Failed to update POS settings.');
+        } finally {
+            setIsSaving(false);
         }
     };
 
+    const handleConfirmResetDefaults = () => {
+        markDirty();
+        setPosSettingValue((prev) => ({
+            ...prev,
+            ...POS_DISPLAY_DEFAULTS,
+        }));
+        setErrors((prev) => ({ ...prev, pos_grid_columns: '' }));
+        setShowResetModal(false);
+    };
+
     const renderTooltip = () => (
-        <Tooltip id="button-tooltip" >
-            {getFormattedMessage("pos.audio.length.tooltip.title")}
+        <Tooltip id="button-tooltip">
+            {getFormattedMessage('pos.audio.length.tooltip.title')}
         </Tooltip>
     );
 
-    return (
-        <MasterLayout>
-            <TabTitle title={placeholderText("pos.settings.title")} />
-            <HeaderTitle title={getFormattedMessage("pos.settings.title")} />
-            <div className="card">
-                <div className="card-body">
-                    <div className="row">
-                        <div className="col-md-6 col-lg-6 mb-4">
-                            <div className="d-flex align-items-center mt-2">
-                                <label className="form-check form-switch form-switch-sm">
-                                    <label className="form-label">
-                                        {getFormattedMessage("enable.pos.sound.title")}
-                                    </label>
-                                    <input
-                                        type="checkbox"
-                                        checked={posSettingValue.enable_pos_click_audio}
-                                        name="enable_pos_click_audio"
-                                        onChange={(event) => handleInputChange(event)}
-                                        className="me-3 form-check-input cursor-pointer"
-                                    />
-                                </label>
-                            </div>
-
-                            <div className="row mt-3 g-3">
-                                <div className="col-12 col-sm-6 col-lg-3 pos-audio-button">
-                                    <label className="form-label d-flex align-items-center">
-                                        {getFormattedMessage("pos.sound.title")}
-                                        <OverlayTrigger
-                                            placement="top"
-                                            overlay={renderTooltip()}
-                                        >
-                                            <span>
-                                                <FontAwesomeIcon
-                                                    className="ms-1"
-                                                    icon={faQuestionCircle}
-                                                />
-                                            </span>
-                                        </OverlayTrigger>
-                                    </label>
-                                    <div className="input-group">
-                                        <label
-                                            style={{
-                                                cursor: posSettingValue?.enable_pos_click_audio
-                                                    ? "pointer"
-                                                    : "not-allowed",
-                                            }}
-                                            className={`btn ${posSettingValue?.enable_pos_click_audio
-                                                    ? "btn-outline-primary"
-                                                    : "border-secondary text-secondary"
-                                                } w-100 text-start`}
-                                        >
-                                            <i className="bi bi-upload me-2"></i>{" "}
-                                            {getFormattedMessage(
-                                                "upload.audio.title"
-                                            )}
-                                            <input
-                                                onChange={onSelectAudio}
-                                                className="d-none"
-                                                name="click_audio"
-                                                type="file"
-                                                accept=".mp3,audio/mp3"
-                                                disabled={
-                                                    !posSettingValue?.enable_pos_click_audio
-                                                }
-                                            />
-                                        </label>
-                                    </div>
-                                </div>
-
-                                {posSettingValue?.enable_pos_click_audio && <div className="col-12 col-sm-6">
-                                    <label className="form-label">{getFormattedMessage("preview.title")}</label>
-                                    <audio
-                                        controls
-                                        src={
-                                            posSettingValue.click_audio
-                                                ? typeof posSettingValue.click_audio === "string"
-                                                    ? posSettingValue.click_audio
-                                                    : URL.createObjectURL(posSettingValue.click_audio)
-                                                : undefined
-                                        }
-                                        className="audio-preview w-100"
-                                    />
-                                </div>}
-                            </div>
-                            <span className="text-danger d-block fw-400 fs-small">
-                                {errors["click_audio"] ? errors["click_audio"] : null}
-                            </span>
-                        </div>
-
-                        <div className="col-md-6 col-lg-6 mb-4">
-                            <div className="d-flex align-items-center mt-2">
-                                <label className="form-check form-switch form-switch-sm">
-                                    <label className="form-label">
-                                        {getFormattedMessage("show.out.of.stock.product.in.pos")}
-                                    </label>
-                                    <input
-                                        type="checkbox"
-                                        checked={posSettingValue.show_pos_stock_product}
-                                        name="show_pos_stock_product"
-                                        onChange={(event) => handleInputChange(event)}
-                                        className="me-3 form-check-input cursor-pointer"
-                                    />
-                                </label>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div>
-                        <button
-                            disabled={disable}
-                            className="btn btn-primary mt-4"
-                            onClick={(event) => onEdit(event)}
-                        >
-                            {getFormattedMessage("globally.save-btn")}
-                        </button>
+    const renderDisplayToggle = ({ key, label }) => {
+        const checked = Boolean(posSettingValue[key]);
+        return (
+            <div className="pos-display-toggle-card" key={key}>
+                <label className="pos-display-toggle-card__label" htmlFor={`pos-toggle-${key}`}>
+                    {label}
+                </label>
+                <div className="d-flex align-items-center">
+                    <span
+                        className={`pos-display-toggle-card__state ${
+                            checked
+                                ? 'pos-display-toggle-card__state--show'
+                                : 'pos-display-toggle-card__state--hide'
+                        }`}
+                    >
+                        {checked ? 'Show' : 'Hide'}
+                    </span>
+                    <div className="form-check form-switch form-switch-sm m-0">
+                        <input
+                            id={`pos-toggle-${key}`}
+                            type="checkbox"
+                            role="switch"
+                            name={key}
+                            checked={checked}
+                            onChange={handleInputChange}
+                            className="form-check-input cursor-pointer"
+                            aria-label={label}
+                        />
                     </div>
                 </div>
             </div>
+        );
+    };
+
+    return (
+        <MasterLayout>
+            <TabTitle title={placeholderText('pos.settings.title')} />
+            <HeaderTitle title={getFormattedMessage('pos.settings.title')} />
+
+            <form onSubmit={onEdit} className="pos-settings-page" noValidate>
+                {saveError && (
+                    <div className="alert alert-danger mb-0" role="alert">
+                        {saveError}
+                    </div>
+                )}
+                {saveSuccess && (
+                    <div className="alert alert-success mb-0" role="status">
+                        {saveSuccess}
+                    </div>
+                )}
+
+                {/* SECTION A — Warehouse Availability */}
+                <section className="pos-settings-section" aria-labelledby="pos-section-warehouses">
+                    <div className="pos-settings-section__header">
+                        <div>
+                            <h3 id="pos-section-warehouses" className="pos-settings-section__title">
+                                POS Warehouse Availability
+                            </h3>
+                            <p className="pos-settings-section__description">
+                                Choose which warehouses can be used for POS sales.
+                            </p>
+                        </div>
+                    </div>
+                    <div className="pos-settings-section__body">
+                        {disabledDefaultWarehouses.length > 0 && (
+                            <div className="alert alert-warning mb-3" role="alert">
+                                <strong>Default warehouse disabled:</strong>{' '}
+                                {disabledDefaultWarehouses.map((w) => w.name).join(', ')} is marked
+                                as the default warehouse but is currently disabled for POS. POS
+                                requires an enabled and authorized warehouse and will not silently
+                                fall back to an unauthorized warehouse.
+                            </div>
+                        )}
+
+                        {allWarehousesDisabled && (
+                            <div className="alert alert-danger mb-3" role="alert">
+                                <strong>All warehouses are disabled for POS.</strong> POS sales and
+                                holds cannot proceed until at least one authorized warehouse is
+                                enabled.
+                            </div>
+                        )}
+
+                        {warehouses.length === 0 ? (
+                            <p className="text-muted mb-0">
+                                No warehouses found for this store.
+                            </p>
+                        ) : (
+                            <div className="pos-warehouse-list">
+                                {warehouses.map((wh) => (
+                                    <div
+                                        key={wh.id}
+                                        data-testid={`warehouse-item-${wh.id}`}
+                                        className={`pos-warehouse-item ${
+                                            wh.pos_enabled
+                                                ? 'pos-warehouse-item--enabled'
+                                                : 'pos-warehouse-item--disabled'
+                                        }`}
+                                    >
+                                        <div className="pos-warehouse-item__meta">
+                                            <div className="pos-warehouse-item__name">
+                                                {wh.name}
+                                            </div>
+                                            <div className="pos-warehouse-item__badges">
+                                                {wh.is_default && (
+                                                    <span className="badge bg-light-primary text-primary">
+                                                        Default
+                                                    </span>
+                                                )}
+                                                <span
+                                                    className={`badge ${
+                                                        wh.pos_enabled
+                                                            ? 'bg-light-success text-success'
+                                                            : 'bg-light-secondary text-secondary'
+                                                    }`}
+                                                >
+                                                    {wh.pos_enabled ? 'Enabled' : 'Disabled'}
+                                                </span>
+                                            </div>
+                                        </div>
+                                        <div className="form-check form-switch form-switch-sm m-0">
+                                            <input
+                                                id={`pos-warehouse-toggle-${wh.id}`}
+                                                type="checkbox"
+                                                role="switch"
+                                                checked={Boolean(wh.pos_enabled)}
+                                                onChange={() => handleWarehouseToggle(wh.id)}
+                                                disabled={isSaving}
+                                                className="form-check-input cursor-pointer"
+                                                aria-label={`Enable ${wh.name} for POS`}
+                                            />
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+                </section>
+
+                {/* SECTION B — Product Grid Settings */}
+                <section className="pos-settings-section" aria-labelledby="pos-section-grid">
+                    <div className="pos-settings-section__header">
+                        <div>
+                            <h3 id="pos-section-grid" className="pos-settings-section__title">
+                                Product Grid Layout
+                            </h3>
+                            <p className="pos-settings-section__description">
+                                Choose how many products appear in each row of the POS product grid.
+                            </p>
+                        </div>
+                        <span className="badge bg-light-primary text-primary align-self-center">
+                            Selected: {posSettingValue.pos_grid_columns} Columns
+                        </span>
+                    </div>
+                    <div className="pos-settings-section__body">
+                        <label className="form-label fw-semibold mb-3">
+                            Products Grid Columns
+                        </label>
+                        <div
+                            className="pos-grid-columns-group"
+                            role="radiogroup"
+                            aria-label="Products Grid Columns"
+                        >
+                            {ALLOWED_GRID_COLUMNS.map((cols) => {
+                                const isActive = Number(posSettingValue.pos_grid_columns) === cols;
+                                return (
+                                    <button
+                                        key={cols}
+                                        type="button"
+                                        role="radio"
+                                        aria-checked={isActive}
+                                        disabled={isSaving}
+                                        onClick={() => handleGridColumnSelect(cols)}
+                                        className={`pos-grid-column-option ${
+                                            isActive ? 'is-active' : ''
+                                        }`}
+                                    >
+                                        <span className="pos-grid-column-option__count">
+                                            {cols}
+                                        </span>
+                                        <span className="pos-grid-column-option__label">
+                                            {cols} Columns
+                                        </span>
+                                    </button>
+                                );
+                            })}
+                        </div>
+                        {errors.pos_grid_columns && (
+                            <span className="text-danger d-block fw-400 fs-small mt-2">
+                                {errors.pos_grid_columns}
+                            </span>
+                        )}
+                    </div>
+                </section>
+
+                {/* SECTION C — POS Display Settings */}
+                <section className="pos-settings-section" aria-labelledby="pos-section-display">
+                    <div className="pos-settings-section__header">
+                        <div>
+                            <h3 id="pos-section-display" className="pos-settings-section__title">
+                                POS Display Options
+                            </h3>
+                            <p className="pos-settings-section__description">
+                                Choose which product information and filters are visible on the POS screen.
+                            </p>
+                        </div>
+                    </div>
+                    <div className="pos-settings-section__body">
+                        <div className="mb-4">
+                            <div className="pos-display-group-title">Product Information</div>
+                            <div className="pos-display-grid">
+                                {POS_PRODUCT_INFO_FIELDS.map(renderDisplayToggle)}
+                            </div>
+                        </div>
+
+                        <div className="mb-4">
+                            <div className="pos-display-group-title">Product Filters</div>
+                            <div className="pos-display-grid">
+                                {POS_FILTER_FIELDS.map(renderDisplayToggle)}
+                            </div>
+                        </div>
+
+                        <hr className="my-4" />
+
+                        <div className="row">
+                            <div className="col-md-6 col-lg-6 mb-3">
+                                <div className="d-flex align-items-center mt-2">
+                                    <label className="form-check form-switch form-switch-sm">
+                                        <span className="form-label me-2">
+                                            {getFormattedMessage('enable.pos.sound.title')}
+                                        </span>
+                                        <input
+                                            type="checkbox"
+                                            checked={posSettingValue.enable_pos_click_audio}
+                                            name="enable_pos_click_audio"
+                                            onChange={handleInputChange}
+                                            className="me-3 form-check-input cursor-pointer"
+                                        />
+                                    </label>
+                                </div>
+
+                                <div className="row mt-3 g-3">
+                                    <div className="col-12 col-sm-6 col-lg-4 pos-audio-button">
+                                        <label className="form-label d-flex align-items-center">
+                                            {getFormattedMessage('pos.sound.title')}
+                                            <OverlayTrigger placement="top" overlay={renderTooltip()}>
+                                                <span>
+                                                    <FontAwesomeIcon
+                                                        className="ms-1"
+                                                        icon={faQuestionCircle}
+                                                    />
+                                                </span>
+                                            </OverlayTrigger>
+                                        </label>
+                                        <div className="input-group">
+                                            <label
+                                                style={{
+                                                    cursor: posSettingValue?.enable_pos_click_audio
+                                                        ? 'pointer'
+                                                        : 'not-allowed',
+                                                }}
+                                                className={`btn ${
+                                                    posSettingValue?.enable_pos_click_audio
+                                                        ? 'btn-outline-primary'
+                                                        : 'border-secondary text-secondary'
+                                                } w-100 text-start`}
+                                            >
+                                                <i className="bi bi-upload me-2"></i>{' '}
+                                                {getFormattedMessage('upload.audio.title')}
+                                                <input
+                                                    onChange={onSelectAudio}
+                                                    className="d-none"
+                                                    name="click_audio"
+                                                    type="file"
+                                                    accept=".mp3,audio/mp3"
+                                                    disabled={!posSettingValue?.enable_pos_click_audio}
+                                                />
+                                            </label>
+                                        </div>
+                                    </div>
+
+                                    {posSettingValue?.enable_pos_click_audio && (
+                                        <div className="col-12 col-sm-6">
+                                            <label className="form-label">
+                                                {getFormattedMessage('preview.title')}
+                                            </label>
+                                            <audio
+                                                controls
+                                                src={
+                                                    posSettingValue.click_audio
+                                                        ? typeof posSettingValue.click_audio === 'string'
+                                                            ? posSettingValue.click_audio
+                                                            : URL.createObjectURL(posSettingValue.click_audio)
+                                                        : undefined
+                                                }
+                                                className="audio-preview w-100"
+                                            />
+                                        </div>
+                                    )}
+                                </div>
+                                {errors.click_audio && (
+                                    <span className="text-danger d-block fw-400 fs-small mt-1">
+                                        {errors.click_audio}
+                                    </span>
+                                )}
+                            </div>
+
+                            <div className="col-md-6 col-lg-6 mb-3">
+                                <div className="d-flex align-items-center mt-2">
+                                    <label className="form-check form-switch form-switch-sm">
+                                        <span className="form-label me-2">
+                                            {getFormattedMessage('show.out.of.stock.product.in.pos')}
+                                        </span>
+                                        <input
+                                            type="checkbox"
+                                            checked={posSettingValue.show_pos_stock_product}
+                                            name="show_pos_stock_product"
+                                            onChange={handleInputChange}
+                                            className="me-3 form-check-input cursor-pointer"
+                                        />
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                {/* Save / Reset Actions */}
+                <div className="pos-settings-actions">
+                    <button
+                        type="button"
+                        className="btn btn-light-secondary"
+                        disabled={isSaving}
+                        onClick={() => setShowResetModal(true)}
+                    >
+                        Reset to Defaults
+                    </button>
+                    <button
+                        type="submit"
+                        disabled={!isDirty || isSaving}
+                        className="btn btn-primary"
+                    >
+                        {isSaving
+                            ? 'Saving...'
+                            : getFormattedMessage('globally.save-btn') || 'Save Settings'}
+                    </button>
+                </div>
+            </form>
+
+            {/* Reset Confirmation Dialog */}
+            <Modal
+                show={showResetModal}
+                onHide={() => setShowResetModal(false)}
+                centered
+                className="pos-settings-modal"
+            >
+                <Modal.Header closeButton>
+                    <Modal.Title>Reset POS Display Settings to Defaults?</Modal.Title>
+                </Modal.Header>
+                <Modal.Body>
+                    <p className="mb-2">
+                        This will reset the POS grid and display options to their default values:
+                    </p>
+                    <ul className="mb-2 small">
+                        <li>Products Grid Columns: 6</li>
+                        <li>Product Image, Name, Price, Stock Badge, Brand Name: ON</li>
+                        <li>SKU / Barcode: OFF</li>
+                        <li>Category Filter, Brand Filter: ON</li>
+                    </ul>
+                    <p className="text-muted small mb-0">
+                        Warehouse availability and unrelated store settings will remain unchanged.
+                        Click Save Settings afterward to apply the reset.
+                    </p>
+                </Modal.Body>
+                <Modal.Footer>
+                    <button
+                        type="button"
+                        className="btn btn-secondary"
+                        onClick={() => setShowResetModal(false)}
+                    >
+                        Cancel
+                    </button>
+                    <button
+                        type="button"
+                        className="btn btn-primary"
+                        onClick={handleConfirmResetDefaults}
+                    >
+                        Confirm Reset
+                    </button>
+                </Modal.Footer>
+            </Modal>
         </MasterLayout>
-    )
-}
+    );
+};
 
 export default PosSetting;

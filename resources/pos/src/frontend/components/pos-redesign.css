@@ -1,0 +1,891 @@
+/* ==========================================================================
+   STOCKMATE POS REDESIGN — PHASE D2 / D2.1 DESKTOP THREE-COLUMN LAYOUT
+   Scoped strictly to .pos-screen.pos-redesigned
+   ========================================================================== */
+
+.pos-screen.pos-redesigned {
+    height: 100vh;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background-color: #f4f6f9;
+    padding: 0.75rem 1rem !important;
+    gap: 0.75rem;
+}
+
+/* --------------------------------------------------------------------------
+   A. COMPACT PROFESSIONAL TOP POS TOOLBAR
+   Left: Store + Customer + Warehouse | Center: Search | Right: Cart + Actions
+   -------------------------------------------------------------------------- */
+.pos-screen.pos-redesigned .pos-topbar {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    background-color: #ffffff;
+    border: 1px solid #e4e6ef;
+    border-radius: 0.75rem;
+    padding: 0.5rem 0.85rem;
+    box-shadow: 0 1px 4px rgba(15, 23, 42, 0.04);
+}
+
+.pos-screen.pos-redesigned .pos-topbar__selectors {
+    flex: 0 1 680px;
+    min-width: 520px;
+}
+
+.pos-screen.pos-redesigned .pos-topbar__selectors .top-nav {
+    margin-top: 0 !important;
+    margin-bottom: 0 !important;
+}
+
+.pos-screen.pos-redesigned .pos-topbar__left-group {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    width: 100%;
+}
+
+.pos-screen.pos-redesigned .pos-store-switcher {
+    flex: 0 0 210px;
+    min-width: 175px;
+}
+
+.pos-screen.pos-redesigned .pos-store-switcher__toggle {
+    width: 100%;
+    height: 42px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.4rem;
+    padding: 0.35rem 0.65rem;
+    background-color: #f9fafb;
+    border: 1px solid #d9dce6;
+    border-radius: 0.55rem;
+    color: #181c32;
+    font-size: 0.84rem;
+    font-weight: 600;
+}
+
+.pos-screen.pos-redesigned .pos-store-switcher__toggle:hover:not(:disabled) {
+    border-color: var(--sm-primary, #f47716);
+    background-color: #ffffff;
+}
+
+.pos-screen.pos-redesigned .pos-store-switcher__icon {
+    color: var(--sm-primary, #f47716);
+    flex-shrink: 0;
+}
+
+.pos-screen.pos-redesigned .pos-store-switcher__text {
+    min-width: 0;
+    flex: 1;
+    text-align: left;
+    overflow: hidden;
+}
+
+.pos-screen.pos-redesigned .pos-store-switcher__name {
+    display: block;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.pos-screen.pos-redesigned .pos-store-switcher__active-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background-color: #16a34a;
+    flex-shrink: 0;
+}
+
+.pos-screen.pos-redesigned .pos-store-switcher__caret {
+    font-size: 0.7rem;
+    color: #5e6278;
+    flex-shrink: 0;
+}
+
+.pos-store-switcher__menu {
+    display: block;
+    position: fixed;
+    min-width: 220px;
+    max-width: calc(100vw - 24px);
+    max-height: 320px;
+    overflow-y: auto;
+    padding: 0.4rem 0;
+    background-color: #ffffff;
+    border: 1px solid #e4e6ef;
+    border-radius: 0.65rem;
+    box-shadow: 0 10px 30px rgba(15, 23, 42, 0.14);
+    z-index: 1070;
+    text-align: left;
+}
+
+.pos-store-switcher__menu-header {
+    padding: 0.35rem 0.85rem;
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #7e8299;
+}
+
+.pos-store-switcher__item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    width: 100%;
+    text-align: left;
+    font-size: 0.86rem;
+    font-weight: 500;
+    color: #181c32;
+    background: transparent;
+    border: 0;
+    padding: 0.5rem 0.85rem;
+    cursor: pointer;
+    transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.pos-store-switcher__item:hover:not(:disabled),
+.pos-store-switcher__item:focus-visible {
+    background-color: var(--sm-primary-light, #fff4ec);
+    color: var(--sm-primary, #f47716);
+    outline: none;
+}
+
+.pos-store-switcher__item.is-active {
+    background-color: var(--sm-primary-light, #fff4ec);
+    color: var(--sm-primary, #f47716);
+    font-weight: 600;
+}
+
+.pos-store-switcher__item-name {
+    white-space: normal;
+    word-break: break-word;
+    line-height: 1.3;
+}
+
+.pos-store-switcher__check {
+    color: #16a34a;
+    font-size: 0.8rem;
+    flex-shrink: 0;
+}
+
+.pos-screen.pos-redesigned .pos-topbar__left-group .select-box {
+    flex: 1 1 215px;
+    width: auto !important;
+    min-width: 185px;
+    max-width: 260px;
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+}
+
+.pos-screen.pos-redesigned .pos-topbar__left-group .select-box [class$="-control"] {
+    height: 42px !important;
+    min-height: 42px !important;
+    border-radius: 0.55rem !important;
+    border: 1px solid #d9dce6 !important;
+    background-color: #f9fafb !important;
+    box-shadow: none !important;
+}
+
+.pos-screen.pos-redesigned .pos-topbar__left-group .select-box [class$="-control"]:focus-within,
+.pos-screen.pos-redesigned .pos-topbar__left-group .select-box [class$="-control"]:hover {
+    border-color: #ff6b00 !important;
+}
+
+.pos-screen.pos-redesigned .pos-topbar__left-group .select-box [class$="-control"]:focus-within {
+    box-shadow: 0 0 0 2px rgba(255, 107, 0, 0.16) !important;
+}
+
+.pos-screen.pos-redesigned .pos-topbar__left-group .select-box [class$="-menu"] {
+    z-index: 1060 !important;
+}
+
+.pos-screen.pos-redesigned .pos-topbar__left-group.grp-select button {
+    height: 42px !important;
+    border-radius: 0 0.55rem 0.55rem 0 !important;
+    background-color: var(--sm-primary, #f47716) !important;
+    border-color: var(--sm-primary, #f47716) !important;
+}
+
+.pos-screen.pos-redesigned .pos-topbar__search {
+    flex: 1 1 320px;
+    max-width: none;
+    min-width: 240px;
+}
+
+.pos-screen.pos-redesigned .pos-topbar__search .search-bar {
+    width: 100% !important;
+    max-width: none !important;
+    height: 42px !important;
+    flex: 1 1 auto !important;
+    padding: 0 !important;
+    margin: 0 !important;
+}
+
+.pos-screen.pos-redesigned .pos-topbar__search .search-bar .wrapper {
+    border: 1px solid #d9dce6 !important;
+    border-radius: 0.55rem !important;
+    background-color: #f9fafb !important;
+}
+
+.pos-screen.pos-redesigned .pos-topbar__actions {
+    flex: 0 0 auto;
+    margin-left: 0;
+    display: flex;
+    align-items: center;
+}
+
+.pos-screen.pos-redesigned .pos-topbar__actions .header-btn-grp {
+    padding-bottom: 0 !important;
+    flex-wrap: nowrap !important;
+    gap: 0.4rem;
+}
+
+.pos-screen.pos-redesigned .pos-topbar__cart-indicator {
+    height: 42px;
+    padding: 0 0.7rem;
+    border-radius: 0.55rem;
+    background-color: var(--sm-primary-light, #fff4ec);
+    border: 1px solid var(--sm-primary-border, rgba(244, 119, 22, 0.3));
+    color: var(--sm-primary, #f47716);
+    font-size: 0.84rem;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    white-space: nowrap;
+}
+
+.pos-screen.pos-redesigned .pos-topbar__actions .header-btn-grp .nav-item,
+.pos-screen.pos-redesigned .pos-topbar__actions .header-btn-grp .pos-action-btn {
+    margin-left: 0 !important;
+    width: 42px !important;
+    height: 42px !important;
+    min-width: 42px !important;
+    border-radius: 0.55rem !important;
+    background-color: #f8f9fa !important;
+    border: 1px solid #e4e6ef !important;
+    color: #3f4254 !important;
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.pos-screen.pos-redesigned .pos-topbar__actions .header-btn-grp .nav-item:hover,
+.pos-screen.pos-redesigned .pos-topbar__actions .header-btn-grp .pos-action-btn:hover {
+    background-color: var(--sm-primary-light, #fff4ec) !important;
+    border-color: var(--sm-primary, #f47716) !important;
+    color: var(--sm-primary, #f47716) !important;
+}
+
+.pos-screen.pos-redesigned .pos-topbar__actions .header-btn-grp .nav-item.nav-pink {
+    background-color: var(--sm-primary, #f47716) !important;
+    border-color: var(--sm-primary, #f47716) !important;
+    color: #ffffff !important;
+}
+
+.pos-screen.pos-redesigned .pos-topbar__actions .header-btn-grp .nav-item.nav-pink .nav-link {
+    color: #ffffff !important;
+}
+
+.pos-screen.pos-redesigned .pos-topbar__actions .header-btn-grp .nav-item.nav-red {
+    background-color: #fff5f5 !important;
+    border-color: #fecaca !important;
+    color: #dc2626 !important;
+}
+
+.pos-screen.pos-redesigned .pos-topbar__actions .header-btn-grp .nav-item.nav-red .nav-link {
+    color: #dc2626 !important;
+}
+
+.pos-screen.pos-redesigned .pos-topbar__actions .header-btn-grp .nav-item.nav-green,
+.pos-screen.pos-redesigned .pos-topbar__actions .header-btn-grp .nav-item.register_dropdown {
+    background-color: #f8f9fa !important;
+    border-color: #e4e6ef !important;
+    color: #3f4254 !important;
+}
+
+.pos-screen.pos-redesigned .pos-topbar__actions .header-btn-grp .nav-item.register_dropdown .dropdown-toggle,
+.pos-screen.pos-redesigned .pos-topbar__actions .header-btn-grp .nav-item.register_dropdown .pos-icon {
+    color: #3f4254 !important;
+}
+
+.pos-screen.pos-redesigned .pos-topbar__actions .header-btn-grp .nav-item.pos-exit-btn {
+    width: 46px !important;
+    min-width: 46px !important;
+    background-color: #dc2626 !important;
+    border-color: #dc2626 !important;
+    color: #ffffff !important;
+}
+
+.pos-screen.pos-redesigned .pos-topbar__actions .header-btn-grp .nav-item.pos-exit-btn:hover {
+    background-color: #b91c1c !important;
+    border-color: #b91c1c !important;
+    color: #ffffff !important;
+}
+
+.pos-screen.pos-redesigned .pos-topbar__actions .header-btn-grp .nav-item.pos-exit-btn .nav-link {
+    width: 46px !important;
+    color: #ffffff !important;
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+}
+
+.pos-screen.pos-redesigned .pos-topbar__actions .header-btn-grp .nav-item.pos-exit-btn .pos-exit-btn__icon {
+    font-size: 22px !important;
+    width: 22px;
+    height: 22px;
+    color: #ffffff !important;
+    display: block;
+}
+
+.pos-screen.pos-redesigned .pos-topbar__actions .header-btn-grp .nav-link,
+.pos-screen.pos-redesigned .pos-topbar__actions .header-btn-grp .dropdown-toggle {
+    padding: 0 !important;
+    width: 40px !important;
+    height: 40px !important;
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+    font-size: 1rem !important;
+    color: inherit !important;
+    background: transparent !important;
+    border: 0 !important;
+    box-shadow: none !important;
+}
+
+.pos-screen.pos-redesigned .pos-topbar__actions .header-btn-grp .pos-icon,
+.pos-screen.pos-redesigned .pos-topbar__actions .header-btn-grp i {
+    font-size: 1rem !important;
+    line-height: 1;
+}
+
+.pos-screen.pos-redesigned .pos-topbar__actions .hold-list-badge {
+    top: -5px !important;
+    right: -5px !important;
+    min-width: 18px;
+    height: 18px;
+    font-size: 0.7rem !important;
+    line-height: 18px;
+    padding: 0 4px;
+    background-color: #181c32 !important;
+    color: #ffffff !important;
+}
+
+/* --------------------------------------------------------------------------
+   THREE-COLUMN DESKTOP WORKSPACE
+   Left: Category Sidebar (210px) | Center: Catalog | Right: Cart (390px)
+   -------------------------------------------------------------------------- */
+.pos-screen.pos-redesigned .pos-workspace {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 210px minmax(0, 1fr) 390px;
+    gap: 0.75rem;
+    align-items: stretch;
+}
+
+.pos-screen.pos-redesigned .pos-panel {
+    background-color: #ffffff;
+    border: 1px solid #e4e6ef;
+    border-radius: 0.75rem;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+    box-shadow: 0 1px 4px rgba(15, 23, 42, 0.03);
+}
+
+/* --------------------------------------------------------------------------
+   B. LEFT CATEGORY SIDEBAR
+   -------------------------------------------------------------------------- */
+.pos-screen.pos-redesigned .pos-category-sidebar__header {
+    padding: 0.75rem 0.9rem;
+    border-bottom: 1px solid #eff2f5;
+    font-size: 0.78rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #5e6278;
+    flex-shrink: 0;
+}
+
+.pos-screen.pos-redesigned .pos-category-sidebar__list {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 0.5rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+}
+
+.pos-screen.pos-redesigned .pos-category-sidebar__btn {
+    width: 100%;
+    text-align: left;
+    padding: 0.55rem 0.75rem;
+    border-radius: 0.5rem;
+    border: 1px solid transparent;
+    background-color: transparent;
+    color: #3f4254;
+    font-size: 0.875rem;
+    font-weight: 500;
+    line-height: 1.3;
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.pos-screen.pos-redesigned .pos-category-sidebar__btn:hover {
+    background-color: var(--sm-primary-light, #fff4ec);
+    color: var(--sm-primary, #f47716);
+    border-color: var(--sm-primary-border, rgba(244, 119, 22, 0.25));
+}
+
+.pos-screen.pos-redesigned .pos-category-sidebar__btn.is-active {
+    background-color: var(--sm-primary, #f47716);
+    border-color: var(--sm-primary, #f47716);
+    color: #ffffff;
+    font-weight: 600;
+}
+
+/* --------------------------------------------------------------------------
+   C. CENTER PRODUCT CATALOG (Controlled via --pos-grid-columns: 2..6)
+   Preserves .right-content & .product-list-block for infinite scroll
+   -------------------------------------------------------------------------- */
+.pos-screen.pos-redesigned .pos-catalog-panel.right-content {
+    margin: 0 !important;
+    height: 100% !important;
+}
+
+.pos-screen.pos-redesigned .pos-catalog-panel__brands {
+    padding: 0.6rem 0.85rem;
+    border-bottom: 1px solid #eff2f5;
+    flex-shrink: 0;
+    background-color: #ffffff;
+}
+
+.pos-screen.pos-redesigned .pos-catalog-panel .product-list-block {
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow-y: auto !important;
+    padding: 0.85rem !important;
+    margin: 0 !important;
+    background-color: #f9fafb;
+}
+
+.pos-screen.pos-redesigned .pos-catalog-panel .product-list-block__product-block {
+    display: grid !important;
+    grid-template-columns: repeat(var(--pos-grid-columns, 6), minmax(0, 1fr)) !important;
+    gap: 0.85rem;
+    align-content: start;
+}
+
+.pos-screen.pos-redesigned .pos-catalog-panel .product-custom-card {
+    width: 100% !important;
+    max-width: none !important;
+    min-width: 0 !important;
+    flex: none !important;
+    margin: 0 !important;
+}
+
+.pos-screen.pos-redesigned .pos-catalog-panel .fm-pos-card {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    border-radius: 0.65rem;
+    border: 1px solid #e4e6ef;
+    background-color: #ffffff;
+    box-shadow: none;
+    overflow: hidden;
+    transition: border-color 0.15s ease, transform 0.12s ease;
+    cursor: pointer;
+}
+
+.pos-screen.pos-redesigned .pos-catalog-panel .fm-pos-card:hover {
+    border-color: var(--sm-primary, #f47716);
+    transform: translateY(-1px);
+}
+
+.pos-screen.pos-redesigned .pos-catalog-panel .fm-pos-img-stage {
+    position: relative;
+    height: 155px;
+    width: 100%;
+    padding: 0.5rem;
+    overflow: hidden;
+    background-color: #ffffff;
+    border-bottom: 1px solid #f1f3f7;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.pos-screen.pos-redesigned .pos-catalog-panel .fm-pos-img-stage img {
+    max-width: 100%;
+    max-height: 100%;
+    width: auto;
+    height: auto;
+    object-fit: contain;
+    display: block;
+}
+
+.pos-screen.pos-redesigned .pos-catalog-panel .fm-pos-body {
+    padding: 0.65rem 0.75rem 0.75rem !important;
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    gap: 0.3rem;
+}
+
+.pos-screen.pos-redesigned .pos-catalog-panel .fm-pos-title {
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: #181c32;
+    line-height: 1.3;
+    margin: 0;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.pos-screen.pos-redesigned .pos-catalog-panel .fm-pos-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.35rem;
+    font-size: 0.74rem;
+    color: #7e8299;
+}
+
+.pos-screen.pos-redesigned .pos-catalog-panel .fm-pos-price-row {
+    margin-top: auto;
+    padding-top: 0.25rem;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.35rem;
+}
+
+.pos-screen.pos-redesigned .pos-catalog-panel .fm-pos-price {
+    font-size: 0.95rem;
+    font-weight: 700;
+    color: #181c32;
+}
+
+.pos-screen.pos-redesigned .pos-catalog-panel .fm-pos-unit {
+    font-size: 0.74rem;
+    color: #7e8299;
+}
+
+/* --------------------------------------------------------------------------
+   D. RIGHT CART & CHECKOUT PANEL
+   Preserves .left-content, .main-table, .calculation, PaymentButton
+   -------------------------------------------------------------------------- */
+.pos-screen.pos-redesigned .pos-cart-panel.left-content {
+    margin: 0 !important;
+    padding: 0 !important;
+    height: 100% !important;
+    border-radius: 0.75rem !important;
+}
+
+.pos-screen.pos-redesigned .pos-cart-panel__header {
+    padding: 0.75rem 0.95rem;
+    border-bottom: 1px solid #eff2f5;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+    background-color: #ffffff;
+}
+
+.pos-screen.pos-redesigned .pos-cart-panel__title {
+    font-size: 0.95rem;
+    font-weight: 700;
+    color: #181c32;
+    margin: 0;
+}
+
+.pos-screen.pos-redesigned .pos-cart-panel .main-table {
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    padding: 0.5rem 0.75rem;
+}
+
+.pos-screen.pos-redesigned .pos-cart-panel .main-table table {
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: separate;
+    border-spacing: 0 0.5rem;
+}
+
+.pos-screen.pos-redesigned .pos-cart-panel .main-table thead {
+    display: none;
+}
+
+.pos-screen.pos-redesigned .pos-cart-panel .pos-cart-row__cell {
+    padding: 0 !important;
+    border: 0 !important;
+}
+
+.pos-screen.pos-redesigned .pos-cart-item {
+    border: 1px solid #e4e6ef;
+    border-radius: 11px;
+    background-color: #ffffff;
+    padding: 0.7rem 0.8rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+}
+
+.pos-screen.pos-redesigned .pos-cart-item__top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.55rem;
+}
+
+.pos-screen.pos-redesigned .pos-cart-item__info {
+    min-width: 0;
+    flex: 1;
+}
+
+.pos-screen.pos-redesigned .pos-cart-item__name {
+    font-size: 0.9rem;
+    font-weight: 700;
+    color: #181c32;
+    line-height: 1.3;
+    margin: 0 0 0.3rem;
+    word-break: break-word;
+}
+
+.pos-screen.pos-redesigned .pos-cart-item__badges {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+}
+
+.pos-screen.pos-redesigned .pos-cart-badge-sku {
+    background-color: #eef4ff !important;
+    color: #2563eb !important;
+    font-weight: 600;
+}
+
+.pos-screen.pos-redesigned .pos-cart-badge-price {
+    background-color: #fff1e6 !important;
+    color: #ff6b00 !important;
+    font-weight: 600;
+}
+
+.pos-screen.pos-redesigned .pos-cart-item__edit-btn {
+    border: 0;
+    background: transparent;
+    color: #7e8299;
+    padding: 0 0.25rem;
+    font-size: 0.78rem;
+    cursor: pointer;
+}
+
+.pos-screen.pos-redesigned .pos-cart-item__edit-btn:hover {
+    color: #ff6b00;
+}
+
+.pos-screen.pos-redesigned .pos-cart-item__remove-btn {
+    flex: 0 0 36px;
+    flex-shrink: 0;
+    width: 36px;
+    height: 36px;
+    min-width: 36px;
+    min-height: 36px;
+    max-width: 36px;
+    max-height: 36px;
+    aspect-ratio: 1 / 1;
+    box-sizing: border-box;
+    border-radius: 50%;
+    border: 1px solid #fecaca;
+    background-color: #fff1f2;
+    color: #dc2626;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    line-height: 1;
+    cursor: pointer;
+    transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.pos-screen.pos-redesigned .pos-cart-item__remove-icon {
+    font-size: 18px;
+    width: 18px;
+    height: 18px;
+    font-weight: 700;
+    display: block;
+}
+
+.pos-screen.pos-redesigned .pos-cart-item__remove-btn:hover,
+.pos-screen.pos-redesigned .pos-cart-item__remove-btn:focus-visible {
+    background-color: #dc2626;
+    border-color: #dc2626;
+    color: #ffffff;
+    outline: none;
+}
+
+.pos-screen.pos-redesigned .pos-cart-item__remove-btn:active {
+    background-color: #b91c1c;
+    border-color: #b91c1c;
+    color: #ffffff;
+}
+
+.pos-screen.pos-redesigned .pos-cart-item__bottom {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.45rem;
+    flex-wrap: wrap;
+}
+
+.pos-screen.pos-redesigned .pos-cart-item__price-select {
+    flex: 1 1 115px;
+    min-width: 0;
+}
+
+.pos-screen.pos-redesigned .pos-cart-item__price-select .form-select {
+    font-size: 0.75rem;
+    padding-right: 1.65rem;
+    width: 100%;
+    border-color: #d9dce6;
+    border-radius: 0.45rem;
+    background-size: 12px 9px;
+    background-position: right 0.6rem center;
+    background-repeat: no-repeat;
+}
+
+.pos-screen.pos-redesigned .pos-cart-item__price-select .form-select:hover,
+.pos-screen.pos-redesigned .pos-cart-item__price-select .form-select:focus {
+    border-color: #ff6b00;
+}
+
+.pos-screen.pos-redesigned .pos-cart-item__price-select .form-select:focus {
+    box-shadow: 0 0 0 2px rgba(255, 107, 0, 0.16);
+}
+
+.pos-screen.pos-redesigned .pos-cart-item__qty {
+    flex: 0 0 auto;
+    gap: 0.2rem;
+}
+
+.pos-screen.pos-redesigned .pos-cart-item__qty .counter__down,
+.pos-screen.pos-redesigned .pos-cart-item__qty .counter__up {
+    width: 28px !important;
+    height: 28px !important;
+    min-width: 28px !important;
+    padding: 0 !important;
+    border-radius: 6px !important;
+    border: 1.5px solid #ff6b00 !important;
+    background-color: #ffffff !important;
+    color: #ff6b00 !important;
+    font-weight: 700;
+}
+
+.pos-screen.pos-redesigned .pos-cart-item__qty .counter__down:hover:not(:disabled),
+.pos-screen.pos-redesigned .pos-cart-item__qty .counter__up:hover:not(:disabled) {
+    background-color: #fff1e6 !important;
+}
+
+.pos-screen.pos-redesigned .pos-cart-item__totals {
+    flex: 0 0 auto;
+    text-align: right;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    line-height: 1.25;
+}
+
+.pos-screen.pos-redesigned .pos-cart-item__unit-price {
+    font-size: 0.72rem;
+    color: #7e8299;
+}
+
+.pos-screen.pos-redesigned .pos-cart-item__subtotal {
+    font-size: 0.9rem;
+    font-weight: 700;
+    color: #181c32;
+}
+
+.pos-screen.pos-redesigned .pos-cart-panel__footer {
+    flex-shrink: 0;
+    border-top: 1px solid #eff2f5;
+    padding: 0.75rem 0.95rem 0.85rem;
+    background-color: #ffffff;
+}
+
+.pos-screen.pos-redesigned .pos-cart-panel__footer .calculation {
+    margin-top: 0 !important;
+}
+
+.pos-screen.pos-redesigned .pos-cart-summary__qty {
+    color: #6c757d !important;
+    font-weight: 500;
+}
+
+.pos-screen.pos-redesigned .pos-cart-summary__subtotal {
+    color: #ff6b00 !important;
+    font-weight: 600;
+}
+
+.pos-screen.pos-redesigned .pos-cart-summary__total {
+    color: #16a34a !important;
+    font-size: 1.35rem !important;
+    font-weight: 700 !important;
+}
+
+.pos-screen.pos-redesigned .pos-payment-actions .btn {
+    height: 46px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 10px !important;
+    font-weight: 600;
+    border: 0 !important;
+}
+
+.pos-screen.pos-redesigned .pos-payment-actions .pos-btn-hold {
+    background-color: #ec4899 !important;
+}
+
+.pos-screen.pos-redesigned .pos-payment-actions .pos-btn-hold:hover {
+    background-color: #db2777 !important;
+}
+
+.pos-screen.pos-redesigned .pos-payment-actions .pos-btn-reset {
+    background-color: #dc2626 !important;
+}
+
+.pos-screen.pos-redesigned .pos-payment-actions .pos-btn-reset:hover {
+    background-color: #b91c1c !important;
+}
+
+.pos-screen.pos-redesigned .pos-payment-actions .pos-btn-pay {
+    background: #ff6b00 !important;
+    font-weight: 700;
+}
+
+.pos-screen.pos-redesigned .pos-payment-actions .pos-btn-pay:hover {
+    background: #e66000 !important;
+}

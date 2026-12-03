@@ -116,28 +116,37 @@ export const deleteStore = (storeId) => async (dispatch) => {
 
 export const changeStore =
     (storeId, store, setSelectedStore, navigate) => async (dispatch) => {
-        await apiConfig
-            .post(apiBaseURL.CHANGE_STORES + "/" + storeId, store)
-            .then((response) => {
+        try {
+            const response = await apiConfig.post(
+                apiBaseURL.CHANGE_STORES + "/" + storeId,
+                store
+            );
+            if (typeof setSelectedStore === "function") {
                 setSelectedStore(store);
-                dispatch(
-                    addToast({
-                        text: getFormattedMessage("store.changed.message"),
-                    })
-                );
+            }
+            dispatch(
+                addToast({
+                    text: getFormattedMessage("store.changed.message"),
+                })
+            );
+            if (typeof navigate === "function") {
                 navigate('/dashboard');
-                dispatch(fetchStore());
-                dispatch(fetchFrontSetting());
-                // window.location.reload();
-            })
-            .catch(({ response }) => {
-                dispatch(
-                    addToast({
-                        text: response?.data?.message,
-                        type: toastType.ERROR,
-                    })
-                );
-            });
+            }
+            dispatch(fetchStore(false));
+            dispatch(fetchFrontSetting());
+            return { ok: true, data: response?.data };
+        } catch (error) {
+            const message =
+                error?.response?.data?.message ||
+                "Failed to switch store.";
+            dispatch(
+                addToast({
+                    text: message,
+                    type: toastType.ERROR,
+                })
+            );
+            return { ok: false, message };
+        }
     };
 
 export const changeStoreStatus = (storeId) => async (dispatch) => {

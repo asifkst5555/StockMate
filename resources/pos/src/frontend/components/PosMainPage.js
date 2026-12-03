@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
-import { Col, Container, Row, Table } from "react-bootstrap-v5";
+import { Col, Container, Modal, Row, Table } from "react-bootstrap-v5";
 import { connect, useDispatch, useSelector } from "react-redux";
 import moment from "moment";
 import { useReactToPrint } from "react-to-print";
@@ -54,6 +54,12 @@ import { setCartProduct } from "../../store/action/cartAction.js";
 import RecentSaleModal from "./recentSaleModal/RecentSaleModal.js";
 import { fetchSales } from "../../store/action/salesAction.js";
 import { fetchPaymentMethods } from "../../store/action/paymentMethodAction.js";
+import { changeStore } from "../../store/action/storeAction.js";
+import { fetchAllCustomer } from "../../store/action/customerAction.js";
+import { fetchAllWarehouses } from "../../store/action/warehouseAction.js";
+import { fetchAllProductCategories } from "../../store/action/productCategoryAction.js";
+import { fetchAllBrands } from "../../store/action/brandsAction.js";
+import "./pos-redesign.css";
 
 const PosMainPage = (props) => {
     const {
@@ -122,6 +128,9 @@ const PosMainPage = (props) => {
     const [changeReturn, setChangeReturn] = useState(0);
     const [showCloseDetailsModal, setShowCloseDetailsModal] = useState(false);
     const [showPosRegisterModel, setShowPosRegisterModel] = useState(false)
+    const [isSwitchingStore, setIsSwitchingStore] = useState(false);
+    const [pendingStoreTarget, setPendingStoreTarget] = useState(null);
+    const [showStoreSwitchModal, setShowStoreSwitchModal] = useState(false);
     const { closeRegisterDetails } = useSelector((state) => state);
     const dispatch = useDispatch();
     const navigate = useNavigate();
@@ -812,195 +821,251 @@ const PosMainPage = (props) => {
         }
     };
 
+    const executeStoreSwitch = async (targetStore) => {
+        if (!targetStore || isSwitchingStore || isSubmittingCheckout) {
+            return;
+        }
+        setIsSwitchingStore(true);
+        setShowStoreSwitchModal(false);
+        setPendingStoreTarget(null);
+
+        try {
+            const result = await dispatch(
+                changeStore(
+                    targetStore.id,
+                    {
+                        tenant_id: targetStore?.attributes?.tenant_id,
+                        name: targetStore?.attributes?.name,
+                    },
+                    null,
+                    null
+                )
+            );
+            if (result?.ok) {
+                setUpdateProducts([]);
+                setCartProductIds([]);
+                setHold_ref_no("");
+                setHoldListValue({ referenceNumber: "" });
+                setSelectedCustomerOption(null);
+                setSelectedOption(null);
+                setCategoryId(undefined);
+                setBrandId(undefined);
+                setPage(1);
+                setCartItemValue({
+                    discount_type: discountType.FIXED,
+                    discount_value: 0,
+                    discount: 0,
+                    tax: 0,
+                    shipping: 0,
+                });
+                fetchSetting();
+                dispatch(fetchAllCustomer());
+                dispatch(fetchAllWarehouses());
+                dispatch(fetchAllProductCategories());
+                dispatch(fetchAllBrands());
+                fetchHoldLists();
+                fetchPaymentMethods();
+                dispatch(posAllProduct(1));
+            }
+        } finally {
+            setIsSwitchingStore(false);
+        }
+    };
+
+    const handleRequestStoreSwitch = (targetStore) => {
+        if (!targetStore || isSwitchingStore || isSubmittingCheckout) {
+            return;
+        }
+        if (updateProducts && updateProducts.length > 0) {
+            setPendingStoreTarget(targetStore);
+            setShowStoreSwitchModal(true);
+            return;
+        }
+        executeStoreSwitch(targetStore);
+    };
+
     return (
-        <Container className="pos-screen px-3" fluid>
+        <Container className="pos-screen pos-redesigned px-3" fluid>
             <TabTitle title="POS" />
             {loadPrintBlock()}
             {loadPaymentSlip()}
             {loadRegisterDetailsPrint()}
-            <Row>
-                <TopProgressBar />
-                <Col lg={5} xxl={4} xs={6} className="pos-left-scs px-1 px-sm-3">
-                    <div className="d-flex flex-column h-100">
-                        <PosHeader
-                            setSelectedCustomerOption={setSelectedCustomerOption}
-                            selectedCustomerOption={selectedCustomerOption}
-                            setSelectedOption={setSelectedOption}
+            <TopProgressBar />
+
+            {/* A. TOP POS TOOLBAR */}
+            <header className="pos-topbar">
+                <div className="pos-topbar__selectors">
+                    <PosHeader
+                        setSelectedCustomerOption={setSelectedCustomerOption}
+                        selectedCustomerOption={selectedCustomerOption}
+                        setSelectedOption={setSelectedOption}
+                        selectedOption={selectedOption}
+                        customerModel={customerModel}
+                        updateCustomer={modalShowCustomer}
+                        onRequestStoreSwitch={handleRequestStoreSwitch}
+                        isSwitchingStore={isSwitchingStore}
+                        isSubmittingCheckout={isSubmittingCheckout}
+                    />
+                </div>
+                <div className="pos-topbar__search">
+                    <ProductSearchbar
+                        customCart={customCart}
+                        setUpdateProducts={setUpdateProducts}
+                        updateProducts={updateProducts}
+                        selectedOption={selectedOption}
+                        onSearchProduct={onSearchProduct}
+                        settings={settings}
+                    />
+                </div>
+                <div className="pos-topbar__actions">
+                    <HeaderAllButton
+                        holdListData={holdListData}
+                        goToHoldScreen={onClickHoldModel}
+                        goToDetailScreen={onClickDetailsModel}
+                        onClickFullScreen={onClickFullScreen}
+                        opneCalculator={openCalculator}
+                        setOpneCalculator={setOpenCalculator}
+                        handleClickCloseRegister={handleClickCloseRegister}
+                        goToRecentSales={onClickRecentSalesModal}
+                        cartCount={updateProducts ? updateProducts.length : 0}
+                    />
+                </div>
+            </header>
+
+            {/* THREE-COLUMN DESKTOP WORKSPACE: LEFT CATEGORY | CENTER CATALOG | RIGHT CART */}
+            <div className="pos-workspace">
+                {/* B. LEFT CATEGORY SIDEBAR */}
+                <div className="pos-panel pos-left-category" data-testid="pos-category-column">
+                    <Category
+                        variant="sidebar"
+                        setCategory={setCategory}
+                        brandId={brandId}
+                        selectedOption={selectedOption}
+                    />
+                </div>
+
+                {/* C. CENTER PRODUCT CATALOG */}
+                <div
+                    className="pos-panel pos-catalog-panel right-content"
+                    data-testid="pos-catalog-column"
+                >
+                    <div className="pos-catalog-panel__brands">
+                        <Brands
+                            categoryId={categoryId}
+                            setBrand={setBrand}
                             selectedOption={selectedOption}
-                            customerModel={customerModel}
-                            updateCustomer={modalShowCustomer}
                         />
-                        <div className="left-content custom-card mb-3 p-3 d-flex flex-column justify-content-between">
-                            <div className="main-table overflow-auto">
-                                <Table className="mb-0">
-                                    <thead className="position-sticky top-0">
-                                        <tr>
-                                            <th>
-                                                {getFormattedMessage(
-                                                    "product.title"
-                                                )}
-                                            </th>
-                                            <th
-                                                className={
-                                                    updateProducts &&
-                                                        updateProducts.length
-                                                        ? "text-center"
-                                                        : ""
-                                                }
-                                            >
-                                                {getFormattedMessage(
-                                                    "pos-qty.title"
-                                                )}
-                                            </th>
-                                            <th>
-                                                {getFormattedMessage(
-                                                    "price.title"
-                                                )}
-                                            </th>
-                                            <th colSpan="2">
-                                                {getFormattedMessage(
-                                                    "pos.subtotal.small.title"
-                                                )}
-                                            </th>
-                                        </tr>
-                                    </thead>
-                                    <tbody className="border-0">
-                                        {updateProducts && updateProducts.length ? (
-                                            updateProducts.map(
-                                                (updateProduct, index) => {
-                                                    return (
-                                                        <ProductCartList
-                                                            singleProduct={
-                                                                updateProduct
-                                                            }
-                                                            key={index + 1}
-                                                            index={index}
-                                                            posAllProducts={
-                                                                posAllProducts
-                                                            }
-                                                            onClickUpdateItemInCart={
-                                                                onClickUpdateItemInCart
-                                                            }
-                                                            updatedQty={updatedQty}
-                                                            updateCost={updateCost}
-                                                            onDeleteCartItem={
-                                                                onDeleteCartItem
-                                                            }
-                                                            quantity={quantity}
-                                                            frontSetting={
-                                                                frontSetting
-                                                            }
-                                                            newCost={newCost}
-                                                            allConfigData={
-                                                                allConfigData
-                                                            }
-                                                            setUpdateProducts={
-                                                                setUpdateProducts
-                                                            }
-                                                        />
-                                                    );
-                                                }
-                                            )
-                                        ) : (
-                                            <tr>
-                                                <td
-                                                    colSpan={4}
-                                                    className="custom-text-center text-gray-900 fw-bold py-5"
-                                                >
-                                                    {getFormattedMessage(
-                                                        "sale.product.table.no-data.label"
-                                                    )}
-                                                </td>
-                                            </tr>
-                                        )}
-                                    </tbody>
-                                </Table>
-                            </div>
-                            <div>
-                                <CartItemMainCalculation
-                                    totalQty={totalQty}
-                                    subTotal={subTotal}
-                                    grandTotal={grandTotal}
-                                    cartItemValue={cartItemValue}
-                                    onChangeCart={onChangeCart}
-                                    allConfigData={allConfigData}
-                                    frontSetting={frontSetting}
-                                    onChangeTaxCart={onChangeTaxCart}
-                                />
-                                <PaymentButton
-                                    updateProducts={updateProducts}
-                                    updateCart={addToCarts}
-                                    setUpdateProducts={setUpdateProducts}
-                                    setCartItemValue={setCartItemValue}
-                                    setCashPayment={setCashPayment}
-                                    cartItemValue={cartItemValue}
-                                    grandTotal={grandTotal}
-                                    subTotal={subTotal}
-                                    selectedOption={selectedOption}
-                                    cashPaymentValue={cashPaymentValue}
-                                    holdListId={holdListId}
-                                    setHoldListValue={setHoldListValue}
-                                    selectedCustomerOption={selectedCustomerOption}
-                                    setUpdateHoldList={setUpdateHoldList}
-                                />
-                            </div>
-                        </div>
                     </div>
-                </Col>
-                <Col lg={7} xxl={8} xs={6} className="ps-lg-0 pos-right-scs px-1 px-sm-3">
-                    <div className="right-content mb-3 d-flex flex-column h-100">
-                        <div className="d-sm-flex align-items-center flex-xxl-nowrap flex-wrap">
-                            <ProductSearchbar
-                                customCart={customCart}
-                                setUpdateProducts={setUpdateProducts}
-                                updateProducts={updateProducts}
-                                selectedOption={selectedOption}
-                                onSearchProduct={onSearchProduct}
-                                settings={settings}
-                            />
-                            <HeaderAllButton
-                                holdListData={holdListData}
-                                goToHoldScreen={onClickHoldModel}
-                                goToDetailScreen={onClickDetailsModel}
-                                onClickFullScreen={onClickFullScreen}
-                                opneCalculator={openCalculator}
-                                setOpneCalculator={setOpenCalculator}
-                                handleClickCloseRegister={
-                                    handleClickCloseRegister
-                                }
-                                goToRecentSales={onClickRecentSalesModal}
-                            />
-                        </div>
-                        <div className="custom-card h-100 mb-3">
-                            <div className="p-3">
-                                <Category
-                                    setCategory={setCategory}
-                                    brandId={brandId}
-                                    selectedOption={selectedOption}
-                                />
-                                <Brands
-                                    categoryId={categoryId}
-                                    setBrand={setBrand}
-                                    selectedOption={selectedOption}
-                                />
-                            </div>
-                            <Product
-                                cartProducts={updateProducts}
-                                updateCart={addToCarts}
-                                customCart={customCart}
-                                setCartProductIds={setCartProductIds}
-                                cartProductIds={cartProductIds}
-                                settings={settings}
-                                productMsg={productMsg}
-                                selectedOption={selectedOption}
-                                onScrollCallAPI={onScrollCallAPI}
-                                page={page}
-                                setPage={setPage}
-                            />
-                        </div>
+                    <Product
+                        cartProducts={updateProducts}
+                        updateCart={addToCarts}
+                        customCart={customCart}
+                        setCartProductIds={setCartProductIds}
+                        cartProductIds={cartProductIds}
+                        settings={settings}
+                        productMsg={productMsg}
+                        selectedOption={selectedOption}
+                        onScrollCallAPI={onScrollCallAPI}
+                        page={page}
+                        setPage={setPage}
+                    />
+                </div>
+
+                {/* D. RIGHT CART & CHECKOUT */}
+                <div
+                    className="pos-panel pos-cart-panel left-content custom-card"
+                    data-testid="pos-cart-column"
+                >
+                    <div className="pos-cart-panel__header">
+                        <h5 className="pos-cart-panel__title">
+                            {getFormattedMessage("purchase.order-item.table.label")}
+                        </h5>
+                        <span className="badge bg-light-primary text-primary">
+                            {updateProducts ? updateProducts.length : 0}
+                        </span>
                     </div>
-                </Col>
-            </Row>
+                    <div className="main-table overflow-auto">
+                        <Table className="mb-0">
+                            <thead className="position-sticky top-0">
+                                <tr>
+                                    <th>{getFormattedMessage("product.title")}</th>
+                                    <th
+                                        className={
+                                            updateProducts && updateProducts.length
+                                                ? "text-center"
+                                                : ""
+                                        }
+                                    >
+                                        {getFormattedMessage("pos-qty.title")}
+                                    </th>
+                                    <th>{getFormattedMessage("price.title")}</th>
+                                    <th colSpan="2">
+                                        {getFormattedMessage("pos.subtotal.small.title")}
+                                    </th>
+                                </tr>
+                            </thead>
+                            <tbody className="border-0">
+                                {updateProducts && updateProducts.length ? (
+                                    updateProducts.map((updateProduct, index) => (
+                                        <ProductCartList
+                                            singleProduct={updateProduct}
+                                            key={updateProduct.id || index + 1}
+                                            index={index}
+                                            posAllProducts={posAllProducts}
+                                            onClickUpdateItemInCart={onClickUpdateItemInCart}
+                                            updatedQty={updatedQty}
+                                            updateCost={updateCost}
+                                            onDeleteCartItem={onDeleteCartItem}
+                                            quantity={quantity}
+                                            frontSetting={frontSetting}
+                                            newCost={newCost}
+                                            allConfigData={allConfigData}
+                                            setUpdateProducts={setUpdateProducts}
+                                        />
+                                    ))
+                                ) : (
+                                    <tr>
+                                        <td
+                                            colSpan={4}
+                                            className="custom-text-center text-gray-900 fw-bold py-5"
+                                        >
+                                            {getFormattedMessage("sale.product.table.no-data.label")}
+                                        </td>
+                                    </tr>
+                                )}
+                            </tbody>
+                        </Table>
+                    </div>
+                    <div className="pos-cart-panel__footer">
+                        <CartItemMainCalculation
+                            totalQty={totalQty}
+                            subTotal={subTotal}
+                            grandTotal={grandTotal}
+                            cartItemValue={cartItemValue}
+                            onChangeCart={onChangeCart}
+                            allConfigData={allConfigData}
+                            frontSetting={frontSetting}
+                            onChangeTaxCart={onChangeTaxCart}
+                        />
+                        <PaymentButton
+                            updateProducts={updateProducts}
+                            updateCart={addToCarts}
+                            setUpdateProducts={setUpdateProducts}
+                            setCartItemValue={setCartItemValue}
+                            setCashPayment={setCashPayment}
+                            cartItemValue={cartItemValue}
+                            grandTotal={grandTotal}
+                            subTotal={subTotal}
+                            selectedOption={selectedOption}
+                            cashPaymentValue={cashPaymentValue}
+                            holdListId={holdListId}
+                            setHoldListValue={setHoldListValue}
+                            selectedCustomerOption={selectedCustomerOption}
+                            setUpdateHoldList={setUpdateHoldList}
+                        />
+                    </div>
+                </div>
+            </div>
             {isOpenCartItemUpdateModel && (
                 <ProductDetailsModel
                     openProductDetailModal={openProductDetailModal}
@@ -1086,6 +1151,53 @@ const PosMainPage = (props) => {
                 handleCloseRegisterDetails={handleCloseRegisterDetails}
                 setShowCloseDetailsModal={setShowCloseDetailsModal}
             />
+            <Modal
+                show={showStoreSwitchModal}
+                onHide={() => {
+                    setShowStoreSwitchModal(false);
+                    setPendingStoreTarget(null);
+                }}
+                centered
+            >
+                <Modal.Header closeButton>
+                    <Modal.Title>Switch Active Store?</Modal.Title>
+                </Modal.Header>
+                <Modal.Body>
+                    <p className="mb-2">
+                        Your current cart contains{" "}
+                        <strong>{updateProducts?.length || 0}</strong> item(s)
+                        belonging to the active store.
+                    </p>
+                    <p className="text-muted small mb-0">
+                        Switching to{" "}
+                        <strong>
+                            {pendingStoreTarget?.attributes?.name || "the selected store"}
+                        </strong>{" "}
+                        will clear the current cart and reload products, customers,
+                        and warehouses for that store. Existing completed and held
+                        sales remain untouched.
+                    </p>
+                </Modal.Body>
+                <Modal.Footer>
+                    <button
+                        type="button"
+                        className="btn btn-secondary"
+                        onClick={() => {
+                            setShowStoreSwitchModal(false);
+                            setPendingStoreTarget(null);
+                        }}
+                    >
+                        Cancel
+                    </button>
+                    <button
+                        type="button"
+                        className="btn btn-primary"
+                        onClick={() => executeStoreSwitch(pendingStoreTarget)}
+                    >
+                        Switch Store & Clear Cart
+                    </button>
+                </Modal.Footer>
+            </Modal>
             {allConfigData?.permissions?.length === 1 && <PosRegisterModel showPosRegisterModel={showPosRegisterModel} isCloseButton={false} onClickshowPosRegisterModel={() => setShowPosRegisterModel(false)} />}
         </Container>
     );

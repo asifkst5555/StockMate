@@ -1,3 +1,5 @@
+import { PRICE_TYPES, normalizeOptionalPrice } from "./PosMultiPriceHelpers";
+
 export const prepareCartArray = products => {
     let cartProductRowArray = [];
     products.forEach(product => {
@@ -22,6 +24,10 @@ export const prepareCartArray = products => {
             stock_alert: product.attributes.stock_alert,
             product_id: product.id,
             product_cost: product.attributes.product_cost,
+            price_type: PRICE_TYPES.MRP,
+            mrp_price: normalizeOptionalPrice(product.attributes.product_price),
+            showroom_price: normalizeOptionalPrice(product.attributes.showroom_price),
+            wholesale_price: normalizeOptionalPrice(product.attributes.wholesale_price),
             net_unit_cost: product.attributes.product_price,
             tax_type: product.attributes.tax_type.value ? Number(product.attributes.tax_type.value) : product.attributes.tax_type,
             product_price: product.attributes.product_price,

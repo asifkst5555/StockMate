@@ -64,6 +64,10 @@ class Warehouse extends BaseModel
         'zip_code',
     ];
 
+    protected $casts = [
+        'pos_enabled' => 'boolean',
+    ];
+
     public static function rules(): array
     {
         return [
@@ -92,6 +96,7 @@ class Warehouse extends BaseModel
             'city' => $this->city,
             'email' => $this->email,
             'zip_code' => $this->zip_code,
+            'pos_enabled' => (bool) ($this->pos_enabled ?? true),
             'created_at' => $this->created_at,
         ];
 

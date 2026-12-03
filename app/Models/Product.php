@@ -121,6 +121,8 @@ class Product extends BaseModel implements HasMedia, JsonResourceful
         'brand_id',
         'product_cost',
         'product_price',
+        'showroom_price',
+        'wholesale_price',
         'product_unit',
         'sale_unit',
         'purchase_unit',
@@ -149,8 +151,10 @@ class Product extends BaseModel implements HasMedia, JsonResourceful
             'product_code' => 'required|' . $uniqueProductCode,
             'product_category_id' => ['required', 'integer', new \App\Rules\TenantExists('product_categories')],
             'brand_id' => ['required', 'integer', new \App\Rules\TenantExists('brands')],
-            'product_cost' => 'required|numeric',
-            'product_price' => 'required|numeric',
+            'product_cost' => 'required|numeric|min:0',
+            'product_price' => 'required|numeric|min:0',
+            'showroom_price' => 'nullable|numeric|min:0',
+            'wholesale_price' => 'nullable|numeric|min:0',
             'product_unit' => ['required', 'integer', new \App\Rules\TenantExists('units')],
             'sale_unit' => ['nullable', 'integer', new \App\Rules\TenantExists('units')],
             'purchase_unit' => ['nullable', 'integer', new \App\Rules\TenantExists('units')],
@@ -172,9 +176,27 @@ class Product extends BaseModel implements HasMedia, JsonResourceful
     protected $casts = [
         'product_cost' => 'float',
         'product_price' => 'float',
+        'showroom_price' => 'float',
+        'wholesale_price' => 'float',
         'grand_total' => 'float',
         'order_tax' => 'float',
     ];
+
+    public static function canViewProductCost(?User $user = null): bool
+    {
+        $user = $user ?? Auth::user();
+        if (! $user) {
+            return false;
+        }
+
+        if ($user->hasRole([Role::SUPER_ADMIN, Role::ADMIN])) {
+            return true;
+        }
+
+        return $user->can('manage_products')
+            || $user->can('manage_purchase')
+            || $user->can('manage_reports');
+    }
 
     /**
      * @return array|string
@@ -232,6 +254,8 @@ class Product extends BaseModel implements HasMedia, JsonResourceful
             'brand_id' => $this->brand_id,
             'product_cost' => $this->product_cost,
             'product_price' => $this->product_price,
+            'showroom_price' => $this->showroom_price,
+            'wholesale_price' => $this->wholesale_price,
             'product_unit' => $this->product_unit,
             'sale_unit' => $this->sale_unit,
             'purchase_unit' => $this->purchase_unit,
@@ -242,7 +266,7 @@ class Product extends BaseModel implements HasMedia, JsonResourceful
             'notes' => $this->notes,
             'images' => $this->mainProduct->image_url,
             'product_category_name' => $this->productCategory->name,
-            'brand_name' => $this->brand->name,
+            'brand_name' => $this->brand?->name,
             'barcode_image_url' => $this->barcode_image_url,
             'barcode_symbol' => $this->barcode_symbol,
             'expiry_date' => $this->expiry_date,
@@ -255,6 +279,10 @@ class Product extends BaseModel implements HasMedia, JsonResourceful
             'barcode_url' => $this->barcode_image_url,
             'in_stock' => $this->inStock($this->id),
         ];
+
+        if (self::canViewProductCost()) {
+            $fields['product_cost'] = $this->product_cost;
+        }
 
         if ($this->variationProduct) {
             $fields['variation_product'] = $this->variationProduct->prepareAttributes();

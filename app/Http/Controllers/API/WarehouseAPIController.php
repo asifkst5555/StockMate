@@ -35,7 +35,11 @@ class WarehouseAPIController extends AppBaseController
     public function index(Request $request): WarehouseCollection
     {
         $perPage = getPageSize($request);
-        $warehouses = $this->warehouseRepository->paginate($perPage);
+        $query = $this->warehouseRepository->newQuery();
+        if ($request->has('pos_enabled') && filter_var($request->input('pos_enabled'), FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) === true) {
+            $query->where('pos_enabled', true);
+        }
+        $warehouses = $query->paginate($perPage);
         WarehouseResource::usingWithCollection();
 
         return new WarehouseCollection($warehouses);
@@ -77,8 +81,13 @@ class WarehouseAPIController extends AppBaseController
      */
     public function update(UpdateWarehouseRequest $request, $id): WarehouseResource
     {
-        $input = $request->all();
+        $input = $request->except(['pos_enabled']);
         $warehouse = $this->warehouseRepository->update($input, $id);
+
+        if ($request->has('pos_enabled')) {
+            $warehouse->pos_enabled = filter_var($request->input('pos_enabled'), FILTER_VALIDATE_BOOLEAN);
+            $warehouse->save();
+        }
 
         return new WarehouseResource($warehouse);
     }

@@ -20,10 +20,14 @@ class UpdateHoldRequest extends FormRequest
      */
     public function rules(): array
     {
-        return \App\Rules\TenantExists::scopeRules(
+        $rules = \App\Rules\TenantExists::scopeRules(
             Hold::$rules,
             ['customer_id' => 'customers', 'warehouse_id' => 'warehouses'],
             ['hold_items.*.product_id' => 'products']
         );
+
+        $rules['warehouse_id'] = ['required', 'integer', new \App\Rules\TenantPosEnabledWarehouse()];
+
+        return $rules;
     }
 }

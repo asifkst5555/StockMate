@@ -131,6 +131,18 @@ class SettingRepository extends BaseRepository
                     }
                 }
             }
+            if (! empty($input['pos_warehouses']) && is_array($input['pos_warehouses'])) {
+                foreach ($input['pos_warehouses'] as $whItem) {
+                    if (! is_array($whItem) || empty($whItem['id'])) {
+                        continue;
+                    }
+                    $wh = \App\Models\Warehouse::whereKey((int) $whItem['id'])->first();
+                    if ($wh) {
+                        $wh->pos_enabled = filter_var($whItem['pos_enabled'] ?? true, FILTER_VALIDATE_BOOLEAN);
+                        $wh->save();
+                    }
+                }
+            }
             DB::commit();
 
             // Return only allowlisted fields (never raw unvalidated $input or secret values)
@@ -157,6 +169,18 @@ class SettingRepository extends BaseRepository
                     $setting->key = $key;
                     $setting->value = $value;
                     $setting->save();
+                }
+            }
+            if (! empty($input['pos_warehouses']) && is_array($input['pos_warehouses'])) {
+                foreach ($input['pos_warehouses'] as $whItem) {
+                    if (! is_array($whItem) || empty($whItem['id'])) {
+                        continue;
+                    }
+                    $wh = \App\Models\Warehouse::whereKey((int) $whItem['id'])->first();
+                    if ($wh) {
+                        $wh->pos_enabled = filter_var($whItem['pos_enabled'] ?? true, FILTER_VALIDATE_BOOLEAN);
+                        $wh->save();
+                    }
                 }
             }
             DB::commit();
@@ -198,11 +222,32 @@ class SettingRepository extends BaseRepository
                 }
             }
 
-            $settingInputArray = Arr::only($input, [
+            $booleanKeys = [
+                'pos_show_product_image',
+                'pos_show_product_name',
+                'pos_show_product_price',
+                'pos_show_stock_badge',
+                'pos_show_sku',
+                'pos_show_brand',
+                'pos_show_category_filter',
+                'pos_show_brand_filter',
+            ];
+
+            $settingInputArray = Arr::only($input, array_merge([
                 'enable_pos_click_audio',
                 'click_audio',
                 'show_pos_stock_product',
-            ]);
+                'pos_grid_columns',
+            ], $booleanKeys));
+
+            foreach ($booleanKeys as $bKey) {
+                if (array_key_exists($bKey, $settingInputArray)) {
+                    $settingInputArray[$bKey] = filter_var($settingInputArray[$bKey], FILTER_VALIDATE_BOOLEAN) ? 'true' : 'false';
+                }
+            }
+            if (array_key_exists('pos_grid_columns', $settingInputArray)) {
+                $settingInputArray['pos_grid_columns'] = (string) (int) $settingInputArray['pos_grid_columns'];
+            }
 
             foreach ($settingInputArray as $key => $value) {
                 $setting = Setting::where('key', '=', $key)->first();
@@ -214,6 +259,18 @@ class SettingRepository extends BaseRepository
                         'key' => $key,
                         'value' => $value
                     ]);
+                }
+            }
+            if (! empty($input['pos_warehouses']) && is_array($input['pos_warehouses'])) {
+                foreach ($input['pos_warehouses'] as $whItem) {
+                    if (! is_array($whItem) || empty($whItem['id'])) {
+                        continue;
+                    }
+                    $wh = \App\Models\Warehouse::whereKey((int) $whItem['id'])->first();
+                    if ($wh) {
+                        $wh->pos_enabled = filter_var($whItem['pos_enabled'] ?? true, FILTER_VALIDATE_BOOLEAN);
+                        $wh->save();
+                    }
                 }
             }
             DB::commit();
@@ -287,6 +344,18 @@ class SettingRepository extends BaseRepository
                         'key' => $key,
                         'value' => $value,
                     ]);
+                }
+            }
+            if (! empty($input['pos_warehouses']) && is_array($input['pos_warehouses'])) {
+                foreach ($input['pos_warehouses'] as $whItem) {
+                    if (! is_array($whItem) || empty($whItem['id'])) {
+                        continue;
+                    }
+                    $wh = \App\Models\Warehouse::whereKey((int) $whItem['id'])->first();
+                    if ($wh) {
+                        $wh->pos_enabled = filter_var($whItem['pos_enabled'] ?? true, FILTER_VALIDATE_BOOLEAN);
+                        $wh->save();
+                    }
                 }
             }
             DB::commit();

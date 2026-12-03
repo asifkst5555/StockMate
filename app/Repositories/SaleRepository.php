@@ -97,6 +97,20 @@ class SaleRepository extends BaseRepository
             ]);
             $saleInputArray['user_id'] = Auth::id();
 
+            $isPosSale = ! empty($input['is_pos'])
+                || ! empty($input['hold_ref_no'])
+                || array_key_exists('payment_details', $input);
+
+            if ($isPosSale) {
+                $warehouse = \App\Models\Warehouse::whereKey((int) $saleInputArray['warehouse_id'])
+                    ->lockForUpdate()
+                    ->first();
+
+                if (! $warehouse || ! (bool) ($warehouse->pos_enabled ?? true)) {
+                    throw new UnprocessableEntityHttpException('The selected warehouse is disabled for POS operations.');
+                }
+            }
+
             /** @var Sale $sale */
             $sale = Sale::create($saleInputArray);
 
@@ -191,7 +205,10 @@ class SaleRepository extends BaseRepository
 
                     if (! empty($smsTemplate) && $smsTemplate->status == SmsTemplate::ACTIVE && ! empty($customer->phone)) {
                         $message = str_replace($search, $replace, $smsTemplate->content);
-                        $client = new \GuzzleHttp\Client();
+                        $client = new \GuzzleHttp\Client([
+                            'timeout' => 5,
+                            'connect_timeout' => 5,
+                        ]);
                         $url = SmsSetting::where('key', 'url')->value('value');
                         $data = SmsSetting::where('key', 'payload')->value('value');
                         $data = preg_replace('/\s/', '', $data);
@@ -203,6 +220,8 @@ class SaleRepository extends BaseRepository
                             $data = replaceArrayValue($data, $toKey, $customer->phone);
                             $data = replaceArrayValue($data, $messageKey, $message);
                             $client->post($url, [
+                                'timeout' => 5,
+                                'connect_timeout' => 5,
                                 'headers' => [
                                     'Content-Type' => 'application/json',
                                     'Accept' => 'application/json',
@@ -279,6 +298,41 @@ class SaleRepository extends BaseRepository
         return $product;
     }
 
+    private function resolvePriceType($rawPriceType): string
+    {
+        if ($rawPriceType === null || $rawPriceType === '') {
+            return SaleItem::PRICE_TYPE_MRP;
+        }
+
+        $normalized = strtolower(trim((string) $rawPriceType));
+        if (! in_array($normalized, SaleItem::VALID_PRICE_TYPES, true)) {
+            throw new UnprocessableEntityHttpException('Invalid price type.');
+        }
+
+        return $normalized;
+    }
+
+    private function resolveTierPrice(Product $product, string $priceType): float
+    {
+        if ($priceType === SaleItem::PRICE_TYPE_SHOWROOM) {
+            if ($product->showroom_price === null || $product->showroom_price === '') {
+                throw new UnprocessableEntityHttpException("Showroom price is not configured for {$product->name}.");
+            }
+
+            return (float) $product->showroom_price;
+        }
+
+        if ($priceType === SaleItem::PRICE_TYPE_WHOLESALE) {
+            if ($product->wholesale_price === null || $product->wholesale_price === '') {
+                throw new UnprocessableEntityHttpException("Wholesale price is not configured for {$product->name}.");
+            }
+
+            return (float) $product->wholesale_price;
+        }
+
+        return (float) $product->product_price;
+    }
+
     /**
      * @return mixed
      */
@@ -289,22 +343,28 @@ class SaleRepository extends BaseRepository
             throw new UnprocessableEntityHttpException($validator->errors()->first());
         }
 
-        // C1.5: Enforce explicit tenant-scoped product ownership & server-side product_price validation
+        // C1.5 + Phase 3: Enforce explicit tenant-scoped product ownership & server-authoritative tier pricing
         $product = $this->resolveTenantScopedProduct((int) $saleItem['product_id'], $product);
 
-        $catalogPrice = (float) $product->product_price;
+        $priceType = $this->resolvePriceType($saleItem['price_type'] ?? null);
+        $tierPrice = $this->resolveTierPrice($product, $priceType);
+
         $hasSubmittedPrice = isset($saleItem['product_price']) && $saleItem['product_price'] !== '' && $saleItem['product_price'] !== null;
-        $submittedPrice = $hasSubmittedPrice ? (float) $saleItem['product_price'] : $catalogPrice;
+        $submittedPrice = $hasSubmittedPrice ? (float) $saleItem['product_price'] : $tierPrice;
 
         if ($submittedPrice < 0) {
             throw new UnprocessableEntityHttpException('Product price cannot be negative.');
         }
 
-        if (abs($submittedPrice - $catalogPrice) > 0.0001 && ! $this->canOverrideProductPrice()) {
+        if (abs($submittedPrice - $tierPrice) > 0.0001 && ! $this->canOverrideProductPrice()) {
             throw new UnprocessableEntityHttpException('Unauthorized product price override.');
         }
 
-        $saleItem['product_price'] = $submittedPrice;
+        $saleItem['product_price'] = $this->canOverrideProductPrice() && $hasSubmittedPrice
+            ? $submittedPrice
+            : $tierPrice;
+        $saleItem['price_type'] = $priceType;
+        $saleItem['product_cost'] = (float) $product->product_cost;
 
         //discount calculation
         $perItemDiscountAmount = 0;

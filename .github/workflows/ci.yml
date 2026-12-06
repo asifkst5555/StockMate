@@ -1,0 +1,72 @@
+name: StockMate CI
+
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  backend-ci:
+    name: PHP Lint & SQLite Targeted Suites
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup PHP 8.2
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: mbstring, xml, ctype, iconv, intl, pdo_sqlite, gd, zip, bcmath, curl, fileinfo
+          tools: composer:v2
+          coverage: none
+
+      - name: Cache Composer packages
+        uses: actions/cache@v4
+        with:
+          path: vendor
+          key: ${{ runner.os }}-composer-${{ hashFiles('**/composer.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-composer-
+
+      - name: Install Composer dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress
+
+      - name: Validate composer.json schema
+        run: composer validate --no-check-lock --no-check-publish
+
+      - name: PHP syntax check
+        run: find app routes config database tests -name '*.php' -print0 | xargs -0 -n 1 -P 4 php -l >/dev/null
+
+      - name: Run verified SQLite-compatible PHPUnit suites
+        env:
+          APP_ENV: testing
+        run: |
+          set -euo pipefail
+          suites=(
+            tests/Feature/DotenvEditorDisabledTest.php
+            tests/Feature/PhaseH2RouteAuthorizationTest.php
+            tests/Feature/ProductCategoryManagementTest.php
+            tests/Feature/StoreLogoUploadTest.php
+            tests/Feature/StoreProfileManagementTest.php
+            tests/Feature/Phase1WarehouseFoundationTest.php
+            tests/Feature/Phase2WarehouseApiTest.php
+            tests/Feature/UniversalDocumentPdfTest.php
+            tests/Feature/Phase8UniversalReportExportTest.php
+            tests/Feature/SubscriptionCustomerPortalTest.php
+            tests/Feature/SubscriptionLifecycleEnforcementTest.php
+            tests/Feature/Phase6SubscriptionSecurityHardeningTest.php
+            tests/Feature/PosRedesignPhaseBBackendTest.php
+            tests/Feature/SystemRestoreMediaPromotionTest.php
+          )
+          for suite in "${suites[@]}"; do
+            echo "=== Running ${suite} ==="
+            php -d memory_limit=512M vendor/bin/phpunit --do-not-cache-result "${suite}"
+          done

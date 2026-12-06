@@ -4,6 +4,7 @@ import apiConfig from "../../config/apiConfig";
 import { setTotalRecord } from "./totalRecordAction";
 import { addToast } from "./toastAction";
 import requestParam from "../../shared/requestParam";
+import isEmpty from "lodash/isEmpty";
 
 export const stockDetailsPurchaseReturnAction =
     (id, filter = {}, isLoading = true) =>
@@ -13,7 +14,7 @@ export const stockDetailsPurchaseReturnAction =
         }
         let url = apiBaseURL.STOCK_PURCHASE_RETURN_TAB + "?product_id=" + id;
         if (
-            !_.isEmpty(filter) &&
+            !isEmpty(filter) &&
             (filter.page ||
                 filter.pageSize ||
                 filter.search ||

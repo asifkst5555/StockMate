@@ -9,6 +9,7 @@ import {
 } from "./totalRecordAction";
 import { setLoading } from "./loadingAction";
 import { getFormattedMessage } from "../../shared/sharedMethod";
+import isEmpty from "lodash/isEmpty";
 
 export const fetchCurrencies =
     (filter = {}, isLoading = true) =>
@@ -18,7 +19,7 @@ export const fetchCurrencies =
         }
         let url = apiBaseURL.CURRENCY;
         if (
-            !_.isEmpty(filter) &&
+            !isEmpty(filter) &&
             (filter.page ||
                 filter.pageSize ||
                 filter.search ||

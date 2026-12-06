@@ -12,6 +12,7 @@ import { getFormattedMessage } from "../../shared/sharedMethod";
 import { callSaleApi } from "./saleApiAction";
 import { setSavingButton } from "./saveButtonAction";
 import { callFetchDataApi } from "./updateBrand";
+import isEmpty from "lodash/isEmpty";
 
 export const fetchSales =
     (filter = {}, isLoading = true, shouldAppend = false) =>
@@ -22,7 +23,7 @@ export const fetchSales =
             const admin = true;
             let url = apiBaseURL.SALES;
             if (
-                !_.isEmpty(filter) &&
+                !isEmpty(filter) &&
                 (filter.page ||
                     filter.pageSize ||
                     filter.search ||

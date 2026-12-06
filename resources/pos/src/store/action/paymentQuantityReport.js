@@ -3,6 +3,7 @@ import { apiBaseURL, productQuantityReportActionType } from "../../constants";
 import apiConfig from "../../config/apiConfig";
 import { setTotalRecord } from "./totalRecordAction";
 import requestParam from "../../shared/requestParam";
+import isEmpty from "lodash/isEmpty";
 
 export const productQuantityReportAction =
     (id, filter = {}, isLoading = true, setTotalRecords) =>
@@ -12,7 +13,7 @@ export const productQuantityReportAction =
         }
         let url =
             apiBaseURL.PRODUCT_STOCK_REPORT + `${id !== null ? "/" + id : ""}`;
-        if (!_.isEmpty(filter) && (filter.page || filter.pageSize)) {
+        if (!isEmpty(filter) && (filter.page || filter.pageSize)) {
             url += requestParam(filter, false, false, true, url);
         }
         await apiConfig

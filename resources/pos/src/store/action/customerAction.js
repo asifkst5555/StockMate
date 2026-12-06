@@ -13,6 +13,7 @@ import { setSavingButton } from "./saveButtonAction";
 import { callImportProductApi } from "./importProductApiAction";
 import moment from "moment";
 import { callFetchDataApi } from "./updateBrand";
+import isEmpty from "lodash/isEmpty";
 
 export const fetchCustomers =
     (filter = {}, isLoading = true) =>
@@ -22,7 +23,7 @@ export const fetchCustomers =
         }
         let url = apiBaseURL.CUSTOMERS;
         if (
-            !_.isEmpty(filter) &&
+            !isEmpty(filter) &&
             (filter.page ||
                 filter.pageSize ||
                 filter.search ||

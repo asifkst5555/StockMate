@@ -6,9 +6,7 @@ import { applyMiddleware, createStore } from "redux";
 import thunk from "redux-thunk";
 import { IntlProvider } from "react-intl";
 import { MemoryRouter } from "react-router-dom";
-import _ from "lodash";
 
-global._ = _;
 
 import apiConfig from "../config/apiConfig";
 import apiConfigWthFormData from "../config/apiConfigWthFormData";

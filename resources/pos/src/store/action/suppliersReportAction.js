@@ -5,6 +5,7 @@ import requestParam from "../../shared/requestParam";
 import { addToast } from "./toastAction";
 import { setTotalRecord } from "./totalRecordAction";
 import { setLoading } from "./loadingAction";
+import isEmpty from "lodash/isEmpty";
 
 export const fetchSuppliersReport =
     (filter = {}, isLoading = true) =>
@@ -14,7 +15,7 @@ export const fetchSuppliersReport =
         }
         let url = apiBaseURL.SUPPLIERS_REPORT;
         if (
-            !_.isEmpty(filter) &&
+            !isEmpty(filter) &&
             (filter.page ||
                 filter.pageSize ||
                 filter.search ||

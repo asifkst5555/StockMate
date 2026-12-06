@@ -1,3 +1,4 @@
+import isEmpty from "lodash/isEmpty";
 import apiConfig from "../../../config/apiConfig";
 import {
     adminActionType,
@@ -25,7 +26,7 @@ export const fetchAdminUsers =
 
         let url = adminApiBaseURL.ADMIN_USERS;
         if (
-            !_.isEmpty(filter) &&
+            !isEmpty(filter) &&
             (filter.page || filter.pageSize || filter.search)
         ) {
             url += requestParam(filter, null, null, null, url);

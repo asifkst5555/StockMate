@@ -5,6 +5,7 @@ import apiConfig from "../../config/apiConfig";
 import { setTotalRecord } from "./totalRecordAction";
 import requestParam from "../../shared/requestParam";
 import { addToast } from "./toastAction";
+import isEmpty from "lodash/isEmpty";
 
 export const bestCustomerReportAction =
     (filter = {}, isLoading = true) =>
@@ -14,7 +15,7 @@ export const bestCustomerReportAction =
         }
         let url = apiBaseURL.BEST_CUSTOMERS_REPORT;
         if (
-            !_.isEmpty(filter) &&
+            !isEmpty(filter) &&
             (filter.page ||
                 filter.pageSize ||
                 filter.search ||

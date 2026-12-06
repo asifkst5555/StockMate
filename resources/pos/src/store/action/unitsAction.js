@@ -15,6 +15,7 @@ import {
 import { setLoading } from "./loadingAction";
 import { getFormattedMessage } from "../../shared/sharedMethod";
 import { callFetchDataApi } from "./updateBrand";
+import isEmpty from "lodash/isEmpty";
 
 export const fetchUnits =
     (filter = {}, isLoading = true) =>
@@ -24,7 +25,7 @@ export const fetchUnits =
         }
         let url = apiBaseURL.UNITS;
         if (
-            !_.isEmpty(filter) &&
+            !isEmpty(filter) &&
             (filter.page ||
                 filter.pageSize ||
                 filter.search ||

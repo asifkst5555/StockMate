@@ -11,6 +11,7 @@ import { getFormattedMessage } from "../../../shared/sharedMethod";
 import { fetchConfig } from "../configAction";
 import { addToast } from "../toastAction";
 import { setTotalRecord } from "../totalRecordAction";
+import isEmpty from "lodash/isEmpty";
 
 export const fetchTodaySaleOverAllReport = () => async (dispatch) => {
     apiConfig
@@ -103,7 +104,7 @@ export const getAllRegisterReportDetailsAction =
         url += query ? query : "";
 
         if (
-            !_.isEmpty(filter) &&
+            !isEmpty(filter) &&
             (filter.page ||
                 filter.pageSize ||
                 filter.search ||

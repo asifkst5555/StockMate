@@ -5,9 +5,7 @@ import { Provider } from "react-redux";
 import { applyMiddleware, createStore } from "redux";
 import thunk from "redux-thunk";
 import { IntlProvider } from "react-intl";
-import _ from "lodash";
 
-global._ = _;
 
 import apiConfig from "../config/apiConfig";
 import { adjustMentActionType, transferActionType, toastType } from "../constants";

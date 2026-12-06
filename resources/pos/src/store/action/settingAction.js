@@ -8,6 +8,7 @@ import { fetchConfig } from "./configAction";
 import { setDateFormat } from "./dateFormatAction";
 import { setDefaultCountry } from "../defaultCountryAction";
 import { fetchFrontSetting } from "./frontSettingAction";
+import isEmpty from "lodash/isEmpty";
 
 export const fetchSetting =
     (filter = {}, isLoading = true) =>
@@ -16,7 +17,7 @@ export const fetchSetting =
             dispatch(setLoading(true));
         }
         let url = apiBaseURL.SETTINGS;
-        if (!_.isEmpty(filter) && (filter.page || filter.pageSize)) {
+        if (!isEmpty(filter) && (filter.page || filter.pageSize)) {
             url += requestParam(filter, null, null, null, url);
         }
         apiConfig

@@ -5,6 +5,7 @@ import { removeFromTotalRecord } from "./../totalRecordAction";
 import { setLoading } from "./../loadingAction";
 import requestParam from "../../../shared/requestParam";
 import { getFormattedMessage } from "../../../shared/sharedMethod";
+import isEmpty from "lodash/isEmpty";
 
 export const fetchHoldLists =
     (filter = {}) =>
@@ -12,7 +13,7 @@ export const fetchHoldLists =
         const admin = true;
         let url = apiBaseURL.HOLDS_LIST;
         if (
-            !_.isEmpty(filter) &&
+            !isEmpty(filter) &&
             (filter.page ||
                 filter.pageSize ||
                 filter.search ||

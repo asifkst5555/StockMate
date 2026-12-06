@@ -5,6 +5,7 @@ import { addToast } from "./toastAction";
 import { setTotalRecord } from "./totalRecordAction";
 import { setLoading } from "./loadingAction";
 import { getFormattedMessage } from "../../shared/sharedMethod";
+import isEmpty from "lodash/isEmpty";
 
 export const fetchSmsTemplates =
     (filter = {}, isLoading = true) =>
@@ -14,7 +15,7 @@ export const fetchSmsTemplates =
         }
         let url = apiBaseURL.SMS_TEMPLATES;
         if (
-            !_.isEmpty(filter) &&
+            !isEmpty(filter) &&
             (filter.page || filter.pageSize || filter.search || filter.order_By)
         ) {
             url += requestParam(filter, false, false, true, url);

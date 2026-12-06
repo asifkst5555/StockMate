@@ -14,6 +14,7 @@ import requestParam from "../../shared/requestParam";
 import { setLoading } from "./loadingAction";
 import { getFormattedMessage } from "../../shared/sharedMethod";
 import { callFetchDataApi } from "./updateBrand";
+import isEmpty from "lodash/isEmpty";
 
 export const fetchProductCategories =
     (filter = {}, isLoading = true) =>
@@ -23,7 +24,7 @@ export const fetchProductCategories =
         }
         let url = apiBaseURL.PRODUCTS_CATEGORIES;
         if (
-            !_.isEmpty(filter) &&
+            !isEmpty(filter) &&
             (filter.page ||
                 filter.pageSize ||
                 filter.search ||

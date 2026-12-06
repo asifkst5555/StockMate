@@ -60,3 +60,22 @@ Homestead.yaml
 !/public/import_demo_files
 .secrets/
 storage/backups/
+
+# Runtime media uploads (never commit runtime uploads; tracked demo/branding assets remain tracked)
+/public/uploads/media/
+/public/uploads/brand_image/
+/public/uploads/main_product/
+/public/uploads/user_image/
+/public/uploads/settings/
+
+# Sensitive environment notes, local QA scratch, client assets & audit dumps
+pos.ddgbd.com/
+scratch/
+scripts/
+Hishna/
+Hishna_Agro_food/
+Reference_POS_Audit/
+stockmate_system_audit/
+stockMate_feature_doc/
+*.xlsx
+*.csv

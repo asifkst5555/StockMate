@@ -74,7 +74,13 @@ class DashboardAPIController extends AppBaseController
 
     public function getRecentSales(): SaleCollection
     {
-        $recentSales = Sale::latest()->take(5)->get();
+        $recentSales = Sale::with([
+            'user',
+            'customer',
+            'warehouse',
+            'saleItems',
+            'payments',
+        ])->latest()->take(5)->get();
         SaleResource::usingWithCollection();
 
         return new SaleCollection($recentSales);

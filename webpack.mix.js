@@ -26,7 +26,8 @@ mix.webpackConfig({
         }
     },
     output: {
-        chunkFilename: 'js/chunks/[name].js',
+        publicPath: '/',
+        chunkFilename: 'js/chunks/[name].[contenthash:8].js',
     },
 }).react();
 

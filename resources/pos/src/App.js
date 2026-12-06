@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { Suspense, lazy, useEffect, useState } from "react";
 import { Route, useLocation, Navigate, Routes, useNavigate } from "react-router-dom";
 import "../../pos/src/assets/sass/style.react.scss";
 import "./assets/css/freshmart-premium.css";
@@ -14,10 +14,12 @@ import { addRTLSupport } from "./shared/sharedMethod";
 import Login from "./components/auth/Login";
 import ResetPassword from "./components/auth/ResetPassword";
 import ForgotPassword from "./components/auth/ForgotPassword";
-import AdminApp from "./AdminApp";
+import TopProgressBar from "./shared/components/loaders/TopProgressBar";
+import ChunkErrorBoundary from "./shared/components/ChunkErrorBoundary";
+const AdminApp = lazy(() => import(/* webpackChunkName: "admin-app" */ "./AdminApp"));
 import { getFiles } from "./locales/index";
 import Cookies from "js-cookie";
-import SuperAdminApp from "./SuperAdminApp";
+const SuperAdminApp = lazy(() => import(/* webpackChunkName: "superadmin-app" */ "./SuperAdminApp"));
 import Register from "./components/auth/Register";
 import moment from "moment";
 import "./locales/locales"
@@ -196,7 +198,9 @@ function App() {
                 onError={() => {}}
             >
                 <InteractionProvider>
-                    <Routes>
+                    <ChunkErrorBoundary>
+                        <Suspense fallback={<TopProgressBar isLoading={true} />}>
+                            <Routes>
                     <Route path="/login" element={<Login />} />
                     <Route path="/register" element={<Register />} />
                     <Route
@@ -234,6 +238,8 @@ function App() {
                         }
                     />
                 </Routes>
+                        </Suspense>
+                    </ChunkErrorBoundary>
                     <Toasts
                         language={
                             updatedLanguage ? updatedLanguage : selectedLanguage

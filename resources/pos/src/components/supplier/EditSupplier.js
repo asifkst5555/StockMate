@@ -29,7 +29,7 @@ const EditSupplier = (props) => {
     return (
         <MasterLayout>
             <TopProgressBar />
-            <HeaderTitle title={getFormattedMessage('supplier.edit.title')} to='/app/user/suppliers'/>
+            <HeaderTitle title={getFormattedMessage('supplier.edit.title')} to='/user/suppliers'/>
             {suppliers.length === 1 && <SupplierForm singleSupplier={itemsValue} id={id}/>}
         </MasterLayout>
     )

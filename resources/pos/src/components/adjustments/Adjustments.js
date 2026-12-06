@@ -18,6 +18,7 @@ import { fetchAllWarehouses } from "../../store/action/warehouseAction";
 import TopProgressBar from "../../shared/components/loaders/TopProgressBar";
 import { Permissions } from "../../constants";
 import { useNavigate } from "react-router";
+import DocumentActionMenu from "../../shared/documents/DocumentActionMenu";
 
 const Adjustments = (props) => {
     const {
@@ -54,7 +55,7 @@ const Adjustments = (props) => {
     //adjustments edit function
     const goToEdit = (item) => {
         const id = item.id;
-        navigate("/app/user/adjustments/" + id);
+        navigate("/user/adjustments/" + id);
     };
 
     // delete adjustments function
@@ -169,9 +170,10 @@ const Adjustments = (props) => {
                 <ReactDataTable
                     columns={columns}
                     items={itemsValue}
+                    searchPlaceholder="Search adjustments by reference or warehouse..."
                     {...(getPermission(allConfigData?.permissions, Permissions.CREATE_ADJUSTMENTS) &&
                     {
-                        to: "/app/user/adjustments/create",
+                        to: "/user/adjustments/create",
                         buttonValue: getFormattedMessage("adjustments.create.title")
                     }
                     )}
@@ -187,6 +189,34 @@ const Adjustments = (props) => {
                     isCallFetchDataApi={isCallFetchDataApi}
                 />
             )}
+            <div className="d-flex justify-content-end mt-3">
+                <DocumentActionMenu
+                    documentType="report"
+                    allowThermal={false}
+                    label="Print / PDF Adjustments"
+                    documentData={{
+                        title: "STOCK ADJUSTMENTS REPORT",
+                        date: moment().format("YYYY-MM-DD"),
+                        store: {
+                            name: frontSetting?.value?.company_name || frontSetting?.value?.store_name || "",
+                            address: frontSetting?.value?.address || "",
+                            phone: frontSetting?.value?.phone || "",
+                        },
+                        columns: [
+                            { key: "date", label: "Date" },
+                            { key: "reference_code", label: "Reference" },
+                            { key: "warehouse_name", label: "Warehouse" },
+                            { key: "total_products", label: "Products", align: "right" },
+                        ],
+                        rows: (adjustments || []).map((adj) => ({
+                            date: getFormattedDate(adj.attributes?.date, allConfigData),
+                            reference_code: adj.attributes?.reference_code || "",
+                            warehouse_name: adj.attributes?.warehouse_name || "",
+                            total_products: adj.attributes?.total_products ?? 0,
+                        })),
+                    }}
+                />
+            </div>
             <DeleteSaleAdjustMents
                 onClickDeleteModel={onClickDeleteModel}
                 deleteModel={deleteModel}

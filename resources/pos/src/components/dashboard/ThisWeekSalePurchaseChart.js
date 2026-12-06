@@ -9,7 +9,9 @@ import {
     Tooltip,
     Legend,
 } from "chart.js";
-import { Card, NavDropdown } from "react-bootstrap";
+import { Card } from "react-bootstrap";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import { faChartBar, faChartLine } from "@fortawesome/free-solid-svg-icons";
 import {
     getFormattedMessage,
     placeholderText,
@@ -23,8 +25,6 @@ import { yearlyTopProduct } from "../../store/action/yearlyTopProductAction";
 import moment from "moment";
 import TopSellingProductChart from "./TopSellingProductChart";
 import LineChart from "./LineChart";
-import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faBars } from "@fortawesome/free-solid-svg-icons";
 import { Permissions } from "../../constants";
 
 const ThisWeekSalePurchaseChart = (props) => {
@@ -92,7 +92,7 @@ const ThisWeekSalePurchaseChart = (props) => {
             },
         },
         animation: {
-            duration: 1200,
+            duration: 400,
             easing: "easeOutQuart",
         },
         hover: {
@@ -213,48 +213,47 @@ const ThisWeekSalePurchaseChart = (props) => {
                                 "dashboard.ThisWeekSales&Purchases.title"
                             )}
                         </h5>
-                        <div className="chart-dropdown">
-                            <NavDropdown
-                                title={<FontAwesomeIcon icon={faBars} />}
+                        <div className="sm-analytics-segmented" role="group" aria-label="Sales chart type">
+                            <button
+                                type="button"
+                                className={`sm-analytics-seg-btn ${!isLineChart ? "is-active" : ""}`}
+                                onClick={() => isSetLineChart(false)}
                             >
-                                <NavDropdown.Item
-                                    href="#/"
-                                    onClick={() => isSetLineChart(false)}
-                                    className={`${
-                                        isLineChart === true
-                                            ? ""
-                                            : "text-primary"
-                                    } fs-6`}
-                                >
-                                    {getFormattedMessage("bar.title")}
-                                </NavDropdown.Item>
-                                <NavDropdown.Item
-                                    href="#"
-                                    className={`${
-                                        isLineChart === true
-                                            ? "text-primary"
-                                            : ""
-                                    } fs-6`}
-                                    onClick={() => isSetLineChart(true)}
-                                >
-                                    {getFormattedMessage("line.title")}
-                                </NavDropdown.Item>
-                            </NavDropdown>
+                                <FontAwesomeIcon icon={faChartBar} className="me-1" />
+                                {getFormattedMessage("bar.title")}
+                            </button>
+                            <button
+                                type="button"
+                                className={`sm-analytics-seg-btn ${isLineChart ? "is-active" : ""}`}
+                                onClick={() => isSetLineChart(true)}
+                            >
+                                <FontAwesomeIcon icon={faChartLine} className="me-1" />
+                                {getFormattedMessage("line.title")}
+                            </button>
                         </div>
                     </Card.Header>
                     <Card.Body className="stockmate-sales-card__body">
                         <div className="stockmate-sales-card__chart">
-                            {data && currency && isLineChart === false && (
-                                <Bar
-                                    options={options}
-                                    data={data}
-                                />
-                            )}
-                            {data && currency && isLineChart === true && (
-                                <LineChart
-                                    weekSalePurchase={weekSalePurchase}
-                                    frontSetting={frontSetting}
-                                />
+                            {!(weekSalePurchase?.sales?.some((v) => Number(v || 0) > 0) ||
+                                weekSalePurchase?.purchases?.some((v) => Number(v || 0) > 0)) ? (
+                                <div className="sm-analytics-empty">
+                                    No sales or purchase activity recorded for this 7-day window.
+                                </div>
+                            ) : (
+                                <>
+                                    {data && currency && isLineChart === false && (
+                                        <Bar
+                                            options={options}
+                                            data={data}
+                                        />
+                                    )}
+                                    {data && currency && isLineChart === true && (
+                                        <LineChart
+                                            weekSalePurchase={weekSalePurchase}
+                                            frontSetting={frontSetting}
+                                        />
+                                    )}
+                                </>
                             )}
                         </div>
                     </Card.Body>

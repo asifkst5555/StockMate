@@ -5,6 +5,7 @@ import {addToast} from '../../../../store/action/toastAction';
 import {toastType} from '../../../../constants';
 import {searchPurchaseProduct} from '../../../../store/action/purchaseProductAction';
 import {getFormattedMessage, placeholderText} from '../../../sharedMethod';
+import { formatProductVariationLabel } from '../../../../components/product/productWarehouseStockHelpers';
 import {FontAwesomeIcon} from "@fortawesome/react-fontawesome";
 import {faSearch} from "@fortawesome/free-solid-svg-icons";
 
@@ -21,11 +22,26 @@ const ProductSearch = (props) => {
     } = props;
     const [searchString, setSearchString] = useState("");
     const dispatch = useDispatch();
-    const filterProducts = isAllProducts && values.warehouse_id ? products.map((item) => ({
-        name: item.attributes.name, code: item.attributes.code, id: item.id
-    })) : values.warehouse_id && products.filter((qty) => qty && qty.attributes && qty.attributes.stock && qty.attributes.stock.quantity > 0).map((item) => ({
-        name: item.attributes.name, code: item.attributes.code, id: item.id
-    }))
+    const mapSearchItem = (item) => {
+        const name = item?.attributes?.name || '';
+        const variationName = item?.attributes?.variation_product?.variation_type_name || '';
+        const displayName = formatProductVariationLabel(name, item);
+        return {
+            name: displayName || name,
+            raw_name: name,
+            variation_name: variationName,
+            code: item?.attributes?.code || '',
+            product_code: item?.attributes?.product_code || '',
+            id: item.id,
+        };
+    };
+
+    const filterProducts = isAllProducts && values.warehouse_id
+        ? products.map(mapSearchItem)
+        : values.warehouse_id &&
+          products
+              .filter((qty) => qty && qty.attributes && qty.attributes.stock && qty.attributes.stock.quantity > 0)
+              .map(mapSearchItem);
 
     const onProductSearch = (code) => {
         if (!values.warehouse_id) {
@@ -71,7 +87,12 @@ const ProductSearch = (props) => {
 
     const formatResult = (item) => {
         return (
-            <span onClick={(e) => e.stopPropagation()}>{item.code} ({item.name})</span>
+            <div onClick={(e) => e.stopPropagation()} className="d-flex flex-column">
+                <span className="fw-semibold">{item.name}</span>
+                {item.code && (
+                    <span className="text-muted small">SKU: {item.code}</span>
+                )}
+            </div>
         )
     }
 
@@ -89,7 +110,7 @@ const ProductSearch = (props) => {
                 items={filterProducts}
                 onSearch={handleOnSearch}
                 inputSearchString={searchString}
-                fuseOptions={{keys: ['code', 'name']}}
+                fuseOptions={{keys: ['name', 'variation_name', 'code', 'product_code']}}
                 resultStringKeyName='code'
                 placeholder={placeholderText('globally.search.field.label')}
                 onSelect={handleOnSelect}

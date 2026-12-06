@@ -136,12 +136,12 @@ const CartItemMainCalculation = (props) => {
                         </InputGroup>
                     </Form.Group>
                 </div>
-                <div className="col-6 d-flex flex-column justify-content-end text-end align-items-end mb-2">
-                    <h4 className="fs-4 mb-2 custom-big-content text-gray-600">
+                <div className="col-6 d-flex flex-column justify-content-end text-end align-items-end mb-2 pos-cart-summary">
+                    <h4 className="fs-6 mb-2 custom-big-content pos-cart-summary__qty">
                         {getFormattedMessage("pos-total-qty.title")} :{" "}
                         {totalQty ? totalQty : "0"}
                     </h4>
-                    <h4 className="fs-4 mb-2 text-primary">
+                    <h4 className="fs-5 mb-2 pos-cart-summary__subtotal">
                         {getFormattedMessage("pos.subtotal.small.title")} :{" "}
                         {currencySymbolHandling(
                             allConfigData,
@@ -150,7 +150,7 @@ const CartItemMainCalculation = (props) => {
                             subTotal ? subTotal : "0.00"
                         )}
                     </h4>
-                    <h2 className="fs-3 mb-2 text-success">
+                    <h2 className="mb-1 pos-cart-summary__total">
                         {getFormattedMessage("pos-total.title")} :{" "}
                         {currencySymbolHandling(
                             allConfigData,

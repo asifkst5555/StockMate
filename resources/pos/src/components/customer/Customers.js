@@ -47,7 +47,7 @@ const Customers = (props) => {
 
     const goToEditProduct = (item) => {
         const id = item.id;
-        navigate(`/app/user/customers/edit/${id}`);
+        navigate(`/user/customers/edit/${id}`);
     };
 
     const itemsValue =
@@ -132,6 +132,7 @@ const Customers = (props) => {
             <ReactDataTable
                 columns={columns}
                 items={itemsValue}
+                searchPlaceholder="Search customers by name, email, or phone..."
                 onChange={onChange}
                 isLoading={isLoading}
                 totalRows={totalRecord}
@@ -140,7 +141,7 @@ const Customers = (props) => {
                 importBtnTitle={"customers.import.title"}
                 {...(getPermission(allConfigData?.permissions, Permissions.CREATE_CUSTOMERS) &&
                 {
-                    to: "/app/user/customers/create",
+                    to: "/user/customers/create",
                     buttonValue: getFormattedMessage("customer.create.title")
                 }
                 )}

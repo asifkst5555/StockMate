@@ -36,9 +36,9 @@ const ResetPassword = (props) => {
         dispatch(fetchLanguages());
         if (userToken) {
             if (loginUser.roles === ROLES.SUPER_ADMIN) {
-                navigate("/app/admin/dashboard");
+                navigate("/admin/dashboard");
             } else {
-                navigate("/app/user/dashboard");
+                navigate("/user/dashboard");
             }
         }
     }, []);

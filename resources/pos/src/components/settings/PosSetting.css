@@ -1,0 +1,342 @@
+.pos-settings-page,
+.pos-settings-modal {
+    --sm-orange: #FF6B00;
+    --sm-orange-hover: #E85D00;
+    --sm-orange-light: #FFF1E6;
+    --sm-orange-hover-bg: #FFF8F2;
+    --sm-orange-border: #FFD1B3;
+    --sm-text-primary: #181C32;
+    --sm-text-secondary: #6B7280;
+    --sm-success: #16A34A;
+    --sm-white: #FFFFFF;
+    --sm-border: #E5E7EB;
+    --sm-bg: #F5F7FA;
+    --sm-switch-off: #D1D5DB;
+}
+
+.pos-settings-page {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+}
+
+.pos-settings-section {
+    border: 1px solid var(--sm-border);
+    border-radius: 0.75rem;
+    background-color: var(--sm-white);
+    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+    overflow: hidden;
+}
+
+.pos-settings-section__header {
+    padding: 1.25rem 1.5rem 1rem;
+    border-bottom: 1px solid #eff2f5;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
+}
+
+.pos-settings-section__title {
+    font-size: 1.075rem;
+    font-weight: 600;
+    color: var(--sm-text-primary);
+    margin: 0 0 0.25rem;
+}
+
+.pos-settings-section__description {
+    font-size: 0.875rem;
+    color: var(--sm-text-secondary);
+    margin: 0;
+}
+
+.pos-settings-section__body {
+    padding: 1.25rem 1.5rem 1.5rem;
+}
+
+/* Warehouse Availability List */
+.pos-warehouse-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 0.875rem;
+}
+
+.pos-warehouse-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.9rem 1rem;
+    border: 1px solid #e4e6ef;
+    border-radius: 0.625rem;
+    background-color: #f9fafc;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.pos-warehouse-item--enabled {
+    border-color: #c7e6d6;
+    background-color: #f6fcf9;
+}
+
+.pos-warehouse-item--disabled {
+    border-color: #e4e6ef;
+    background-color: #f9fafb;
+}
+
+.pos-warehouse-item__meta {
+    min-width: 0;
+    flex: 1;
+}
+
+.pos-warehouse-item__name {
+    font-weight: 600;
+    color: #181c32;
+    font-size: 0.9375rem;
+    word-break: break-word;
+}
+
+.pos-warehouse-item__badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.375rem;
+    margin-top: 0.35rem;
+}
+
+/* Grid Columns Selector */
+.pos-grid-columns-group {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 0.75rem;
+}
+
+.pos-grid-column-option {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 0.9rem 0.5rem;
+    border: 1.5px solid var(--sm-border);
+    border-radius: 0.625rem;
+    background-color: var(--sm-white);
+    color: var(--sm-text-primary);
+    cursor: pointer;
+    transition: all 150ms ease;
+    text-align: center;
+}
+
+.pos-grid-column-option:hover:not(:disabled) {
+    border-color: var(--sm-orange);
+    background-color: var(--sm-orange-hover-bg);
+}
+
+.pos-grid-column-option:focus-visible {
+    outline: 2px solid var(--sm-orange);
+    outline-offset: 2px;
+}
+
+.pos-grid-column-option.is-active {
+    border: 2px solid var(--sm-orange);
+    background-color: var(--sm-orange-light);
+    color: var(--sm-orange);
+    box-shadow: none;
+}
+
+.pos-grid-column-option__count {
+    font-size: 1.25rem;
+    font-weight: 700;
+    line-height: 1.2;
+}
+
+.pos-grid-column-option__label {
+    font-size: 0.78rem;
+    font-weight: 500;
+    margin-top: 0.2rem;
+    color: var(--sm-text-secondary);
+}
+
+.pos-grid-column-option.is-active .pos-grid-column-option__count {
+    color: var(--sm-orange);
+}
+
+.pos-grid-column-option.is-active .pos-grid-column-option__label {
+    color: var(--sm-orange-hover);
+}
+
+/* Scoped StockMate Orange Switches & Badges */
+.pos-settings-page .form-switch .form-check-input {
+    background-color: var(--sm-switch-off) !important;
+    border-color: var(--sm-switch-off) !important;
+    background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'%3e%3ccircle r='3' fill='%23ffffff'/%3e%3c/svg%3e") !important;
+    transition: background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease, background-position 150ms ease-in-out;
+}
+
+.pos-settings-page .form-switch .form-check-input:checked {
+    background-color: var(--sm-orange) !important;
+    border-color: var(--sm-orange) !important;
+    background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'%3e%3ccircle r='3' fill='%23ffffff'/%3e%3c/svg%3e") !important;
+}
+
+.pos-settings-page .form-switch .form-check-input:focus {
+    border-color: var(--sm-orange) !important;
+    box-shadow: 0 0 0 0.2rem rgba(255, 107, 0, 0.20) !important;
+}
+
+.pos-settings-page .badge.bg-light-primary.text-primary {
+    background-color: var(--sm-orange-light) !important;
+    color: var(--sm-orange) !important;
+    border: 1px solid var(--sm-orange-border);
+}
+
+.pos-settings-page .pos-audio-button .btn-outline-primary {
+    color: var(--sm-orange);
+    border-color: var(--sm-orange);
+    background-color: var(--sm-white);
+    transition: all 150ms ease;
+}
+
+.pos-settings-page .pos-audio-button .btn-outline-primary:hover,
+.pos-settings-page .pos-audio-button .btn-outline-primary:focus-visible {
+    color: var(--sm-white);
+    background-color: var(--sm-orange);
+    border-color: var(--sm-orange);
+    box-shadow: 0 0 0 0.2rem rgba(255, 107, 0, 0.2);
+}
+
+/* Display Toggles */
+.pos-display-group-title {
+    font-size: 0.8125rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #7e8299;
+    margin-bottom: 0.75rem;
+}
+
+.pos-display-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: 0.75rem;
+}
+
+.pos-display-toggle-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.75rem 0.95rem;
+    border: 1px solid #e4e6ef;
+    border-radius: 0.6rem;
+    background-color: #ffffff;
+}
+
+.pos-display-toggle-card__label {
+    font-size: 0.9rem;
+    font-weight: 500;
+    color: #181c32;
+    margin: 0;
+}
+
+.pos-display-toggle-card__state {
+    font-size: 0.75rem;
+    font-weight: 600;
+    margin-right: 0.5rem;
+}
+
+.pos-display-toggle-card__state--show {
+    color: var(--sm-orange);
+}
+
+.pos-display-toggle-card__state--hide {
+    color: var(--sm-text-secondary);
+}
+
+.pos-settings-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 1rem 1.5rem;
+    border: 1px solid var(--sm-border);
+    border-radius: 0.75rem;
+    background-color: var(--sm-white);
+    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+}
+
+.pos-settings-page .pos-settings-actions .btn-primary,
+.pos-settings-modal .btn-primary {
+    background-color: var(--sm-orange);
+    border-color: var(--sm-orange);
+    color: var(--sm-white);
+    transition: background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.pos-settings-page .pos-settings-actions .btn-primary:hover:not(:disabled),
+.pos-settings-page .pos-settings-actions .btn-primary:active:not(:disabled),
+.pos-settings-modal .btn-primary:hover:not(:disabled),
+.pos-settings-modal .btn-primary:active:not(:disabled) {
+    background-color: var(--sm-orange-hover);
+    border-color: var(--sm-orange-hover);
+    color: var(--sm-white);
+}
+
+.pos-settings-page .pos-settings-actions .btn-primary:focus-visible,
+.pos-settings-modal .btn-primary:focus-visible {
+    background-color: var(--sm-orange-hover);
+    border-color: var(--sm-orange-hover);
+    color: var(--sm-white);
+    box-shadow: 0 0 0 0.2rem rgba(255, 107, 0, 0.25);
+}
+
+.pos-settings-page .pos-settings-actions .btn-primary:disabled {
+    background-color: var(--sm-orange);
+    border-color: var(--sm-orange);
+    color: var(--sm-white);
+    opacity: 0.55;
+}
+
+.pos-settings-page .pos-settings-actions .btn-light-secondary {
+    background-color: var(--sm-bg);
+    border: 1px solid var(--sm-border);
+    color: var(--sm-text-primary);
+    transition: background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.pos-settings-page .pos-settings-actions .btn-light-secondary:hover:not(:disabled) {
+    background-color: #EBEEF3;
+    border-color: #D1D5DB;
+    color: var(--sm-text-primary);
+}
+
+.pos-settings-page .pos-settings-actions .btn-light-secondary:focus-visible {
+    border-color: var(--sm-orange);
+    box-shadow: 0 0 0 0.2rem rgba(255, 107, 0, 0.18);
+}
+
+@media (max-width: 767.98px) {
+    .pos-settings-section__header,
+    .pos-settings-section__body,
+    .pos-settings-actions {
+        padding-left: 1rem;
+        padding-right: 1rem;
+    }
+
+    .pos-grid-columns-group {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .pos-warehouse-list,
+    .pos-display-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .pos-settings-actions {
+        flex-direction: column-reverse;
+        align-items: stretch;
+    }
+
+    .pos-settings-actions .btn {
+        width: 100%;
+    }
+}

@@ -4,8 +4,8 @@ import { connect, useDispatch, useSelector } from "react-redux";
 import MasterLayout from "../MasterLayout";
 import TabTitle from "../../shared/tab-title/TabTitle";
 import ReactDataTable from "../../shared/table/ReactDataTable";
-import { fetchSales } from "../../store/action/salesAction";
-import DeleteSale from "./DeleteSale";
+import { fetchSales, deleteSale } from "../../store/action/salesAction";
+import { useInteraction } from "../../shared/interaction/InteractionProvider";
 import {
     currencySymbolHandling,
     getFormattedDate,
@@ -29,6 +29,10 @@ import { useReactToPrint } from "react-to-print";
 import { Permissions } from "../../constants";
 import { fetchPaymentMethods } from "../../store/action/paymentMethodAction";
 import { useNavigate } from "react-router";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import { faPenToSquare, faTrash } from "@fortawesome/free-solid-svg-icons";
+import EditSaleModal from "./EditSaleModal";
+import "./SalesTableStickyAction.css";
 
 const Sales = (props) => {
     const {
@@ -48,12 +52,12 @@ const Sales = (props) => {
         taxes,
         fetchTax,
         fetchPaymentMethods,
-        paymentMethods
+        paymentMethods,
+        deleteSale
     } = props;
-    const [deleteModel, setDeleteModel] = useState(false);
+    const { confirmAction } = useInteraction();
     const [isShowPaymentModel, setIsShowPaymentModel] = useState(false);
     const [isCreatePaymentOpen, setIsCreatePaymentOpen] = useState(false);
-    const [isDelete, setIsDelete] = useState(null);
     const [createPaymentItem, setCreatePaymentItem] = useState({});
     const { allSalePayments } = useSelector((state) => state);
     const [tableArray, setTableArray] = useState([]);
@@ -77,16 +81,57 @@ const Sales = (props) => {
         fetchSales(filter, true);
     };
 
-    //sale edit function
-    const goToEdit = (item) => {
-        const id = item.id;
-        navigate("/app/user/sales/edit/" + id);
+    const [editModel, setEditModel] = useState(false);
+    const [isEditItem, setIsEditItem] = useState(null);
+
+    //sale edit function with confirmation
+    const onEditClick = (item) => {
+        setIsEditItem(item);
+        setEditModel(true);
     };
 
-    // delete sale function
-    const onClickDeleteModel = (isDelete = null) => {
-        setDeleteModel(!deleteModel);
-        setIsDelete(isDelete);
+    const onConfirmEdit = () => {
+        if (isEditItem?.id) {
+            navigate("/user/sales/edit/" + isEditItem.id);
+        }
+        setEditModel(false);
+        setIsEditItem(null);
+    };
+
+    const onCancelEdit = () => {
+        setEditModel(false);
+        setIsEditItem(null);
+    };
+
+    const goToEdit = (item) => {
+        onEditClick(item);
+    };
+
+    // delete sale function using centralized InteractionProvider
+    const onClickDeleteModel = (saleToDelete = null) => {
+        if (!saleToDelete || typeof saleToDelete !== "object" || !saleToDelete.id) {
+            return;
+        }
+        confirmAction({
+            title: "Confirm Sale Deletion",
+            details: saleToDelete.reference_code
+                ? `Reference: ${saleToDelete.reference_code}`
+                : null,
+            message:
+                "Are you sure you want to delete this sale? This action may affect inventory and financial records and may not be reversible.",
+            variant: "danger",
+            confirmText: "Yes, Delete Sale",
+            cancelText: "No, Keep Sale",
+            onConfirm: async () => {
+                let apiError = null;
+                const ok = await deleteSale(saleToDelete.id, (msg) => {
+                    apiError = msg;
+                });
+                if (ok !== true) {
+                    throw new Error(apiError || "Failed to delete sale. Please try again.");
+                }
+            },
+        });
     };
     const dispatch = useDispatch();
 
@@ -108,7 +153,7 @@ const Sales = (props) => {
 
     //sale details function
     const goToDetailScreen = (ProductId) => {
-        navigate("/app/user/sales/detail/" + ProductId);
+        navigate("/user/sales/detail/" + ProductId);
     };
 
     const [paymentPrint, setPaymentPrint] = useState({});
@@ -138,8 +183,8 @@ const Sales = (props) => {
         const id = item.id;
         navigate(
             item.is_return === 1
-                ? "/app/user/sales/return/edit/" + id
-                : "/app/user/sales/return/" + id
+                ? "/user/sales/return/edit/" + id
+                : "/user/sales/return/" + id
         );
     };
 
@@ -254,7 +299,7 @@ const Sales = (props) => {
             setTableArray([]);
 
         } 
-    }, [sales]);
+    }, [sales, currencySymbol, paymentMethods.length]);
 
     const columns = [
         {
@@ -480,31 +525,61 @@ const Sales = (props) => {
             ignoreRowClick: true,
             allowOverflow: true,
             button: true,
+            width: "140px",
+            id: "action",
             cell: (row) =>
                 row.reference_code === "Total" ? null : (
-                    <ActionDropDownButton
-                        item={row}
-                        goToEditProduct={getPermission(allConfigData?.permissions, Permissions.EDIT_SALES) && goToEdit}
-                        isEditMode={true}
-                        isPdfIcon={true}
-                        onClickDeleteModel={onClickDeleteModel}
-                        onPdfClick={onPdfClick}
-                        isReceiptIcon={true}
-                        onReceiptClick={onReceiptClick}
-                        title={getFormattedMessage("sale.title")}
-                        isPaymentShow={getPermission(allConfigData?.permissions, Permissions.EDIT_SALES) ||
-                            getPermission(allConfigData?.permissions, Permissions.CREATE_SALES)}
-                        isCreatePayment={getPermission(allConfigData?.permissions, Permissions.EDIT_SALES) ||
-                            getPermission(allConfigData?.permissions, Permissions.CREATE_SALES)}
-                        isViewIcon={getPermission(allConfigData?.permissions, Permissions.VIEW_SALES)}
-                        goToDetailScreen={goToDetailScreen}
-                        onShowPaymentClick={onShowPaymentClick}
-                        isCreateSaleReturn={getPermission(allConfigData?.permissions, Permissions.EDIT_SALE_RETURN) || 
-                            getPermission(allConfigData?.permissions, Permissions.CREATE_SALE_RETURN)}
-                        onCreatePaymentClick={onCreatePaymentClick}
-                        onCreateSaleReturnClick={onCreateSaleReturnClick}
-                        isDeleteMode={getPermission(allConfigData?.permissions, Permissions.DELETE_SALES)}
-                    />
+                    <div className="sales-action-btn-group">
+                        {getPermission(allConfigData?.permissions, Permissions.EDIT_SALES) && (
+                            <button
+                                type="button"
+                                title={placeholderText("globally.edit-btn")}
+                                className="btn-action-icon btn-action-edit"
+                                onClick={(e) => {
+                                    e.stopPropagation();
+                                    onEditClick(row);
+                                }}
+                            >
+                                <FontAwesomeIcon icon={faPenToSquare} className="fs-4" />
+                            </button>
+                        )}
+                        {getPermission(allConfigData?.permissions, Permissions.DELETE_SALES) && (
+                            <button
+                                type="button"
+                                title={placeholderText("globally.delete.tooltip.label")}
+                                className="btn-action-icon btn-action-delete"
+                                onClick={(e) => {
+                                    e.stopPropagation();
+                                    onClickDeleteModel(row);
+                                }}
+                            >
+                                <FontAwesomeIcon icon={faTrash} className="fs-4" />
+                            </button>
+                        )}
+                        <ActionDropDownButton
+                            item={row}
+                            goToEditProduct={getPermission(allConfigData?.permissions, Permissions.EDIT_SALES) && onEditClick}
+                            isEditMode={true}
+                            isPdfIcon={true}
+                            onClickDeleteModel={onClickDeleteModel}
+                            onPdfClick={onPdfClick}
+                            isReceiptIcon={true}
+                            onReceiptClick={onReceiptClick}
+                            title={getFormattedMessage("sale.title")}
+                            isPaymentShow={getPermission(allConfigData?.permissions, Permissions.EDIT_SALES) ||
+                                getPermission(allConfigData?.permissions, Permissions.CREATE_SALES)}
+                            isCreatePayment={getPermission(allConfigData?.permissions, Permissions.EDIT_SALES) ||
+                                getPermission(allConfigData?.permissions, Permissions.CREATE_SALES)}
+                            isViewIcon={getPermission(allConfigData?.permissions, Permissions.VIEW_SALES)}
+                            goToDetailScreen={goToDetailScreen}
+                            onShowPaymentClick={onShowPaymentClick}
+                            isCreateSaleReturn={getPermission(allConfigData?.permissions, Permissions.EDIT_SALE_RETURN) || 
+                                getPermission(allConfigData?.permissions, Permissions.CREATE_SALE_RETURN)}
+                            onCreatePaymentClick={onCreatePaymentClick}
+                            onCreateSaleReturnClick={onCreateSaleReturnClick}
+                            isDeleteMode={getPermission(allConfigData?.permissions, Permissions.DELETE_SALES)}
+                        />
+                    </div>
                 ),
         },
     ];
@@ -518,9 +593,10 @@ const Sales = (props) => {
                 <ReactDataTable
                     columns={columns}
                     items={tableArray}
+                    searchPlaceholder="Search sales by reference, customer, or warehouse..."
                     {...(getPermission(allConfigData?.permissions, Permissions.CREATE_SALES) &&
                     {
-                        to: "/app/user/sales/create",
+                        to: "/user/sales/create",
                         buttonValue: getFormattedMessage("sale.create.title")
                     }
                     )}
@@ -538,10 +614,11 @@ const Sales = (props) => {
                     isCallFetchDataApi={isCallFetchDataApi}
                 />
             </div>
-            <DeleteSale
-                onClickDeleteModel={onClickDeleteModel}
-                deleteModel={deleteModel}
-                onDelete={isDelete}
+            <EditSaleModal
+                editModel={editModel}
+                item={isEditItem}
+                onConfirm={onConfirmEdit}
+                onCancel={onCancelEdit}
             />
             <ShowPayment
                 allConfigData={allConfigData}
@@ -612,5 +689,6 @@ export default connect(mapStateToProps, {
     fetchSetting,
     saleDetailsAction,
     fetchTax,
-    fetchPaymentMethods
+    fetchPaymentMethods,
+    deleteSale
 })(Sales);

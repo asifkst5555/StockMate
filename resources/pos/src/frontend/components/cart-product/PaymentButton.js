@@ -36,7 +36,21 @@ const PaymentButton = (props) => {
     const [isHold, setIsHold] = useState(false);
 
     //cash model open onClick
+    const activeWarehouseId =
+        selectedOption && selectedOption[0]
+            ? selectedOption[0].value
+            : selectedOption && selectedOption.value;
+
     const openPaymentModel = () => {
+        if (!activeWarehouseId) {
+            dispatch(
+                addToast({
+                    text: "Please select a warehouse before creating a sale.",
+                    type: toastType.ERROR,
+                })
+            );
+            return;
+        }
         if (
             !updateProducts.length > 0 ||
             qtyCart.length > 0 ||
@@ -99,6 +113,15 @@ const PaymentButton = (props) => {
     };
 
     const holdPaymentModel = () => {
+        if (!activeWarehouseId) {
+            dispatch(
+                addToast({
+                    text: "Please select a warehouse before holding a sale.",
+                    type: toastType.ERROR,
+                })
+            );
+            return;
+        }
         if (
             updateProducts.length > 0 ||
             qtyCart.length < 0 ||
@@ -231,11 +254,11 @@ const PaymentButton = (props) => {
     };
 
     return (
-        <div className="d-flex align-items-center justify-content-between">
+        <div className="pos-payment-actions d-flex align-items-center justify-content-between gap-2">
             <Button
                 type="button"
                 variant="anger"
-                className="text-white text-nowrap bg-btn-pink btn-rounded btn-block me-2 w-100 py-1 py-sm-3 rounded-10 px-1 px-sm-3"
+                className="pos-btn-hold text-white text-nowrap bg-btn-pink btn-rounded btn-block w-100 rounded-10"
                 onClick={holdPaymentModel}
             >
                 {getFormattedMessage("pos.hold-list-btn.title")}{" "}
@@ -244,7 +267,7 @@ const PaymentButton = (props) => {
             <Button
                 type="button"
                 variant="anger"
-                className="text-white text-nowrap btn-danger btn-rounded btn-block me-2 w-100 py-1 py-sm-3 rounded-10 px-1 px-sm-3"
+                className="pos-btn-reset text-white text-nowrap btn-danger btn-rounded btn-block w-100 rounded-10"
                 onClick={resetPaymentModel}
             >
                 {getFormattedMessage("reset.title")}{" "}
@@ -256,7 +279,7 @@ const PaymentButton = (props) => {
             <Button
                 type="button"
                 variant="success"
-                className="text-white text-nowrap w-100 py-1 rounded-10 px-1 px-sm-3 py-sm-3 pos-pay-btn"
+                className="pos-btn-pay text-white text-nowrap w-100 rounded-10 pos-pay-btn"
                 onClick={openPaymentModel}
             >
                 {getFormattedMessage("pos-pay-now.btn")}

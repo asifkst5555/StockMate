@@ -6,7 +6,7 @@ const  ProtectedRoute = (props) => {
     const {component} = props
     const token = localStorage.getItem(Tokens.ADMIN)
     if (!token) {
-        return <Navigate to='/app/login' replace={true} />;
+        return <Navigate to='/login' replace={true} />;
     }
     return  component;
 };

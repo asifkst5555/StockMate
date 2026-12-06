@@ -23,9 +23,11 @@ import axiosApi from "../../config/apiConfig";
 import axiosApiWithFormData from "../../config/apiConfigWthFormData";
 import { addToast } from "../../store/action/toastAction";
 import { toastType } from "../../constants";
+import { useInteraction } from "../../shared/interaction/InteractionProvider";
 
 const StoreBackup = () => {
     const dispatch = useDispatch();
+    const { confirmAction } = useInteraction();
 
     // Data states
     const [loading, setLoading] = useState(true);
@@ -120,24 +122,26 @@ const StoreBackup = () => {
     };
 
     const handleDeleteBackup = async (backupId) => {
-        if (!window.confirm("Are you sure you want to permanently delete this backup archive?")) {
-            return;
-        }
-
-        try {
-            const res = await axiosApi.delete(`store-backups/${backupId}`);
-            if (res.data?.success) {
-                dispatch(addToast({ text: "Backup deleted successfully." }));
-                fetchBackups();
-            }
-        } catch (err) {
-            dispatch(
-                addToast({
-                    text: err.response?.data?.message || "Failed to delete backup.",
-                    type: toastType.ERROR,
-                })
-            );
-        }
+        await confirmAction({
+            title: "Delete Backup Archive?",
+            message: "Are you sure you want to permanently delete this backup archive?",
+            variant: "danger",
+            confirmText: "Yes, Delete Backup",
+            cancelText: "Cancel",
+            onConfirm: async () => {
+                try {
+                    const res = await axiosApi.delete(`store-backups/${backupId}`);
+                    if (res.data?.success) {
+                        dispatch(addToast({ text: "Backup deleted successfully." }));
+                        fetchBackups();
+                    }
+                } catch (err) {
+                    const msg = err.response?.data?.message || "Failed to delete backup.";
+                    dispatch(addToast({ text: msg, type: toastType.ERROR }));
+                    throw new Error(msg);
+                }
+            },
+        });
     };
 
     const handleFileSelect = (e) => {
@@ -345,7 +349,7 @@ const StoreBackup = () => {
                             </div>
                         ) : (
                             <div className="table-responsive">
-                                <Table hover className="align-middle mb-0">
+                                <Table hover className="align-middle mb-0 sm-sticky-action-table">
                                     <thead className="table-light">
                                         <tr>
                                             <th>Filename & ID</th>

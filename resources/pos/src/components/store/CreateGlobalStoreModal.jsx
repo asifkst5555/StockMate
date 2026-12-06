@@ -5,6 +5,7 @@ import apiConfig from "../../config/apiConfig";
 import { adminApiBaseURL, toastType } from "../../constants";
 import { addToast } from "../../store/action/toastAction";
 import { fetchAdminUsers } from "../../store/action/admin/adminUsersAction";
+import ThemedSelect from "../../shared/select/ThemedSelect";
 
 const initialForm = {
     store_name: "",
@@ -102,25 +103,33 @@ const CreateGlobalStoreModal = ({ show, handleClose }) => {
                         </div>
                         <div className="col-md-4">
                             <label className="form-label">Currency</label>
-                            <select name="currency" className="form-select" value={form.currency} onChange={onChange}>
-                                <option value="">Default (USD)</option>
-                                {currencies.map((c) => (
-                                    <option key={c.id} value={c.id}>
-                                        {c.attributes?.code} ({c.attributes?.symbol})
-                                    </option>
-                                ))}
-                            </select>
+                            <ThemedSelect
+                                name="currency"
+                                value={form.currency}
+                                onChange={(val) => setForm((prev) => ({ ...prev, currency: val }))}
+                                options={[
+                                    { value: "", label: "Default (USD)" },
+                                    ...currencies.map((c) => ({
+                                        value: String(c.id),
+                                        label: `${c.attributes?.code || ""} (${c.attributes?.symbol || ""})`.trim(),
+                                    })),
+                                ]}
+                            />
                         </div>
                         <div className="col-md-4">
                             <label className="form-label">Subscription Plan</label>
-                            <select name="plan_id" className="form-select" value={form.plan_id} onChange={onChange}>
-                                <option value="">Default Plan</option>
-                                {plans.map((p) => (
-                                    <option key={p.id} value={p.id}>
-                                        {p.attributes?.name}
-                                    </option>
-                                ))}
-                            </select>
+                            <ThemedSelect
+                                name="plan_id"
+                                value={form.plan_id}
+                                onChange={(val) => setForm((prev) => ({ ...prev, plan_id: val }))}
+                                options={[
+                                    { value: "", label: "Default Plan" },
+                                    ...plans.map((p) => ({
+                                        value: String(p.id),
+                                        label: p.attributes?.name || `Plan #${p.id}`,
+                                    })),
+                                ]}
+                            />
                         </div>
                     </div>
 

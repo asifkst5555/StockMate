@@ -9,15 +9,21 @@ import { editProduct } from "../../store/action/productAction";
 import { useNavigate } from "react-router";
 import { faWandMagicSparkles } from "@fortawesome/free-solid-svg-icons";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import { canViewProductCost } from "./productPriceHelpers";
+import useFormFieldConfig from "../../hooks/useFormFieldConfig";
 
 const EditSubProductModal = (props) => {
 
     const { show, productData, setShow } = props;
-    const { frontSetting } = useSelector((state) => state);
+    const { frontSetting, allConfigData } = useSelector((state) => state);
+    const showProductCost = canViewProductCost(allConfigData?.permissions);
+    const { isVisible, isRequired, getLabel } = useFormFieldConfig("product");
     const [product, setProduct] = useState({});
     const [formInput, setFormInput] = useState({
         product_price: "",
         product_cost: "",
+        showroom_price: "",
+        wholesale_price: "",
         order_tax: "",
         stock_alert: "",
         tax_type: "",
@@ -34,8 +40,10 @@ const EditSubProductModal = (props) => {
             setProduct(productData);
             setFormInput((prev) => ({
                 ...prev,
-                product_price: productData.product_price,
-                product_cost: productData.product_cost,
+                product_price: productData.product_price ?? "",
+                product_cost: productData.product_cost ?? "",
+                showroom_price: productData.showroom_price ?? "",
+                wholesale_price: productData.wholesale_price ?? "",
                 order_tax: productData.order_tax ? productData.order_tax : "",
                 stock_alert: productData.stock_alert,
                 tax_type: productData.tax_type,
@@ -46,6 +54,8 @@ const EditSubProductModal = (props) => {
             setFormInput({
                 product_price: "",
                 product_cost: "",
+                showroom_price: "",
+                wholesale_price: "",
                 order_tax: "",
                 stock_alert: "",
                 tax_type: "",
@@ -82,10 +92,14 @@ const EditSubProductModal = (props) => {
     const handleValidation = () => {
         let validationErrors = {};
         let isValid = false;
-        if (formInput['product_cost'] == '') {
+        if (showProductCost && isVisible("product_cost") && (formInput['product_cost'] === '' || formInput['product_cost'] === null || formInput['product_cost'] === undefined)) {
             validationErrors['product_cost'] = getFormattedMessage('product.input.product-cost.validate.label');
-        } else if (formInput['product_price'] == '') {
+        } else if (isVisible("product_price") && (formInput['product_price'] === '' || formInput['product_price'] === null || formInput['product_price'] === undefined)) {
             validationErrors['product_price'] = getFormattedMessage('product.input.product-price.validate.label');
+        } else if (isVisible("showroom_price") && isRequired("showroom_price") && (formInput['showroom_price'] === '' || formInput['showroom_price'] === null || formInput['showroom_price'] === undefined)) {
+            validationErrors['showroom_price'] = 'Please enter showroom price';
+        } else if (isVisible("wholesale_price") && isRequired("wholesale_price") && (formInput['wholesale_price'] === '' || formInput['wholesale_price'] === null || formInput['wholesale_price'] === undefined)) {
+            validationErrors['wholesale_price'] = 'Please enter wholesale price';
         } else if (formInput['code'] == '') {
             validationErrors['code'] = getFormattedMessage('product.input.code.validate.label');
         } else if (formInput['order_tax'] > 100) {
@@ -124,8 +138,18 @@ const EditSubProductModal = (props) => {
         formData.append('notes', commonData.notes);
 
         formData.append('code', formInput.code);
-        formData.append('product_price', formInput.product_price);
-        formData.append('product_cost', formInput.product_cost);
+        if (isVisible("product_price")) {
+            formData.append('product_price', formInput.product_price);
+        }
+        if (showProductCost && isVisible("product_cost")) {
+            formData.append('product_cost', formInput.product_cost);
+        }
+        if (isVisible("showroom_price")) {
+            formData.append('showroom_price', formInput.showroom_price ?? "");
+        }
+        if (isVisible("wholesale_price")) {
+            formData.append('wholesale_price', formInput.wholesale_price ?? "");
+        }
         formData.append('order_tax', formInput.order_tax);
         formData.append('stock_alert', formInput.stock_alert);
         if (formInput.tax_type[0]) {
@@ -177,14 +201,16 @@ const EditSubProductModal = (props) => {
                     <div className="mt-2">
                         <div>
                             <div className="row">
+                                {showProductCost && isVisible("product_cost") && (
                                 <div className="col-md-3 mb-3">
                                     <label className="form-label">
-                                        {getFormattedMessage(
-                                            "product.input.product-cost.label"
+                                        {getLabel(
+                                            "product_cost",
+                                            getFormattedMessage("product.input.product-cost.label")
                                         )}
                                         :{" "}
                                     </label>
-                                    <span className="required" />
+                                    {isRequired("product_cost") && <span className="required" />}
                                     <InputGroup>
                                         <input
                                             type="text"
@@ -216,14 +242,17 @@ const EditSubProductModal = (props) => {
                                             : null}
                                     </span>
                                 </div>
+                                )}
+                                {isVisible("product_price") && (
                                 <div className="col-md-3 mb-3">
                                     <label className="form-label">
-                                        {getFormattedMessage(
-                                            "product.input.product-price.label"
-                                        )}
-                                        :{" "}
+                                        {getLabel(
+                                            "product_price",
+                                            getFormattedMessage("product.input.product-price.label")
+                                        )}{" "}
+                                        (MRP):{" "}
                                     </label>
-                                    <span className="required" />
+                                    {isRequired("product_price") && <span className="required" />}
                                     <InputGroup>
                                         <input
                                             type="text"
@@ -255,6 +284,79 @@ const EditSubProductModal = (props) => {
                                             : null}
                                     </span>
                                 </div>
+                                )}
+                                {isVisible("showroom_price") && (
+                                <div className="col-md-3 mb-3">
+                                    <label className="form-label">
+                                        {getLabel("showroom_price", "Showroom Price")}:{" "}
+                                    </label>
+                                    {isRequired("showroom_price") && <span className="required" />}
+                                    <InputGroup>
+                                        <input
+                                            type="text"
+                                            name="showroom_price"
+                                            min={0}
+                                            className="form-control"
+                                            placeholder="Enter Showroom Price"
+                                            onKeyPress={(event) =>
+                                                decimalValidate(event)
+                                            }
+                                            onChange={(e) =>
+                                                onProductDataChange(e)
+                                            }
+                                            value={
+                                                formInput.showroom_price
+                                            }
+                                        />
+                                        <InputGroup.Text>
+                                            {frontSetting.value &&
+                                                frontSetting.value
+                                                    .currency_symbol}
+                                        </InputGroup.Text>
+                                    </InputGroup>
+                                    <span className="text-danger d-block fw-400 fs-small mt-2">
+                                        {errors["showroom_price"]
+                                            ? errors["showroom_price"]
+                                            : null}
+                                    </span>
+                                </div>
+                                )}
+                                {isVisible("wholesale_price") && (
+                                <div className="col-md-3 mb-3">
+                                    <label className="form-label">
+                                        {getLabel("wholesale_price", "Wholesale Price")}:{" "}
+                                    </label>
+                                    {isRequired("wholesale_price") && <span className="required" />}
+                                    <InputGroup>
+                                        <input
+                                            type="text"
+                                            name="wholesale_price"
+                                            min={0}
+                                            className="form-control"
+                                            placeholder="Enter Wholesale Price"
+                                            onKeyPress={(event) =>
+                                                decimalValidate(event)
+                                            }
+                                            onChange={(e) =>
+                                                onProductDataChange(e)
+                                            }
+                                            value={
+                                                formInput.wholesale_price
+                                            }
+                                        />
+                                        <InputGroup.Text>
+                                            {frontSetting.value &&
+                                                frontSetting.value
+                                                    .currency_symbol}
+                                        </InputGroup.Text>
+                                    </InputGroup>
+                                    <span className="text-danger d-block fw-400 fs-small mt-2">
+                                        {errors["wholesale_price"]
+                                            ? errors["wholesale_price"]
+                                            : null}
+                                    </span>
+                                </div>
+                                )}
                                 <div className="col-md-3 mb-3">
                                     <label className="form-label">
                                         {getFormattedMessage("sku.barcode.title")}

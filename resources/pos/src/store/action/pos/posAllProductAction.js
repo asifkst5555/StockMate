@@ -52,18 +52,17 @@ export const posAllProduct =
         };
 
 export const fetchBrandClickable =
-    (brandId, categoryId, warehouse, pageNumber = 1, search = "", isProductSearch = false, isLoading = true) => async (dispatch) => {
+    (brandId, categoryId, warehouse, pageNumber = 1, search = "", isProductSearch = false, isLoading = true, inStockOnly = false) => async (dispatch) => {
         if (isLoading) {
             dispatch(setLoading(true));
         }
         let url = `products?filter[brand_id]=${brandId ? brandId : ""
             }&filter[product_category_id]=${categoryId ? categoryId : ""
             }&warehouse_id=${warehouse ? warehouse : ""}&filter[search]=${search}`;
-        if (!isProductSearch && !brandId && !categoryId) {
-            url += `&page[size]=30&page[number]=${pageNumber}`;
-        }else{
-            url += `&page[size]=0`;
+        if (inStockOnly) {
+            url += `&in_stock_only=1`;
         }
+        url += `&page[size]=0`;
         await apiConfig
             .get(url)
             .then((response) => {

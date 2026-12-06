@@ -11,7 +11,7 @@ function SuperAdminApp() {
 
     useEffect(() => {
         if (loginUser?.roles !== ROLES.SUPER_ADMIN) {
-            window.location.href = "/";
+            window.location.href = "/login";
         }
     }, [loginUser]);
 
@@ -29,13 +29,13 @@ function SuperAdminApp() {
                                     {route.ele}
                                 </ProtectedRoute>
                             ) : (
-                                <Navigate replace to={"/"} />
+                                <Navigate replace to={"/login"} />
                             )
                         }
                     />
                 ) : null;
             })}
-            <Route path="*" element={<Navigate replace to={"/"} />} />
+            <Route path="*" element={<Navigate replace to={"/login"} />} />
         </Routes>
     );
 }

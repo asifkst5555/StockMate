@@ -1,0 +1,118 @@
+.sm-summary-card {
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    background-color: #ffffff;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+}
+
+.sm-summary-layout {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 24px;
+}
+
+.sm-summary-main {
+    display: flex;
+    align-items: flex-start;
+    gap: 20px;
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.sm-summary-logo-box {
+    width: 112px;
+    height: 112px;
+    padding: 4px;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    background-color: #f8fafc;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    overflow: hidden;
+}
+
+.sm-summary-logo-box img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    display: block;
+}
+
+.sm-summary-info {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.sm-summary-meta-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    gap: 8px 16px;
+    margin-top: 10px;
+}
+
+.sm-summary-meta-item {
+    font-size: 13px;
+    color: #475569;
+    word-break: break-word;
+}
+
+.sm-summary-address-row {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid #f1f5f9;
+    font-size: 13px;
+    color: #334155;
+}
+
+.sm-summary-ops-row {
+    margin-top: 8px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 18px;
+    font-size: 12.5px;
+    color: #64748b;
+}
+
+.sm-summary-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    flex-shrink: 0;
+    min-width: 185px;
+}
+
+@media (max-width: 991.98px) {
+    .sm-summary-layout {
+        flex-direction: column;
+        gap: 16px;
+    }
+
+    .sm-summary-actions {
+        flex-direction: row;
+        flex-wrap: wrap;
+        width: 100%;
+    }
+}
+
+@media (max-width: 575.98px) {
+    .sm-summary-main {
+        flex-direction: column;
+        gap: 14px;
+    }
+
+    .sm-summary-logo-box {
+        width: 88px;
+        height: 88px;
+    }
+
+    .sm-summary-actions {
+        flex-direction: column;
+    }
+
+    .sm-summary-actions .btn {
+        width: 100%;
+    }
+}

@@ -98,7 +98,7 @@ export const addRole = (roles, navigate) => async (dispatch) => {
                     text: getFormattedMessage("role.success.create.message"),
                 })
             );
-            navigate("/app/user/roles");
+            navigate("/user/roles");
             dispatch(addInToTotalRecord(1));
         })
         .catch(({ response }) => {
@@ -121,7 +121,7 @@ export const editRole = (rolesId, role, navigate) => async (dispatch) => {
                     text: getFormattedMessage("role.success.edit.message"),
                 })
             );
-            navigate("/app/user/roles");
+            navigate("/user/roles");
         })
         .catch(({ response }) => {
             dispatch(

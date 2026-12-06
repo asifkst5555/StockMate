@@ -1,58 +1,63 @@
-import React, { useEffect, useState } from 'react';
-import { getFormattedMessage, placeholderText } from '../sharedMethod';
-import { faPencil } from '@fortawesome/free-solid-svg-icons';
-import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import React from 'react';
+import { getFormattedMessage } from '../sharedMethod';
+import ImageCropUpload from '../image-upload/ImageCropUpload';
+import { DEFAULT_ACCEPTED_TYPES } from '../image-upload/cropProfiles';
 
 const ImagePicker = (props) => {
-    const { imagePreviewUrl, handleImageChange, imageTitle, avtarName, user, required, accept } = props;
-    let fileInput = React.createRef();
-    const [imgError, setImgError] = useState(false);
+    const {
+        imagePreviewUrl,
+        handleImageChange,
+        imageTitle,
+        user,
+        required,
+        accept,
+        outputProfile = 'square',
+        previewShape = 'square',
+        disabled = false,
+    } = props;
 
-    useEffect(() => {
-        setImgError(false);
-    }, [imagePreviewUrl]);
+    const titleText = imageTitle ? imageTitle : getFormattedMessage('globally.input.change-logo.tooltip');
 
-    const showImage = Boolean(imagePreviewUrl && !imgError);
+    const acceptedTypes = React.useMemo(() => {
+        if (!accept) return DEFAULT_ACCEPTED_TYPES;
+        const list = [];
+        const lower = accept.toLowerCase();
+        if (lower.includes('jpg') || lower.includes('jpeg')) list.push('image/jpeg');
+        if (lower.includes('png')) list.push('image/png');
+        if (lower.includes('webp')) list.push('image/webp');
+        if (lower.includes('bmp')) list.push('image/bmp');
+        return list.length > 0 ? list : DEFAULT_ACCEPTED_TYPES;
+    }, [accept]);
+
+    const handleCropComplete = ({ file, previewUrl }) => {
+        if (typeof handleImageChange === 'function') {
+            handleImageChange({
+                preventDefault: () => {},
+                target: {
+                    files: [file],
+                    value: file.name,
+                    croppedPreviewUrl: previewUrl,
+                },
+            });
+        }
+    };
 
     return (
         <div className='col-12'>
-            <label
-                className='form-label mb-4'>{imageTitle ? imageTitle : getFormattedMessage('globally.input.change-logo.tooltip')}:{required && <span className='required' />}
+            <label className='form-label mb-2'>
+                {titleText}:{required && <span className='required' />}
             </label>
-            <div className='d-block'>
-                <div
-                    className='image-picker'>
-                    <div
-                        className={`image previewImage imagePreviewUrl ${showImage ? '' : "d-flex justify-content-center align-items-center"}`}>
-                        {showImage ?
-                            <img src={imagePreviewUrl} alt='img' width={75}
-                                height={100}
-                                style={{ objectFit: 'cover' }}
-                                onError={() => setImgError(true)}
-                                className='image image-circle image-mini h-100' />
-                            : avtarName ?
-                                <span className='custom-user-avatar w-100 h-100'>{avtarName}</span>
-                                :
-                                <img src={user ? user : null} alt='img' width={75} height={75}
-                                    style={{ objectFit: 'cover' }}
-                                    className='image image-circle image-mini h-100' />
-                        }
-                        <span
-                            className='picker-edit rounded-circle text-gray-500 fs-small cursor-pointer'>
-                            <input
-                                className='upload-file'
-                                title={`${imageTitle ? imageTitle : placeholderText('globally.input.change-logo.tooltip')}`}
-                                type='file'
-                                accept={accept || '.png, .jpg, .jpeg, .webp'}
-                                onChange={(e) => handleImageChange(e)}
-                                ref={fileInput}
-                            />
-                            <FontAwesomeIcon icon={faPencil} />
-                        </span>
-                    </div>
-                </div>
-            </div>
-        </div>)
-}
+            <ImageCropUpload
+                label=''
+                outputProfile={outputProfile}
+                previewShape={previewShape}
+                acceptedTypes={acceptedTypes}
+                initialImage={imagePreviewUrl || user || ''}
+                onCropComplete={handleCropComplete}
+                disabled={disabled}
+            />
+        </div>
+    );
+};
 
 export default ImagePicker;

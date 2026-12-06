@@ -117,6 +117,7 @@ const Units = (props) => {
             <ReactDataTable
                 columns={columns}
                 items={itemsValue}
+                searchPlaceholder="Search units by name or short name..."
                 onChange={onChange}
                 isLoading={isLoading}
                 AddButton={getPermission(allConfigData?.permissions, Permissions.CREATE_UNITS) && <CreateUnits />}

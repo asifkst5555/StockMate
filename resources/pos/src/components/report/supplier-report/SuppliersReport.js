@@ -14,6 +14,7 @@ import { fetchSuppliersReport, suppliersPdfAction } from "../../../store/action/
 import { useNavigate } from "react-router";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faFilePdf } from "@fortawesome/free-solid-svg-icons";
+import DocumentActionMenu from "../../../shared/documents/DocumentActionMenu";
 
 const SuppliersReport = (props) => {
     const {
@@ -54,7 +55,7 @@ const SuppliersReport = (props) => {
 
     const onReportsClick = (item) => {
         const id = item.id;
-        navigate("/app/user/report/suppliers/details/" + id);
+        navigate("/user/report/suppliers/details/" + id);
     };
 
     const onPdfClick = (item) => {
@@ -149,6 +150,39 @@ const SuppliersReport = (props) => {
                     isLoading={isLoading}
                     totalRows={totalRecord}
                 />
+                <div className="d-flex justify-content-end mt-3">
+                    <DocumentActionMenu
+                        documentType="report"
+                        allowThermal={false}
+                        currencySymbol={currencySymbol || "৳"}
+                        label="Print / PDF Suppliers Report"
+                        documentData={{
+                            title: "SUPPLIERS REPORT",
+                            date: new Date().toISOString().slice(0, 10),
+                            store: {
+                                name: frontSetting?.value?.company_name || frontSetting?.value?.store_name || "",
+                                address: frontSetting?.value?.address || "",
+                                phone: frontSetting?.value?.phone || "",
+                            },
+                            columns: [
+                                { key: "name", label: "Supplier" },
+                                { key: "phone", label: "Phone" },
+                                { key: "total_purchase", label: "Purchases", align: "right" },
+                                { key: "total_amount", label: "Total Amount", align: "right" },
+                            ],
+                            rows: (allSupplierReport || []).map((s) => ({
+                                name: s.name || "",
+                                phone: s.phone || "—",
+                                total_purchase: s.total_purchase ?? 0,
+                                total_amount: currencySymbolHandling(
+                                    allConfigData,
+                                    currencySymbol || "৳",
+                                    s.total_amount ?? 0
+                                ),
+                            })),
+                        }}
+                    />
+                </div>
             </div>
         </MasterLayout>
     );

@@ -160,12 +160,12 @@ const EditLanguageData = ( props ) => {
     const onSubmit = ( event ) => {
         event.preventDefault();
         editLanguageData( id, prepareFormData( langPhpObj, langJsonObj ) );
-        navigate( "/app/admin/languages" );
+        navigate( "/admin/languages" );
     };
 
     return (
         <MasterLayout>
-            <HeaderTitle title={getFormattedMessage( 'translation.manager.title' )} to='/app/admin/languages' />
+            <HeaderTitle title={getFormattedMessage( 'translation.manager.title' )} to='/admin/languages' />
             <div className={"card"}>
                 <div className={"card-body"}>
                     <div className={"row mb-3"}>

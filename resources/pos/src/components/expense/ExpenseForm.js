@@ -233,7 +233,7 @@ const ExpenseForm = ( props ) => {
                                 className='text-danger d-block fw-400 fs-small mt-2'>{errors[ 'detail' ] ? errors[ 'detail' ] : null}</span>
                         </div>
                         <ModelFooter onEditRecord={singleExpense} onSubmit={onSubmit} editDisabled={disabled}
-                            link='/app/user/expenses'
+                            link='/user/expenses'
                             addDisabled={!expenseValue.warehouse_id || !expenseValue.expense_category_id || !expenseValue.amount} />
                     </div>
                 </Form>

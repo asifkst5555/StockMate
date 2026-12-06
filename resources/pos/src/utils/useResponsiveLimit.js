@@ -14,10 +14,10 @@ const useResponsiveLimit = () => {
       return { limit: 4, lessThanLimit: 3 };
     } else {
       return {
-        limit: window.location.pathname.includes("/app/admin/front-cms")
+        limit: window.location.pathname.includes("/admin/front-cms")
           ? 9
           : 5,
-        lessThanLimit: window.location.pathname.includes("/app/admin/front-cms")
+        lessThanLimit: window.location.pathname.includes("/admin/front-cms")
           ? 8
           : 4,
       };

@@ -96,6 +96,7 @@ const Brands = () => {
             <ReactDataTable
                 columns={columns}
                 items={itemsValue}
+                searchPlaceholder="Search brands by name..."
                 onChange={onChange}
                 AddButton={getPermission(allConfigData?.permissions, Permissions.CREATE_BRANDS) && <CreateBrands />}
                 totalRows={totalRecord}

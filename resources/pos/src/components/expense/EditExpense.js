@@ -43,7 +43,7 @@ const EditExpense = (props) => {
     return (
         <MasterLayout>
             <TopProgressBar/>
-            <HeaderTitle title={getFormattedMessage('expense.edit.title')} to='/app/user/expenses'/>
+            <HeaderTitle title={getFormattedMessage('expense.edit.title')} to='/user/expenses'/>
             {expenses.length === 1 && <ExpenseForm singleExpense={itemsValue} id={id} warehouses={warehouses}
                                                    expenseCategories={expenseCategories}/>}
         </MasterLayout>

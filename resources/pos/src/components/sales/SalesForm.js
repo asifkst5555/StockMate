@@ -644,7 +644,7 @@ const SalesForm = ( props ) => {
                             onChange={( e ) => onNotesChangeInput( e )}
                         />
                     </div>
-                    <ModelFooter onEditRecord={singleSale} onSubmit={onSubmit} link='/app/user/sales' />
+                    <ModelFooter onEditRecord={singleSale} onSubmit={onSubmit} link='/user/sales' />
                 </div>
             </div>
         </div>

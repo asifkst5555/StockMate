@@ -17,6 +17,7 @@ import {
 import ActionButton from "../../shared/action-buttons/ActionButton";
 import TopProgressBar from "../../shared/components/loaders/TopProgressBar";
 import { Permissions } from "../../constants";
+import ReportCustomizationPanel from "../../shared/reports/ReportCustomizationPanel";
 
 const Expenses = (props) => {
     const {
@@ -42,7 +43,7 @@ const Expenses = (props) => {
     };
 
     const goToEditProduct = (item) => {
-        navigate(`/app/user/expenses/edit/${item.id}`);
+        navigate(`/user/expenses/edit/${item.id}`);
     };
 
     const currencySymbol =
@@ -155,16 +156,38 @@ const Expenses = (props) => {
             <ReactDataTable
                 columns={columns}
                 items={itemsValue}
+                searchPlaceholder="Search expenses by title, category, or warehouse..."
                 onChange={onChange}
                 isLoading={isLoading}
                 totalRows={totalRecord}
                 {...(getPermission(allConfigData?.permissions, Permissions.CREATE_EXPENSES) &&
                 {
-                    to: "/app/user/expenses/create",
+                    to: "/user/expenses/create",
                     buttonValue: getFormattedMessage("expense.create.title")
                 }
                 )}
                 isCallFetchDataApi={isCallFetchDataApi}
+            />
+            <ReportCustomizationPanel
+                module="expenses"
+                title="EXPENSE REPORT"
+                currencySymbol={currencySymbol || "৳"}
+                columns={[
+                    { key: "date", label: "Date", type: "date" },
+                    { key: "reference_code", label: "Reference", type: "string" },
+                    { key: "title", label: "Title", type: "string" },
+                    { key: "warehouse_name", label: "Warehouse", type: "string" },
+                    { key: "category_name", label: "Category", type: "string" },
+                    { key: "amount", label: "Amount", type: "currency", align: "right" },
+                ]}
+                rows={(expenses || []).map((exp) => ({
+                    date: getFormattedDate(exp.attributes.date, allConfigData),
+                    reference_code: exp.attributes.reference_code,
+                    title: exp.attributes.title,
+                    warehouse_name: exp.attributes.warehouse_name,
+                    category_name: exp.attributes.expense_category_name,
+                    amount: Number(exp.attributes.amount) || 0,
+                }))}
             />
             <DeleteExpense
                 onClickDeleteModel={onClickDeleteModel}

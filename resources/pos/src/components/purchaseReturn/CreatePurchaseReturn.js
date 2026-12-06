@@ -66,7 +66,7 @@ const CreatePurchaseReturn = (props) => {
 
     return (
         <MasterLayout>
-            <HeaderTitle title={getFormattedMessage('purchase.return.create.title')} to='/app/user/purchase-return'/>
+            <HeaderTitle title={getFormattedMessage('purchase.return.create.title')} to='/user/purchase-return'/>
             <PurchaseReturnForm {...(id && { createSinglePurchase: itemsValue })} addPurchaseReturnData={addPurchaseReturnData} warehouses={warehouses}
                                 suppliers={suppliers}/>
         </MasterLayout>

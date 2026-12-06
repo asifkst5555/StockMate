@@ -113,7 +113,7 @@ export const addSaleReturn = (sale, navigate) => async (dispatch) => {
         );
         dispatch(addInToTotalRecord(1));
         if (typeof navigate === "function") {
-            navigate("/app/user/sale-return");
+            navigate("/user/sale-return");
         }
         return true;
     } catch (error) {
@@ -138,7 +138,7 @@ export const editSaleReturn = (saleId, sale, navigate) => async (dispatch) => {
             })
         );
         if (typeof navigate === "function") {
-            navigate("/app/user/sale-return");
+            navigate("/user/sale-return");
         }
         return true;
     } catch (error) {

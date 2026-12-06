@@ -3,7 +3,7 @@ import { connect, useDispatch, useSelector } from "react-redux";
 import { Dropdown } from "react-bootstrap";
 import ReactSelect from "../select/reactSelect";
 import { getFormattedMessage, getFormattedOptions } from "../sharedMethod";
-import { faFilter } from "@fortawesome/free-solid-svg-icons";
+import { faFilter, faChevronDown } from "@fortawesome/free-solid-svg-icons";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
     baseUnitOptions,
@@ -261,19 +261,35 @@ const FilterDropdown = (props) => {
         setPaymentStatusData(obj);
         dispatch({ type: "ON_TOGGLE", payload: false });
     };
+    const hasActiveFilter = [
+        productUnit,
+        brand,
+        productCategory,
+        status,
+        transferStatus,
+        paymentStatus,
+        paymentType,
+        tableWarehouseValue,
+    ].some((v) => v && v.value !== undefined && String(v.value) !== "0" && String(v.value) !== "");
+
     return (
         <Dropdown
-            className="me-3 mb-2 filter-dropdown order-1 order-sm-0"
+            className="me-2 mb-2 filter-dropdown order-1 order-sm-0"
             show={isShow}
             ref={menuRef}
         >
             <Dropdown.Toggle
-                variant="primary"
-                className="text-white btn-icon hide-arrow mx-2"
+                variant="light"
+                className="sm-toolbar-btn sm-filter-btn hide-arrow"
                 id="filterDropdown"
+                title="Filter"
+                aria-label="Filter"
                 onClick={() => onToggle()}
             >
-                <FontAwesomeIcon icon={faFilter} />
+                <FontAwesomeIcon icon={faFilter} className="sm-toolbar-btn__icon" aria-hidden="true" />
+                <span className="sm-toolbar-btn__label">Filter</span>
+                {hasActiveFilter && <span className="sm-filter-active-dot" aria-hidden="true" />}
+                <FontAwesomeIcon icon={faChevronDown} className="sm-toolbar-btn__caret" aria-hidden="true" />
             </Dropdown.Toggle>
             <Dropdown.Menu className="px-7 py-5">
                 {isStatus ? (

@@ -176,7 +176,7 @@ export const createSubscription = (data, navigate) => async (dispatch) => {
                     text: response?.data?.message,
                 })
             );
-            navigate("/app/user/dashboard");
+            navigate("/user/dashboard");
         })
         .catch(({ response }) => {
             dispatch(

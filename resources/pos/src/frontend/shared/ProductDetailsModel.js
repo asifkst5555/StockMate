@@ -2,6 +2,7 @@ import React, {useEffect, useState} from 'react';
 import {Modal, Button} from 'react-bootstrap';
 import {Form, InputGroup} from 'react-bootstrap-v5';
 import Select from 'react-select';
+import { orangeSelectStyles, orangeSelectTheme } from '../../shared/select/orangeSelectTheme';
 import {connect} from 'react-redux';
 import {decimalValidate, getFormattedMessage, placeholderText, getFormattedOptions} from '../../shared/sharedMethod';
 import {productUnitDropdown} from '../../store/action/productUnitAction';
@@ -277,7 +278,7 @@ const ProductDetailsModel = (props) => {
                         <Form.Group className='col-md-12' controlId='formBasicUnit'>
                             <Form.Label>{getFormattedMessage('product.input.sale-unit.label')}: </Form.Label>
                             <Select name='sale_unit' placeholder={placeholderText('pos-sale.select.sale-unit-type.placeholder')} value={saleUnitType}
-                                    onChange={onChangeSaleUnitType} options={saleUnitsOption} noOptionsMessage={() => getFormattedMessage('no-option.label')}
+                                    onChange={onChangeSaleUnitType} options={saleUnitsOption} theme={orangeSelectTheme} styles={orangeSelectStyles} noOptionsMessage={() => getFormattedMessage('no-option.label')}
                             />
                         </Form.Group>
                     </div>

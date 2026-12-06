@@ -237,7 +237,7 @@ const AdjustmentForm = (props) => {
                     <ModelFooter
                         onEditRecord={singleAdjustMent}
                         onSubmit={onSubmit}
-                        link="/app/user/adjustments"
+                        link="/user/adjustments"
                     />
                 </div>
             </div>

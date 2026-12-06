@@ -35,7 +35,7 @@ const Suppliers = ( props ) => {
 
     const goToEditProduct = ( item ) => {
         const id = item.id
-        navigate( `/app/user/suppliers/edit/${id}` )
+        navigate( `/user/suppliers/edit/${id}` )
     };
 
     const itemsValue = suppliers.length >= 0 && suppliers.map( supplier => ( {
@@ -107,11 +107,12 @@ const Suppliers = ( props ) => {
             <ReactDataTable
                 columns={columns}
                 items={itemsValue}
+                searchPlaceholder="Search suppliers by name, email, or phone..."
                 onChange={onChange}
                 isLoading={isLoading}
                 {...(getPermission(allConfigData?.permissions, Permissions.CREATE_SUPPLIERS) &&
                 {
-                    to: "/app/user/suppliers/create",
+                    to: "/user/suppliers/create",
                     buttonValue: getFormattedMessage("suppliers.create.title")
                 }
                 )}

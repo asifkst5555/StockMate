@@ -139,29 +139,36 @@ const SystemSettings = ({ fetchAdminSettings, adminSetting, updateAdminSettings,
     };
 
     const handleImageChange = (e, type) => {
-        e.preventDefault();
-        if (e.target.files.length > 0) {
+        if (e && typeof e.preventDefault === "function") {
+            e.preventDefault();
+        }
+        if (e?.target?.files?.length > 0) {
             const file = e.target.files[0];
-            if (["image/jpeg", "image/png", "image/svg+xml"].includes(file.type)) {
-                const fileReader = new FileReader();
-                fileReader.onloadend = () => {
+            if (["image/jpeg", "image/png", "image/webp", "image/svg+xml"].includes(file.type)) {
+                const applyPreview = (preview) => {
                     if (type === "logo") {
-                        setLogoPreview(fileReader.result);
+                        setLogoPreview(preview);
                         setLogoFile(file);
                         setSettingValue(prevState => ({
                             ...prevState,
-                            logo: fileReader.result,
+                            logo: preview,
                         }));
                     } else {
-                        setFaviconPreview(fileReader.result);
+                        setFaviconPreview(preview);
                         setFaviconFile(file);
                         setSettingValue(prevState => ({
                             ...prevState,
-                            favicon: fileReader.result,
+                            favicon: preview,
                         }));
                     }
                 };
-                fileReader.readAsDataURL(file);
+                if (e.target.croppedPreviewUrl) {
+                    applyPreview(e.target.croppedPreviewUrl);
+                } else {
+                    const fileReader = new FileReader();
+                    fileReader.onloadend = () => applyPreview(fileReader.result);
+                    fileReader.readAsDataURL(file);
+                }
             }
         }
     };
@@ -233,6 +240,7 @@ const SystemSettings = ({ fetchAdminSettings, adminSetting, updateAdminSettings,
                 <div className="col-lg-2 mb-3">
                     <ImagePicker
                         imageTitle={placeholderText("globally.input.app-logo.tooltip")}
+                        outputProfile="original"
                         imagePreviewUrl={logoPreview}
                         handleImageChange={(e) => handleImageChange(e, "logo")}
                     />
@@ -240,6 +248,7 @@ const SystemSettings = ({ fetchAdminSettings, adminSetting, updateAdminSettings,
                 <div className="col-lg-2 mb-3">
                     <ImagePicker
                         imageTitle={placeholderText("globally.input.favicon.tooltip")}
+                        outputProfile="square"
                         imagePreviewUrl={faviconPreview}
                         handleImageChange={(e) => handleImageChange(e, "favicon")}
                     />

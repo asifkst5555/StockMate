@@ -1,5 +1,5 @@
-import { faBars } from '@fortawesome/free-solid-svg-icons'
-import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
+import { faChartBar, faChartLine } from "@fortawesome/free-solid-svg-icons";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
     BarElement,
     CategoryScale,
@@ -10,17 +10,22 @@ import {
     PointElement,
     Title,
     Tooltip,
-} from "chart.js"
-import React, { useState } from 'react'
-import { Card, NavDropdown } from 'react-bootstrap'
-import { Bar, Line } from 'react-chartjs-2'
-import { getFormattedMessage, placeholderText } from '../../../shared/sharedMethod'
-import { connect, useSelector } from 'react-redux'
-import Spinner from '../../../shared/components/loaders/Spinner'
+} from "chart.js";
+import React, { useMemo, useState } from "react";
+import { Card } from "react-bootstrap";
+import { Bar, Line } from "react-chartjs-2";
+import { connect, useSelector } from "react-redux";
+import Spinner from "../../../shared/components/loaders/Spinner";
+import {
+    currencySymbolHandling,
+    getFormattedMessage,
+    placeholderText,
+} from "../../../shared/sharedMethod";
 
 const DashboardChart = ({ frontSetting, isLoading }) => {
     const adminDashboardData = useSelector((state) => state.adminDashboardData);
     const [isLineChart, isSetLineChart] = useState(false);
+
     ChartJS.register(
         CategoryScale,
         LinearScale,
@@ -32,119 +37,132 @@ const DashboardChart = ({ frontSetting, isLoading }) => {
         Legend
     );
 
+    const labels = adminDashboardData?.earning_chart?.labels || [];
+    const dataset = adminDashboardData?.earning_chart?.dataset || [];
+    const hasData = useMemo(
+        () => Array.isArray(dataset) && dataset.some((v) => Number(v || 0) > 0),
+        [dataset]
+    );
+    const currencySymbol = frontSetting?.value?.admin_default_currency_symbol ?? "";
+
     const barChartData = {
-        labels: adminDashboardData.earning_chart?.labels,
+        labels,
         datasets: [
             {
-                label: `${placeholderText("chart.earnings.title")} ( ${frontSetting?.value?.admin_default_currency_symbol ?? ""
-                    } )`,
-                data: adminDashboardData.earning_chart?.dataset,
-                backgroundColor: (context) => {
-                    const chart = context.chart;
-                    const { ctx, chartArea } = chart;
-
-                    // Fallback color until chartArea is ready
-                    if (!chartArea) {
-                        return "rgba(244, 119, 22, 0.85)";
-                    }
-
-                    // Normal gradient (StockMate Orange)
-                    const gradientNormal = ctx.createLinearGradient(
-                        0,
-                        chartArea.top,
-                        0,
-                        chartArea.bottom,
-                    );
-                    gradientNormal.addColorStop(0, "rgba(255, 138, 0, 0.95)");
-                    gradientNormal.addColorStop(1, "rgba(244, 119, 22, 0.78)");
-
-                    // Hover gradient (StockMate Deep Navy)
-                    const gradientHover = ctx.createLinearGradient(
-                        0,
-                        chartArea.top,
-                        0,
-                        chartArea.bottom,
-                    );
-                    gradientHover.addColorStop(0, "rgba(18, 59, 93, 0.95)");
-                    gradientHover.addColorStop(1, "rgba(9, 43, 72, 0.85)");
-
-                    return context.active ? gradientHover : gradientNormal;
-                },
-                borderColor: (context) => {
-                    return context.active
-                        ? "#092B48"
-                        : "#F47716";
-                },
-                borderWidth: 1,
-                borderRadius: 5,
+                label: `${placeholderText("chart.earnings.title")} (${currencySymbol})`,
+                data: dataset,
+                backgroundColor: (context) =>
+                    context.active ? "#EA580C" : "#F97316",
+                borderColor: (context) =>
+                    context.active ? "#C2410C" : "#F97316",
+                borderWidth: isLineChart ? 2.5 : 1,
+                borderRadius: 6,
+                tension: 0.3,
+                fill: false,
+                pointBackgroundColor: "#F97316",
+                pointHoverBackgroundColor: "#EA580C",
             },
         ],
     };
 
-    const barChartOptions = {
+    const chartOptions = {
         responsive: true,
+        animation: { duration: 350 },
+        plugins: {
+            legend: {
+                display: true,
+                position: "top",
+                labels: {
+                    usePointStyle: true,
+                    boxWidth: 8,
+                    color: "#475569",
+                },
+            },
+            tooltip: {
+                backgroundColor: "#1F2937",
+                titleColor: "#FFFFFF",
+                bodyColor: "#FFFFFF",
+                padding: 10,
+                callbacks: {
+                    label: (ctx) => {
+                        const val = Number(ctx.parsed?.y ?? 0);
+                        return `${ctx.dataset.label}: ${currencySymbolHandling(
+                            frontSetting,
+                            currencySymbol,
+                            val,
+                            true
+                        )}`;
+                    },
+                },
+            },
+        },
         scales: {
+            x: {
+                grid: { display: false },
+                ticks: { color: "#64748B", maxRotation: 0, autoSkip: true },
+            },
             y: {
                 beginAtZero: true,
+                grid: { color: "#F1F5F9" },
+                ticks: {
+                    color: "#64748B",
+                    callback: (value) =>
+                        currencySymbolHandling(frontSetting, currencySymbol, value, true),
+                },
             },
         },
     };
 
+    if (isLoading || !adminDashboardData) {
+        return <Spinner />;
+    }
+
     return (
-        isLoading || !adminDashboardData ? (
-            <Spinner />
-        ) : (
-            <div className="row">
-                <div className="col-12 mb-4">
-                    <Card>
-                        <Card.Header className="pb-0 px-10">
-                            <h5 className="mb-0">
-                                {getFormattedMessage(
-                                    "dashboard.EarningChart.title"
-                                )}
+        <div className="row">
+            <div className="col-12 mb-4">
+                <Card className="sm-analytics-card">
+                    <Card.Header className="d-flex flex-wrap justify-content-between align-items-center gap-2 pb-2 px-4 pt-3 bg-white border-bottom">
+                        <div>
+                            <h5 className="mb-0 fw-bold text-gray-900">
+                                {getFormattedMessage("dashboard.EarningChart.title")}
                             </h5>
-                            <div className="mb-2 chart-dropdown">
-                                <NavDropdown
-                                    title={<FontAwesomeIcon icon={faBars} />}
-                                >
-                                    <NavDropdown.Item
-                                        href="#/"
-                                        onClick={() => isSetLineChart(false)}
-                                        className={`${isLineChart === true
-                                            ? ""
-                                            : "text-primary"
-                                            } fs-6`}
-                                    >
-                                        {getFormattedMessage("bar.title")}
-                                    </NavDropdown.Item>
-                                    <NavDropdown.Item
-                                        href="#"
-                                        className={`${isLineChart === true
-                                            ? "text-primary"
-                                            : ""
-                                            } fs-6`}
-                                        onClick={() => isSetLineChart(true)}
-                                    >
-                                        {getFormattedMessage("line.title")}
-                                    </NavDropdown.Item>
-                                </NavDropdown>
+                            <span className="text-muted fs-7">Last 30 days paid subscription revenue</span>
+                        </div>
+                        <div className="sm-analytics-segmented" role="group" aria-label="Chart type">
+                            <button
+                                type="button"
+                                className={`sm-analytics-seg-btn ${!isLineChart ? "is-active" : ""}`}
+                                onClick={() => isSetLineChart(false)}
+                            >
+                                <FontAwesomeIcon icon={faChartBar} className="me-1" />
+                                {getFormattedMessage("bar.title")}
+                            </button>
+                            <button
+                                type="button"
+                                className={`sm-analytics-seg-btn ${isLineChart ? "is-active" : ""}`}
+                                onClick={() => isSetLineChart(true)}
+                            >
+                                <FontAwesomeIcon icon={faChartLine} className="me-1" />
+                                {getFormattedMessage("line.title")}
+                            </button>
+                        </div>
+                    </Card.Header>
+                    <Card.Body>
+                        {!hasData ? (
+                            <div className="sm-analytics-empty">
+                                No subscription revenue recorded in the last 30 days.
                             </div>
-                        </Card.Header>
-                        <Card.Body>
-                            <div>
-                                {isLineChart ? (
-                                    <Line options={barChartOptions} data={barChartData} height={70} />
-                                ) : (
-                                    <Bar options={barChartOptions} data={barChartData} height={70} />
-                                )}
-                            </div>
-                        </Card.Body>
-                    </Card>
-                </div>
+                        ) : isLineChart ? (
+                            <Line options={chartOptions} data={barChartData} height={70} />
+                        ) : (
+                            <Bar options={chartOptions} data={barChartData} height={70} />
+                        )}
+                    </Card.Body>
+                </Card>
             </div>
-        )
-    )
-}
+        </div>
+    );
+};
 
 const mapStateToProps = (state) => {
     const { frontSetting } = state;

@@ -104,7 +104,7 @@ export const addPurchase = (purchase, navigate) => async (dispatch) => {
                     ),
                 })
             );
-            navigate("/app/user/purchases");
+            navigate("/user/purchases");
             dispatch(addInToTotalRecord(1));
             dispatch(setSavingButton(false));
         })
@@ -122,7 +122,7 @@ export const editPurchase =
         apiConfig
             .put(apiBaseURL.PURCHASES + "/" + purchaseId, purchase)
             .then((response) => {
-                navigate("/app/user/purchases");
+                navigate("/user/purchases");
                 dispatch(
                     addToast({
                         text: getFormattedMessage(

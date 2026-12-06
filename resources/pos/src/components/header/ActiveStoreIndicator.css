@@ -82,8 +82,188 @@
 }
 
 .sm-sidebar-store-bar {
-    padding: 10px 12px 8px;
+    padding: 12px 14px 10px;
     background-color: #ffffff;
+    width: 100%;
+}
+
+.sm-sidebar-store-dropdown {
+    position: relative;
+    width: 100%;
+}
+
+.sm-sidebar-store-toggle {
+    width: 100%;
+    min-height: 70px;
+    padding: 12px 14px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    text-align: left;
+    background-color: #fff7ed;
+    border: 1px solid #fed7aa;
+    border-radius: 12px;
+    cursor: pointer;
+    transition: background-color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.sm-sidebar-store-toggle::after {
+    display: none !important;
+    content: none !important;
+}
+
+.sm-sidebar-store-toggle:hover:not(:disabled) {
+    background-color: #ffedd5;
+    border-color: #f97316;
+    box-shadow: 0 2px 8px rgba(249, 115, 22, 0.12);
+}
+
+.sm-sidebar-store-toggle:focus-visible:not(:disabled) {
+    outline: none;
+    border-color: #f97316;
+    box-shadow: 0 0 0 0.2rem rgba(249, 115, 22, 0.2);
+}
+
+.sm-sidebar-store-dropdown.show .sm-sidebar-store-toggle {
+    background-color: #fff7ed;
+    border-color: #f97316;
+    box-shadow: 0 4px 12px rgba(249, 115, 22, 0.14);
+}
+
+.sm-sidebar-store-icon {
+    width: 40px;
+    height: 40px;
+    min-width: 40px;
+    border-radius: 10px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background-color: #ffedd5;
+    border: 1px solid #fed7aa;
+    color: #ea580c;
+    font-size: 17px;
+    transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.sm-sidebar-store-toggle:hover:not(:disabled) .sm-sidebar-store-icon,
+.sm-sidebar-store-dropdown.show .sm-sidebar-store-icon {
+    background-color: #fed7aa;
+    border-color: #fdba74;
+    color: #c2410c;
+}
+
+.sm-sidebar-store-copy {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    flex: 1 1 auto;
+    gap: 2px;
+}
+
+.sm-sidebar-store-label {
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1.2;
+    color: #6b7280;
+    letter-spacing: 0.01em;
+}
+
+.sm-sidebar-store-name {
+    font-size: 13.5px;
+    font-weight: 600;
+    line-height: 1.3;
+    color: #1f2937;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    white-space: normal;
+    word-break: break-word;
+}
+
+.sm-sidebar-store-chevron {
+    margin-left: auto;
+    flex-shrink: 0;
+    width: 20px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: #c2410c;
+    font-size: 13px;
+    transition: transform 0.18s ease;
+}
+
+.sm-sidebar-store-dropdown.show .sm-sidebar-store-chevron {
+    transform: rotate(180deg);
+}
+
+.sm-sidebar-store-menu {
+    width: 100% !important;
+    min-width: 100% !important;
+    max-width: 100% !important;
+    max-height: 260px;
+    overflow-y: auto;
+    background-color: #ffffff !important;
+    border: 1px solid #e5e7eb !important;
+    border-radius: 12px !important;
+    padding: 6px !important;
+    margin-top: 6px !important;
+    box-shadow: 0 12px 32px rgba(15, 23, 42, 0.12) !important;
+    z-index: 1060;
+}
+
+.sm-sidebar-store-menu-head {
+    padding: 6px 10px 4px;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #6b7280;
+}
+
+.sm-sidebar-store-item {
+    display: flex !important;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    width: 100%;
+    padding: 10px 12px !important;
+    border-radius: 8px !important;
+    background-color: #ffffff;
+    color: #1f2937;
+    font-size: 13.5px;
+    font-weight: 400;
+    line-height: 1.35;
+    text-align: left;
+    white-space: normal !important;
+    word-break: break-word;
+    transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.sm-sidebar-store-item:hover:not(:disabled),
+.sm-sidebar-store-item:focus-visible:not(:disabled) {
+    background-color: #fff7ed !important;
+    color: #c2410c !important;
+}
+
+.sm-sidebar-store-item.is-active,
+.sm-sidebar-store-item.is-active:hover:not(:disabled) {
+    background-color: #ffedd5 !important;
+    color: #c2410c !important;
+    font-weight: 600 !important;
+}
+
+.sm-sidebar-store-item-name {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.sm-sidebar-store-item-check {
+    flex-shrink: 0;
+    color: #f97316;
+    font-size: 13px;
+    display: inline-flex;
+    align-items: center;
 }
 
 /* Main Top Navbar Layout */
@@ -188,41 +368,7 @@
     box-shadow: 0 2px 8px rgba(244, 119, 22, 0.12);
 }
 
-/* Global Sidebar Store Selector Hover & Focus Contrast */
-.store-dropdown .dropdown-toggle {
-    transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
-}
-
-.store-dropdown .dropdown-toggle:hover:not(:disabled),
-.store-dropdown .dropdown-toggle:focus-visible:not(:disabled),
-.store-dropdown .dropdown-toggle:active:not(:disabled) {
-    background-color: #f47716 !important;
-    border-color: #f47716 !important;
-    color: #ffffff !important;
-}
-
-.store-dropdown .dropdown-toggle:focus-visible:not(:disabled) {
-    outline: none;
-    box-shadow: 0 0 0 3px rgba(244, 119, 22, 0.28);
-}
-
-.store-dropdown .dropdown-toggle:hover:not(:disabled) .store-name,
-.store-dropdown .dropdown-toggle:focus-visible:not(:disabled) .store-name,
-.store-dropdown .dropdown-toggle:active:not(:disabled) .store-name,
-.store-dropdown .dropdown-toggle:hover:not(:disabled) .text-muted,
-.store-dropdown .dropdown-toggle:focus-visible:not(:disabled) .text-muted,
-.store-dropdown .dropdown-toggle:active:not(:disabled) .text-muted,
-.store-dropdown .dropdown-toggle:hover:not(:disabled) .text-primary,
-.store-dropdown .dropdown-toggle:focus-visible:not(:disabled) .text-primary,
-.store-dropdown .dropdown-toggle:active:not(:disabled) .text-primary,
-.store-dropdown .dropdown-toggle:hover:not(:disabled) .text-secondary,
-.store-dropdown .dropdown-toggle:focus-visible:not(:disabled) .text-secondary,
-.store-dropdown .dropdown-toggle:active:not(:disabled) .text-secondary,
-.store-dropdown .dropdown-toggle:hover:not(:disabled) svg,
-.store-dropdown .dropdown-toggle:focus-visible:not(:disabled) svg,
-.store-dropdown .dropdown-toggle:active:not(:disabled) svg {
-    color: #ffffff !important;
-}
+/* Sidebar store selector uses .sm-sidebar-store-* tokens above */
 
 .sm-active-store-btn:disabled {
     opacity: 0.7;

@@ -23,6 +23,9 @@ import {
 } from "@fortawesome/free-solid-svg-icons";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import TopProgressBar from "../../../shared/components/loaders/TopProgressBar";
+import useSelectedWarehouse from "../../../utils/useSelectedWarehouse";
+import WarehouseInventoryValuationSection from "./WarehouseInventoryValuationSection";
+import DocumentActionMenu from "../../../shared/documents/DocumentActionMenu";
 
 const WarehouseReport = (props) => {
     const {
@@ -31,10 +34,12 @@ const WarehouseReport = (props) => {
         fetchWarehouseReport,
         warehouseReportData,
         allConfigData,
+        frontSetting,
     } = props;
+    const { selectedWarehouseId } = useSelectedWarehouse();
     const [warehouseValue, setWarehouseValue] = useState({
         label: getFormattedMessage("unit.filter.all.label"),
-        value: "all",
+        value: selectedWarehouseId || "all",
     });
     const [key, setKey] = useState("sales");
 
@@ -43,46 +48,23 @@ const WarehouseReport = (props) => {
     }, []);
 
     useEffect(() => {
-        fetchWarehouseReport(warehouseValue.value);
-    }, [warehouseValue]);
+        const wid = selectedWarehouseId || "all";
+        setWarehouseValue({ label: "Warehouse", value: wid });
+        fetchWarehouseReport(wid);
+    }, [selectedWarehouseId]);
 
     const onWarehouseChange = (obj) => {
         setWarehouseValue(obj);
     };
 
-    const array = warehouses;
-    const newFirstElement = {
-        attributes: { name: getFormattedMessage("report-all.warehouse.label") },
-        id: null,
-    };
-    const newArray = [newFirstElement].concat(array);
-
     return (
         <MasterLayout>
             <TopProgressBar />
             <TabTitle title={placeholderText("warehouse.reports.title")} />
-            <Col md={4} className="mx-auto mb-5 col-12">
-                {newArray && (
-                    <ReactSelect
-                        data={newArray}
-                        onChange={onWarehouseChange}
-                        // defaultValue={
-                        //     newArray[0]
-                        //         ? {
-                        //               label: newArray[0].attributes.name,
-                        //               value: newArray[0].id,
-                        //           }
-                        //         : ""
-                        // }
-                        title={getFormattedMessage("warehouse.title")}
-                        errors={""}
-                        isRequired
-                        placeholder={placeholderText(
-                            "product.input.warehouse.placeholder.label"
-                        )}
-                    />
-                )}
-            </Col>
+            <WarehouseInventoryValuationSection
+                allConfigData={allConfigData}
+                frontSetting={frontSetting}
+            />
             <Row className="g-4">
                 <Widget
                     title={getFormattedMessage("sales.title")}
@@ -229,13 +211,43 @@ const WarehouseReport = (props) => {
                     </div>
                 </Tab>
             </Tabs>
+            <div className="d-flex justify-content-end mt-3">
+                <DocumentActionMenu
+                    documentType="report"
+                    allowThermal={false}
+                    currencySymbol={frontSetting?.value?.currency_symbol || "৳"}
+                    label="Print / PDF Warehouse Summary"
+                    documentData={{
+                        title: "WAREHOUSE REPORT SUMMARY",
+                        date: new Date().toISOString().slice(0, 10),
+                        store: {
+                            name: frontSetting?.value?.company_name || frontSetting?.value?.store_name || "",
+                            address: frontSetting?.value?.address || "",
+                            phone: frontSetting?.value?.phone || "",
+                        },
+                        filters: [
+                            { label: "Warehouse", value: warehouseValue?.label || "All" },
+                        ],
+                        columns: [
+                            { key: "metric", label: "Metric" },
+                            { key: "count", label: "Count", align: "right" },
+                        ],
+                        rows: [
+                            { metric: "Sales", count: warehouseReportData?.sale_count ?? 0 },
+                            { metric: "Purchases", count: warehouseReportData?.purchase_count ?? 0 },
+                            { metric: "Sales Returns", count: warehouseReportData?.sale_return_count ?? 0 },
+                            { metric: "Purchase Returns", count: warehouseReportData?.purchase_return_count ?? 0 },
+                        ],
+                    }}
+                />
+            </div>
         </MasterLayout>
     );
 };
 
 const mapStateToProps = (state) => {
-    const { warehouses, warehouseReportData, allConfigData } = state;
-    return { warehouses, warehouseReportData, allConfigData };
+    const { warehouses, warehouseReportData, allConfigData, frontSetting } = state;
+    return { warehouses, warehouseReportData, allConfigData, frontSetting };
 };
 
 export default connect(mapStateToProps, {

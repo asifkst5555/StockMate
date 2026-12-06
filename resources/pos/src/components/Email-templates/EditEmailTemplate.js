@@ -25,7 +25,7 @@ const EditEmailTemplate = ( props ) => {
     return (
         <MasterLayout>
             <TopProgressBar />
-            <HeaderTitle title={getFormattedMessage( 'email-template.edit.title' )} to='/app/user/email-templates' />
+            <HeaderTitle title={getFormattedMessage( 'email-template.edit.title' )} to='/user/email-templates' />
             {emailTemplates.length === 1 && <EmailTemplateForm singleEmailTemplate={itemsValue} id={id} />}
         </MasterLayout>
     )

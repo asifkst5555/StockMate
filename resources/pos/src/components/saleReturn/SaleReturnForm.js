@@ -562,8 +562,8 @@ const SaleReturnForm = (props) => {
                         link={
                             singleSale?.isCreateSaleReturn === true ||
                             isEdit === true
-                                ? "/app/user/sales"
-                                : "/app/user/sale-return"
+                                ? "/user/sales"
+                                : "/user/sale-return"
                         }
                     />
                 </div>

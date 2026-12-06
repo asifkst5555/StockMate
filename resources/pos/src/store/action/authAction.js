@@ -1,7 +1,7 @@
 import axios from "axios";
 import apiConfig from "../../config/apiConfig";
 import { environment } from "../../config/environment";
-import { authActionType, Tokens, toastType, apiBaseURL, ROLES, permissionMappings, configActionType } from "../../constants";
+import { authActionType, Tokens, toastType, apiBaseURL, ROLES, permissionMappings, configActionType, portalActionType } from "../../constants";
 import { fetchPermissions } from "./permissionAction";
 import { addToast } from "./toastAction";
 import { fetchFrontSetting } from "./frontSettingAction";
@@ -17,7 +17,7 @@ const mapPermissionToRoute = (permission) => {
         return permissionMappings[permissionKey];
     } else {
         const entity = permissionKey.split("_").slice(1).join("-");
-        return `/app/user/${entity}`;
+        return `/user/${entity}`;
     }
 };
 
@@ -68,21 +68,21 @@ const completeLogin = async (response, dispatch, navigate) => {
     const userPermissions = response.data.data.permissions;
     const mappedRoutes = userPermissions.map(mapPermissionToRoute);
     if (response.data.data.roles == ROLES.SUPER_ADMIN) {
-        navigate("/app/admin/dashboard");
+        navigate("/admin/dashboard");
     } else {
         if (mappedRoutes && mappedRoutes.length > 0) {
             if (userPermissions.includes("manage_dashboard")) {
-                navigate("/app/user/dashboard");
+                navigate("/user/dashboard");
             } else if (
                 mappedRoutes.length === 1 &&
                 userPermissions.includes("manage_pos_screen")
             ) {
-                navigate("/app/user/pos");
+                navigate("/user/pos");
             } else {
                 navigate(mappedRoutes[0]);
             }
         } else {
-            navigate("/app/user/dashboard");
+            navigate("/user/dashboard");
         }
         dispatch(fetchPermissions());
         dispatch(fetchConfig());
@@ -227,12 +227,15 @@ export const logoutAction = (token, navigate) => async (dispatch) => {
                 type: configActionType.FETCH_ALL_CONFIG,
                 payload: "",
             });
+            dispatch({
+                type: portalActionType.RESET_SUBSCRIPTION_PORTAL_STATE,
+            });
             dispatch(
                 addToast({
                     text: getFormattedMessage("logout.success.message"),
                 })
             );
-            window.location.replace("/app/login");
+            window.location.replace("/login");
         })
         .catch(({ response }) => {
             dispatch(
@@ -283,7 +286,7 @@ export const resetPassword = (user, navigate) => async (dispatch) => {
                     ),
                 })
             );
-            navigate("/app/login");
+            navigate("/login");
         })
         .catch(({ response }) => {
             dispatch(
@@ -297,7 +300,7 @@ export const register = (data, navigate, setDisable) => async (dispatch) => {
     await apiConfig
         .post("register", data)
         .then(() => {
-            navigate("/app/login");
+            navigate("/login");
             dispatch(
                 addToast({
                     text: getFormattedMessage("register.success.message"),

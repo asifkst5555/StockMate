@@ -440,7 +440,7 @@ const PurchaseReturnForm = ( props ) => {
                         />
                         <span className='text-danger d-block fw-400 fs-small mt-2'>{errors[ 'notes' ] ? errors[ 'notes' ] : null}</span>
                     </div>
-                    <ModelFooter onEditRecord={singlePurchase} onSubmit={onSubmit} link='/app/user/purchase-return' />
+                    <ModelFooter onEditRecord={singlePurchase} onSubmit={onSubmit} link='/user/purchase-return' />
                 </div>
             </div>
         </div>

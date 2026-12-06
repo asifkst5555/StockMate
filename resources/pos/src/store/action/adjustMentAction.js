@@ -105,7 +105,7 @@ export const addAdjustment = (adjustment, navigate) => async (dispatch) => {
         );
         dispatch(addInToTotalRecord(1));
         if (navigate) {
-            navigate("/app/user/adjustments");
+            navigate("/user/adjustments");
         }
         return true;
     } catch (error) {
@@ -137,7 +137,7 @@ export const editAdjustment =
                 payload: response.data.data,
             });
             if (navigate) {
-                navigate("/app/user/adjustments");
+                navigate("/user/adjustments");
             }
             return true;
         } catch (error) {

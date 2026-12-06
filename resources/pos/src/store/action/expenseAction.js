@@ -88,7 +88,7 @@ export const addExpense = (expense, navigate) => async (dispatch) => {
                     text: getFormattedMessage("expense.success.create.message"),
                 })
             );
-            navigate("/app/user/expenses");
+            navigate("/user/expenses");
             dispatch(addInToTotalRecord(1));
             dispatch(setSavingButton(false));
         })
@@ -117,7 +117,7 @@ export const editExpense =
                         ),
                     })
                 );
-                navigate("/app/user/expenses");
+                navigate("/user/expenses");
                 dispatch(setSavingButton(false));
             })
             .catch(({ response }) => {

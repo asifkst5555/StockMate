@@ -12,6 +12,7 @@ import HeaderTitle from '../../header/HeaderTitle';
 import {connect} from 'react-redux';
 import {stockDetailsWarehouseAction} from '../../../store/action/stockDetailsWarehouse';
 import TopProgressBar from "../../../shared/components/loaders/TopProgressBar";
+import DocumentActionMenu from "../../../shared/documents/DocumentActionMenu";
 
 const StockDetails = (props) => {
     const {stockDetailsWarehouseAction, stockWarehouse, allConfigData} = props;
@@ -25,8 +26,29 @@ const StockDetails = (props) => {
     return (
         <MasterLayout>
             <TopProgressBar />
-            <HeaderTitle title={getFormattedMessage('stock.report.details.title')} to='/app/user/report/report-stock'/>
+            <HeaderTitle title={getFormattedMessage('stock.report.details.title')} to='/user/report/report-stock'/>
             <TabTitle title={placeholderText('stock.report.details.title')}/>
+            <div className='d-flex justify-content-end mb-3'>
+                <DocumentActionMenu
+                    documentType="report"
+                    allowThermal={false}
+                    label="Print / PDF Stock Details"
+                    documentData={{
+                        title: 'PRODUCT STOCK DETAILS',
+                        reference: `PROD-${id || ''}`,
+                        date: new Date().toISOString().slice(0, 10),
+                        filters: [{ label: 'Active Tab', value: key }],
+                        columns: [
+                            { key: 'warehouse', label: 'Warehouse' },
+                            { key: 'quantity', label: 'Quantity', align: 'right' },
+                        ],
+                        rows: (Array.isArray(stockWarehouse) ? stockWarehouse : []).map((w) => ({
+                            warehouse: w?.warehouse_name || w?.name || 'Warehouse',
+                            quantity: w?.quantity ?? 0,
+                        })),
+                    }}
+                />
+            </div>
             <div className='card'>
                 <div className='m-auto mb-5 col-12 mt-5 text-center'>
                     <h3>{stockWarehouse[0] && stockWarehouse[0].product.name}</h3>

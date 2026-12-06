@@ -450,7 +450,7 @@ const TransferForm = ( props ) => {
                         />
                         <span className='text-danger d-block fw-400 fs-small mt-2'>{errors[ 'notes' ] ? errors[ 'notes' ] : null}</span>
                     </div>
-                    <ModelFooter onEditRecord={singleTransfer} onSubmit={onSubmit} link='/app/user/transfers' />
+                    <ModelFooter onEditRecord={singleTransfer} onSubmit={onSubmit} link='/user/transfers' />
                 </div>
             </div>
         </div>

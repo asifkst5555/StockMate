@@ -19,6 +19,7 @@ export const fetchWarehouses =
                 dispatch(setLoading(true));
             }
             let url = apiBaseURL.WAREHOUSES;
+            const queryParts = [];
             if (
                 !_.isEmpty(filter) &&
                 (filter.page ||
@@ -28,6 +29,13 @@ export const fetchWarehouses =
                     filter.created_at)
             ) {
                 url += requestParam(filter, null, null, null, url);
+            }
+            if (filter?.store_id) queryParts.push(`store_id=${encodeURIComponent(filter.store_id)}`);
+            if (filter?.warehouse_type) queryParts.push(`warehouse_type=${encodeURIComponent(filter.warehouse_type)}`);
+            if (filter?.status !== undefined && filter?.status !== "") queryParts.push(`status=${encodeURIComponent(filter.status)}`);
+            if (filter?.pos_enabled !== undefined && filter?.pos_enabled !== "") queryParts.push(`pos_enabled=${encodeURIComponent(filter.pos_enabled)}`);
+            if (queryParts.length > 0) {
+                url += (url.includes("?") ? "&" : "?") + queryParts.join("&");
             }
             apiConfig
                 .get(url)
@@ -101,7 +109,7 @@ export const addWarehouse = (warehouse, navigate) => async (dispatch) => {
                     ),
                 })
             );
-            navigate("/app/user/warehouse");
+            navigate("/user/warehouse");
             dispatch(addInToTotalRecord(1));
             dispatch(setSavingButton(false));
         })
@@ -130,7 +138,7 @@ export const editWarehouse =
                         ),
                     })
                 );
-                navigate("/app/user/warehouse");
+                navigate("/user/warehouse");
                 dispatch(setSavingButton(false));
             })
             .catch(({ response }) => {
@@ -183,6 +191,30 @@ export const fetchAllWarehouses = () => async (dispatch) => {
                 addToast({ text: response?.data?.message, type: toastType.ERROR })
             );
         });
+};
+
+export const toggleWarehouseStatus = (warehouseId) => async (dispatch) => {
+    try {
+        const response = await apiConfig.post(`${apiBaseURL.WAREHOUSES}/${warehouseId}/toggle-status`);
+        dispatch({
+            type: warehouseActionType.EDIT_WAREHOUSE,
+            payload: response.data.data,
+        });
+        dispatch(
+            addToast({
+                text: "Warehouse status updated successfully.",
+            })
+        );
+        return { ok: true, data: response.data.data };
+    } catch ({ response }) {
+        dispatch(
+            addToast({
+                text: response?.data?.message || "Failed to update warehouse status.",
+                type: toastType.ERROR,
+            })
+        );
+        return { ok: false };
+    }
 };
 
 export const fetchWarehouseDetails =

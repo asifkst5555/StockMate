@@ -26,7 +26,7 @@ const CreateExpense = (props) => {
     return (
         <MasterLayout>
             <TopProgressBar />
-            <HeaderTitle title={getFormattedMessage('expense.create.title')} to='/app/user/expenses'/>
+            <HeaderTitle title={getFormattedMessage('expense.create.title')} to='/user/expenses'/>
             <ExpenseForm addExpenseData={addExpenseData} warehouses={warehouses}
                          expenseCategories={expenseCategories}/>
         </MasterLayout>

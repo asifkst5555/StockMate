@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from "react";
-import { connect } from "react-redux";
+import { connect, useDispatch, useSelector } from "react-redux";
 import moment from "moment";
 import { Button, Image } from "react-bootstrap-v5";
 import MasterLayout from "../MasterLayout";
-import { fetchAllMainProducts } from "../../store/action/productAction";
+import { fetchAllMainProducts, fetchActiveProductImport } from "../../store/action/productAction";
 import ReactDataTable from "../../shared/table/ReactDataTable";
 import DeleteMainProduct from "./DeleteMainProduct";
 import TabTitle from "../../shared/tab-title/TabTitle";
@@ -22,6 +22,17 @@ import ImportProductModel from "./ImportProductModel";
 import { productExcelAction } from "../../store/action/productExcelAction";
 import { Permissions } from "../../constants";
 import { useNavigate } from "react-router";
+import { formatPriceTierSummary } from "./productPriceHelpers";
+import QuickPriceEditModal from "./QuickPriceEditModal";
+import WarehouseStockBreakdownDrawer from "./WarehouseStockBreakdownDrawer";
+import WarehouseStockFilterDropdown from "./WarehouseStockFilterDropdown";
+import { fetchAllWarehouses } from "../../store/action/warehouseAction";
+import {
+    buildWarehouseBreakdownRows,
+    extractWarehouseList,
+    getRootProductTotalStock,
+    getRootProductWarehouseStock,
+} from "./productWarehouseStockHelpers";
 
 const Product = (props) => {
     const {
@@ -43,8 +54,51 @@ const Product = (props) => {
     const [lightBoxImage, setLightBoxImage] = useState([]);
     const navigate = useNavigate();
 
+    const dispatch = useDispatch();
+    const warehouses = useSelector((state) => state.warehouses);
+    const stores = useSelector((state) => state.stores);
+    const activeStore = stores?.find((s) => s?.attributes?.active) || stores?.[0];
+    const activeStoreId = activeStore?.id;
+    const queueState = useSelector((state) => state.productImportQueue) || {};
+    const { activeImport } = queueState;
+
     const [importProduct, setimportProduct] = useState(false);
+    const [importTab, setImportTab] = useState('upload');
+    const [quickPriceModalOpen, setQuickPriceModalOpen] = useState(false);
+    const [quickPriceRow, setQuickPriceRow] = useState(null);
+    const [lastTableFilter, setLastTableFilter] = useState({});
+    const [selectedWarehouseKey, setSelectedWarehouseKey] = useState("all");
+    const [breakdownTarget, setBreakdownTarget] = useState(null);
+
+    const warehouseList = extractWarehouseList(
+        warehouses,
+        (products || []).flatMap((p) => p?.attributes?.products || [])
+    );
+    const selectedWarehouse =
+        selectedWarehouseKey === "all"
+            ? null
+            : warehouseList.find(
+                  (wh) => String(wh.id ?? wh.name) === selectedWarehouseKey
+              ) || null;
+
+    useEffect(() => {
+        dispatch(fetchAllWarehouses());
+    }, [dispatch]);
+
+    useEffect(() => {
+        if (activeStoreId) {
+            dispatch(fetchActiveProductImport(activeStoreId));
+        }
+    }, [activeStoreId, dispatch]);
+
     const handleClose = () => {
+        if (!importProduct) {
+            if (activeImport && (activeImport.status === 'pending' || activeImport.status === 'processing')) {
+                setImportTab('monitor');
+            } else {
+                setImportTab('upload');
+            }
+        }
         setimportProduct(!importProduct);
     };
 
@@ -65,16 +119,25 @@ const Product = (props) => {
     };
 
     const onChange = (filter) => {
+        setLastTableFilter(filter);
         fetchAllMainProducts(filter, true);
     };
 
     const goToEditProduct = (item) => {
         const id = item.id;
-        navigate("/app/user/products/edit/" + id);
+        navigate("/user/products/edit/" + id);
     };
 
-    const goToProductDetailPage = (ProductId) => {
-        navigate("/app/user/products/detail/" + ProductId);
+    const goToProductDetailPage = (productOrId) => {
+        const id = typeof productOrId === "object" ? productOrId?.id : productOrId;
+        if (id) {
+            navigate("/user/products/detail/" + id);
+        }
+    };
+
+    const openQuickPriceModal = (row) => {
+        setQuickPriceRow(row);
+        setQuickPriceModalOpen(true);
     };
 
     const currencySymbol =
@@ -93,12 +156,25 @@ const Product = (props) => {
         currencySymbol &&
         products.length >= 0 &&
         products.map((product) => {
+            const subProducts = product?.attributes?.products || [];
             let product_price =
                 product.attributes.min_price == product.attributes.max_price
                     ? formattedPrice(product.attributes.min_price)
                     : formattedPrice(product.attributes.min_price) +
                       " - " +
                       formattedPrice(product.attributes.max_price);
+            const showroom_price = formatPriceTierSummary(
+                subProducts,
+                "showroom_price",
+                allConfigData,
+                currencySymbol
+            );
+            const wholesale_price = formatPriceTierSummary(
+                subProducts,
+                "wholesale_price",
+                allConfigData,
+                currencySymbol
+            );
             return {
                 name: product?.attributes.name,
                 code: product?.attributes.code,
@@ -113,17 +189,14 @@ const Product = (props) => {
                         ? product?.attributes?.products[0]?.brand_name
                         : "",
                 product_price: product_price,
+                showroom_price: showroom_price,
+                wholesale_price: wholesale_price,
                 product_unit: product?.attributes.product_unit?.name
                     ? product?.attributes.product_unit?.name
                     : "N/A",
-                in_stock: product.attributes.products?.reduce(
-                    (sum, product) =>
-                        product?.in_stock
-                            ? sum + product?.in_stock
-                            : 0,
-                    0
-                ),
+                in_stock: getRootProductTotalStock(product?.attributes?.products),
                 images: product?.attributes.images,
+                sub_products: product?.attributes?.products || [],
                 id: product.id,
                 currency: currencySymbol,
             };
@@ -204,8 +277,31 @@ const Product = (props) => {
         },
         {
             name: getFormattedMessage("price.title"),
-
             selector: (row) => row.product_price,
+            cell: (row) => (
+                <div className="d-flex flex-column gap-1 py-1">
+                    <span>
+                        <span className="text-muted fs-small me-1">MRP:</span>
+                        <span className="fw-semibold">{row.product_price}</span>
+                    </span>
+                    <span className="fs-small">
+                        <span className="text-muted me-1">Showroom:</span>
+                        {row.showroom_price ? (
+                            <span className="fw-medium">{row.showroom_price}</span>
+                        ) : (
+                            <span className="text-muted fst-italic">Not Set</span>
+                        )}
+                    </span>
+                    <span className="fs-small">
+                        <span className="text-muted me-1">Wholesale:</span>
+                        {row.wholesale_price ? (
+                            <span className="fw-medium">{row.wholesale_price}</span>
+                        ) : (
+                            <span className="text-muted fst-italic">Not Set</span>
+                        )}
+                    </span>
+                </div>
+            ),
         },
         {
             name: getFormattedMessage("product.input.product-unit.label"),
@@ -222,10 +318,40 @@ const Product = (props) => {
             },
         },
         {
-            name: getFormattedMessage("product.product-in-stock.label"),
-            selector: (row) => row.in_stock,
+            name: selectedWarehouse ? `${selectedWarehouse.name} Stock` : "Total Stock",
+            selector: (row) =>
+                selectedWarehouse
+                    ? getRootProductWarehouseStock(row.sub_products, selectedWarehouse)
+                    : row.in_stock,
             sortField: "in_stock",
             sortable: false,
+            cell: (row) => {
+                const qty = selectedWarehouse
+                    ? getRootProductWarehouseStock(row.sub_products, selectedWarehouse)
+                    : row.in_stock;
+                return (
+                    <div className="sm-stock-cell">
+                        <span
+                            className={`sm-stock-cell__qty ${
+                                Number(qty) <= 0 ? "sm-stock-cell__qty--zero" : ""
+                            }`}
+                        >
+                            {qty}
+                        </span>
+                        <button
+                            type="button"
+                            className="sm-stock-breakdown-btn"
+                            aria-label={`View stock breakdown for ${row.name}`}
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                setBreakdownTarget(row);
+                            }}
+                        >
+                            Breakdown
+                        </button>
+                    </div>
+                );
+            },
         },
         {
             name: getFormattedMessage(
@@ -249,11 +375,13 @@ const Product = (props) => {
             ignoreRowClick: true,
             allowOverflow: true,
             button: true,
-            width: "120px",
+            width: "155px",
             cell: (row) => (
                 <ActionButton
                     isViewIcon={getPermission(allConfigData?.permissions, Permissions.VIEW_PRODUCTS)}
                     goToDetailScreen={goToProductDetailPage}
+                    isQuickPriceMode={getPermission(allConfigData?.permissions, Permissions.EDIT_PRODUCTS)}
+                    onQuickPriceClick={openQuickPriceModal}
                     item={row}
                     goToEditProduct={goToEditProduct}
                     isEditMode={getPermission(allConfigData?.permissions, Permissions.EDIT_PRODUCTS)}
@@ -268,15 +396,63 @@ const Product = (props) => {
         <MasterLayout>
             <TopProgressBar />
             <TabTitle title={placeholderText("products.title")} />
+            {activeImport && (activeImport.status === "pending" || activeImport.status === "processing") && (
+                <div className="alert alert-primary d-flex align-items-center justify-content-between py-2 px-3 mb-3 shadow-sm rounded" role="alert">
+                    <div className="d-flex align-items-center">
+                        <span className="spinner-border spinner-border-sm text-primary me-3" role="status" />
+                        <div>
+                            <span className="fw-bold">Product Import in progress:</span>{" "}
+                            <span>{activeImport.processed_rows || 0} of {activeImport.total_rows || 0} rows processed ({activeImport.progress_percentage || 0}%)</span>
+                            {activeImport.failed_rows > 0 && (
+                                <span className="badge bg-danger ms-2">{activeImport.failed_rows} failed</span>
+                            )}
+                        </div>
+                    </div>
+                    <button
+                        type="button"
+                        className="btn btn-sm btn-primary"
+                        onClick={() => {
+                            setImportTab("monitor");
+                            setimportProduct(true);
+                        }}
+                    >
+                        View Live Progress
+                    </button>
+                </div>
+            )}
+            <div className="sm-warehouse-filter-bar">
+                <div className="sm-warehouse-filter-bar__left">
+                    <label
+                        id="admin-product-warehouse-filter-label"
+                        htmlFor="admin-product-warehouse-filter"
+                        className="sm-warehouse-filter-bar__label"
+                    >
+                        Warehouse Stock View:
+                    </label>
+                    <WarehouseStockFilterDropdown
+                        id="admin-product-warehouse-filter"
+                        labelId="admin-product-warehouse-filter-label"
+                        value={selectedWarehouseKey}
+                        warehouses={warehouseList}
+                        onChange={setSelectedWarehouseKey}
+                    />
+                </div>
+                <span className="sm-warehouse-count-pill">
+                    {warehouseList.length}{" "}
+                    {warehouseList.length === 1 ? "Warehouse" : "Warehouses"}
+                </span>
+            </div>
             <ReactDataTable
                 columns={columns}
                 items={itemsValue}
                 onChange={onChange}
                 isLoading={isLoading}
                 totalRows={totalRecord}
+                toolbarVariant="products-orange"
+                searchPlaceholder="Search products by name, SKU, code or brand..."
                 {...(getPermission(allConfigData?.permissions, Permissions.CREATE_PRODUCTS) &&
                 {
-                    to: "/app/user/products/create",
+                    to: "/user/products/create",
                     buttonValue: getFormattedMessage("product.create.title")
                 }
                 )}
@@ -303,6 +479,30 @@ const Product = (props) => {
                 deleteModel={deleteModel}
                 onDelete={isDelete}
             />
+            <QuickPriceEditModal
+                show={quickPriceModalOpen}
+                handleClose={() => {
+                    setQuickPriceModalOpen(false);
+                    setQuickPriceRow(null);
+                }}
+                productRow={quickPriceRow}
+                onSuccess={() => fetchAllMainProducts(lastTableFilter, false)}
+            />
+            <WarehouseStockBreakdownDrawer
+                show={Boolean(breakdownTarget)}
+                onHide={() => setBreakdownTarget(null)}
+                title={breakdownTarget?.name}
+                code={breakdownTarget?.code}
+                totalStock={breakdownTarget?.in_stock ?? 0}
+                warehouseRows={
+                    breakdownTarget
+                        ? buildWarehouseBreakdownRows(
+                              warehouseList,
+                              breakdownTarget.sub_products
+                          )
+                        : []
+                }
+            />
             {isOpen && lightBoxImage.length !== 0 && (
                 <ProductImageLightBox
                     setIsOpen={setIsOpen}
@@ -314,6 +514,7 @@ const Product = (props) => {
                 <ImportProductModel
                     handleClose={handleClose}
                     show={importProduct}
+                    initialTab={importTab}
                 />
             )}
         </MasterLayout>

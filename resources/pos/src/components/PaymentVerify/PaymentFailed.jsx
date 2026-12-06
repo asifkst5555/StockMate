@@ -15,7 +15,7 @@ const PaymentFailed = () => {
 
     useEffect(() => {
         if (status === null || status === "" || JSON.parse(status) !== false) {
-            navigate("/manage-subscription");
+            navigate("/user/manage-subscription/portal");
         }
     }, []);
 
@@ -32,7 +32,7 @@ const PaymentFailed = () => {
         } else {
             redirectInterval && clearInterval(redirectInterval);
             localStorage.removeItem("redirectSeconds");
-            navigate("/app/user/manage-subscription");
+            navigate("/user/manage-subscription/portal");
         }
 
         return () => redirectInterval && clearInterval(redirectInterval);
@@ -56,7 +56,7 @@ const PaymentFailed = () => {
                                         )}
                                     </h1>
                                     <Link
-                                        to={"/manage-subscription"}
+                                        to={"/user/manage-subscription/portal"}
                                         onClick={() =>
                                             localStorage.removeItem(
                                                 "redirectSeconds"

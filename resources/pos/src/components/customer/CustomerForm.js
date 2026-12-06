@@ -12,10 +12,13 @@ import { editCustomer } from "../../store/action/customerAction";
 import ModelFooter from "../../shared/components/modelFooter";
 import ReactDatePicker from "../../shared/datepicker/ReactDatePicker";
 import moment from "moment";
+import useFormFieldConfig from "../../hooks/useFormFieldConfig";
 
 const CustomerForm = (props) => {
     const { addCustomerData, id, editCustomer, singleCustomer } = props;
     const navigate = useNavigate();
+
+    const { isVisible, isRequired, getLabel, getHelpText } = useFormFieldConfig("customer");
 
     const [customerValue, setCustomerValue] = useState({
         name: singleCustomer ? singleCustomer[0].name : "",
@@ -53,40 +56,65 @@ const CustomerForm = (props) => {
 
     const handleValidation = () => {
         let errorss = {};
-        let isValid = false;
-        if (!customerValue["name"]) {
-            errorss["name"] = getFormattedMessage(
-                "globally.input.name.validate.label"
-            );
-        } else if (!EmailValidator.validate(customerValue["email"])) {
-            if (!customerValue["email"]) {
-                errorss["email"] = getFormattedMessage(
-                    "globally.input.email.validate.label"
-                );
-            } else {
-                errorss["email"] = getFormattedMessage(
-                    "globally.input.email.valid.validate.label"
-                );
-            }
-        } else if (!customerValue["country"]) {
-            errorss["country"] = getFormattedMessage(
-                "globally.input.country.validate.label"
-            );
-        } else if (!customerValue["city"]) {
-            errorss["city"] = getFormattedMessage(
-                "globally.input.city.validate.label"
-            );
-        } else if (!customerValue["address"]) {
-            errorss["address"] = getFormattedMessage(
-                "globally.input.address.validate.label"
-            );
-        } else if (!customerValue["phone"]) {
-            errorss["phone"] = getFormattedMessage(
-                "globally.input.phone-number.validate.label"
-            );
-        } else {
-            isValid = true;
+        let isValid = true;
+
+        // Name is always protected mandatory
+        if (!customerValue["name"] || !customerValue["name"].trim()) {
+            errorss["name"] = getFormattedMessage("globally.input.name.validate.label");
+            isValid = false;
         }
+
+        // Email validation
+        if (isVisible("email")) {
+            if (isRequired("email") && (!customerValue["email"] || !customerValue["email"].trim())) {
+                errorss["email"] = getFormattedMessage("globally.input.email.validate.label");
+                isValid = false;
+            } else if (customerValue["email"] && !EmailValidator.validate(customerValue["email"])) {
+                errorss["email"] = getFormattedMessage("globally.input.email.valid.validate.label");
+                isValid = false;
+            }
+        }
+
+        // Phone validation
+        if (isVisible("phone")) {
+            if (isRequired("phone") && (!customerValue["phone"] || !String(customerValue["phone"]).trim())) {
+                errorss["phone"] = getFormattedMessage("globally.input.phone-number.validate.label");
+                isValid = false;
+            }
+        }
+
+        // Country validation
+        if (isVisible("country")) {
+            if (isRequired("country") && (!customerValue["country"] || !customerValue["country"].trim())) {
+                errorss["country"] = getFormattedMessage("globally.input.country.validate.label");
+                isValid = false;
+            }
+        }
+
+        // City validation
+        if (isVisible("city")) {
+            if (isRequired("city") && (!customerValue["city"] || !customerValue["city"].trim())) {
+                errorss["city"] = getFormattedMessage("globally.input.city.validate.label");
+                isValid = false;
+            }
+        }
+
+        // Address validation
+        if (isVisible("address")) {
+            if (isRequired("address") && (!customerValue["address"] || !customerValue["address"].trim())) {
+                errorss["address"] = getFormattedMessage("globally.input.address.validate.label");
+                isValid = false;
+            }
+        }
+
+        // DOB validation
+        if (isVisible("dob")) {
+            if (isRequired("dob") && !customerValue["dob"]) {
+                errorss["dob"] = "Date of birth is required";
+                isValid = false;
+            }
+        }
+
         setErrors(errorss);
         return isValid;
     };
@@ -95,30 +123,53 @@ const CustomerForm = (props) => {
         setCustomerValue((previousState) => {
             return { ...previousState, dob: date };
         });
-        setErrors("");
+        setErrors((prev) => ({ ...prev, dob: "" }));
     };
 
     const onChangeInput = (e) => {
         e.preventDefault();
+        const { name, value } = e.target;
         setCustomerValue((inputs) => ({
             ...inputs,
-            [e.target.name]: e.target.value,
+            [name]: value,
         }));
-        setErrors("");
+        setErrors((prev) => ({ ...prev, [name]: "" }));
+    };
+
+    const sanitizePayload = () => {
+        const payload = { ...customerValue };
+        if (singleCustomer) {
+            // When editing an existing customer, preserve existing values for hidden fields
+            const existing = (singleCustomer && singleCustomer[0]) ? singleCustomer[0] : {};
+            if (!isVisible("email")) payload.email = existing.email ?? null;
+            if (!isVisible("phone")) payload.phone = existing.phone ?? null;
+            if (!isVisible("country")) payload.country = existing.country ?? null;
+            if (!isVisible("city")) payload.city = existing.city ?? null;
+            if (!isVisible("address")) payload.address = existing.address ?? null;
+            if (!isVisible("dob")) payload.dob = existing.dob ?? null;
+        } else {
+            // When creating a new customer, hidden fields default to null
+            if (!isVisible("email")) payload.email = null;
+            if (!isVisible("phone")) payload.phone = null;
+            if (!isVisible("country")) payload.country = null;
+            if (!isVisible("city")) payload.city = null;
+            if (!isVisible("address")) payload.address = null;
+            if (!isVisible("dob")) payload.dob = null;
+        }
+        return payload;
     };
 
     const onSubmit = (event) => {
         event.preventDefault();
         const valid = handleValidation();
-        if (singleCustomer && valid) {
-            if (!disabled) {
-                setCustomerValue(customerValue);
-                editCustomer(id, customerValue, navigate);
-            }
-        } else {
-            if (valid) {
-                setCustomerValue(customerValue);
-                addCustomerData(customerValue);
+        if (valid) {
+            const payload = sanitizePayload();
+            if (singleCustomer) {
+                if (!disabled) {
+                    editCustomer(id, payload, navigate);
+                }
+            } else {
+                addCustomerData(payload);
             }
         }
     };
@@ -130,10 +181,7 @@ const CustomerForm = (props) => {
                     <div className="row">
                         <div className="col-md-6 mb-3">
                             <label className="form-label">
-                                {getFormattedMessage(
-                                    "globally.input.name.label"
-                                )}
-                                :
+                                {getLabel("name", getFormattedMessage("globally.input.name.label"))}:
                             </label>
                             <span className="required" />
                             <input
@@ -147,149 +195,172 @@ const CustomerForm = (props) => {
                                 autoFocus={true}
                                 onChange={(e) => onChangeInput(e)}
                             />
+                            {getHelpText("name") && (
+                                <small className="text-muted d-block mt-1">{getHelpText("name")}</small>
+                            )}
                             <span className="text-danger d-block fw-400 fs-small mt-2">
                                 {errors["name"] ? errors["name"] : null}
                             </span>
                         </div>
-                        <div className="col-md-6 mb-3">
-                            <label className="form-label">
-                                {getFormattedMessage(
-                                    "globally.input.email.label"
-                                )}
-                                :
-                            </label>
-                            <span className="required" />
-                            <input
-                                type="text"
-                                name="email"
-                                className="form-control"
-                                placeholder={placeholderText(
-                                    "globally.input.email.placeholder.label"
-                                )}
-                                onChange={(e) => onChangeInput(e)}
-                                value={customerValue.email}
-                            />
-                            <span className="text-danger d-block fw-400 fs-small mt-2">
-                                {errors["email"] ? errors["email"] : null}
-                            </span>
-                        </div>
-                        <div className="col-md-6 mb-3">
-                            <label className="form-label">
-                                {getFormattedMessage(
-                                    "globally.input.phone-number.label"
-                                )}
-                                :
-                            </label>
-                            <span className="required" />
-                            <input
-                                type="text"
-                                name="phone"
-                                className="form-control"
-                                pattern="[0-9]*"
-                                placeholder={placeholderText(
-                                    "globally.input.phone-number.placeholder.label"
-                                )}
-                                onKeyPress={(event) => numValidate(event)}
-                                onChange={(e) => onChangeInput(e)}
-                                value={customerValue.phone}
-                            />
-                            <span className="text-danger d-block fw-400 fs-small mt-2">
-                                {errors["phone"] ? errors["phone"] : null}
-                            </span>
-                        </div>
 
-                        <div className="col-md-6 mb-3">
-                            <label className="form-label">
-                                {getFormattedMessage("DOB.input.label")}:
-                            </label>
-                            <div className="position-relative">
-                                <ReactDatePicker
-                                    onChangeDate={handleCallback}
-                                    newStartDate={customerValue.dob}
-                                    readOnlyref={false}
-                                    placeholder={placeholderText("select.date.of.birth")}
+                        {isVisible("email") && (
+                            <div className="col-md-6 mb-3">
+                                <label className="form-label">
+                                    {getLabel("email", getFormattedMessage("globally.input.email.label"))}:
+                                </label>
+                                {isRequired("email") && <span className="required" />}
+                                <input
+                                    type="text"
+                                    name="email"
+                                    className="form-control"
+                                    placeholder={placeholderText(
+                                        "globally.input.email.placeholder.label"
+                                    )}
+                                    onChange={(e) => onChangeInput(e)}
+                                    value={customerValue.email}
                                 />
+                                {getHelpText("email") && (
+                                    <small className="text-muted d-block mt-1">{getHelpText("email")}</small>
+                                )}
+                                <span className="text-danger d-block fw-400 fs-small mt-2">
+                                    {errors["email"] ? errors["email"] : null}
+                                </span>
                             </div>
-                            <span className="text-danger d-block fw-400 fs-small mt-2">
-                                {errors["dob"] ? errors["dob"] : null}
-                            </span>
-                        </div>
+                        )}
 
-                        <div className="col-md-6 mb-3">
-                            <label className="form-label">
-                                {getFormattedMessage(
-                                    "globally.input.country.label"
+                        {isVisible("phone") && (
+                            <div className="col-md-6 mb-3">
+                                <label className="form-label">
+                                    {getLabel("phone", getFormattedMessage("globally.input.phone-number.label"))}:
+                                </label>
+                                {isRequired("phone") && <span className="required" />}
+                                <input
+                                    type="text"
+                                    name="phone"
+                                    className="form-control"
+                                    pattern="[0-9]*"
+                                    placeholder={placeholderText(
+                                        "globally.input.phone-number.placeholder.label"
+                                    )}
+                                    onKeyPress={(event) => numValidate(event)}
+                                    onChange={(e) => onChangeInput(e)}
+                                    value={customerValue.phone}
+                                />
+                                {getHelpText("phone") && (
+                                    <small className="text-muted d-block mt-1">{getHelpText("phone")}</small>
                                 )}
-                                :
-                            </label>
-                            <span className="required" />
-                            <input
-                                type="text"
-                                name="country"
-                                className="form-control"
-                                placeholder={placeholderText(
-                                    "globally.input.country.placeholder.label"
+                                <span className="text-danger d-block fw-400 fs-small mt-2">
+                                    {errors["phone"] ? errors["phone"] : null}
+                                </span>
+                            </div>
+                        )}
+
+                        {isVisible("dob") && (
+                            <div className="col-md-6 mb-3">
+                                <label className="form-label">
+                                    {getLabel("dob", getFormattedMessage("DOB.input.label"))}:
+                                </label>
+                                {isRequired("dob") && <span className="required" />}
+                                <div className="position-relative">
+                                    <ReactDatePicker
+                                        onChangeDate={handleCallback}
+                                        newStartDate={customerValue.dob}
+                                        readOnlyref={false}
+                                        placeholder={placeholderText("select.date.of.birth")}
+                                    />
+                                </div>
+                                {getHelpText("dob") && (
+                                    <small className="text-muted d-block mt-1">{getHelpText("dob")}</small>
                                 )}
-                                onChange={(e) => onChangeInput(e)}
-                                value={customerValue.country}
-                            />
-                            <span className="text-danger d-block fw-400 fs-small mt-2">
-                                {errors["country"] ? errors["country"] : null}
-                            </span>
-                        </div>
-                        <div className="col-md-6 mb-3">
-                            <label className="form-label">
-                                {getFormattedMessage(
-                                    "globally.input.city.label"
+                                <span className="text-danger d-block fw-400 fs-small mt-2">
+                                    {errors["dob"] ? errors["dob"] : null}
+                                </span>
+                            </div>
+                        )}
+
+                        {isVisible("country") && (
+                            <div className="col-md-6 mb-3">
+                                <label className="form-label">
+                                    {getLabel("country", getFormattedMessage("globally.input.country.label"))}:
+                                </label>
+                                {isRequired("country") && <span className="required" />}
+                                <input
+                                    type="text"
+                                    name="country"
+                                    className="form-control"
+                                    placeholder={placeholderText(
+                                        "globally.input.country.placeholder.label"
+                                    )}
+                                    onChange={(e) => onChangeInput(e)}
+                                    value={customerValue.country}
+                                />
+                                {getHelpText("country") && (
+                                    <small className="text-muted d-block mt-1">{getHelpText("country")}</small>
                                 )}
-                                :
-                            </label>
-                            <span className="required" />
-                            <input
-                                type="text"
-                                name="city"
-                                className="form-control"
-                                placeholder={placeholderText(
-                                    "globally.input.city.placeholder.label"
+                                <span className="text-danger d-block fw-400 fs-small mt-2">
+                                    {errors["country"] ? errors["country"] : null}
+                                </span>
+                            </div>
+                        )}
+
+                        {isVisible("city") && (
+                            <div className="col-md-6 mb-3">
+                                <label className="form-label">
+                                    {getLabel("city", getFormattedMessage("globally.input.city.label"))}:
+                                </label>
+                                {isRequired("city") && <span className="required" />}
+                                <input
+                                    type="text"
+                                    name="city"
+                                    className="form-control"
+                                    placeholder={placeholderText(
+                                        "globally.input.city.placeholder.label"
+                                    )}
+                                    onChange={(e) => onChangeInput(e)}
+                                    value={customerValue.city}
+                                />
+                                {getHelpText("city") && (
+                                    <small className="text-muted d-block mt-1">{getHelpText("city")}</small>
                                 )}
-                                onChange={(e) => onChangeInput(e)}
-                                value={customerValue.city}
-                            />
-                            <span className="text-danger d-block fw-400 fs-small mt-2">
-                                {errors["city"] ? errors["city"] : null}
-                            </span>
-                        </div>
-                        <div className="col-md-6 mb-3">
-                            <label className="form-label">
-                                {getFormattedMessage(
-                                    "globally.input.address.label"
+                                <span className="text-danger d-block fw-400 fs-small mt-2">
+                                    {errors["city"] ? errors["city"] : null}
+                                </span>
+                            </div>
+                        )}
+
+                        {isVisible("address") && (
+                            <div className="col-md-6 mb-3">
+                                <label className="form-label">
+                                    {getLabel("address", getFormattedMessage("globally.input.address.label"))}:
+                                </label>
+                                {isRequired("address") && <span className="required" />}
+                                <textarea
+                                    type="text"
+                                    rows="4"
+                                    cols="50"
+                                    name="address"
+                                    className="form-control"
+                                    placeholder={placeholderText(
+                                        "globally.input.address.placeholder.label"
+                                    )}
+                                    onChange={(e) => onChangeInput(e)}
+                                    value={customerValue.address}
+                                />
+                                {getHelpText("address") && (
+                                    <small className="text-muted d-block mt-1">{getHelpText("address")}</small>
                                 )}
-                                :
-                            </label>
-                            <span className="required" />
-                            <textarea
-                                type="text"
-                                rows="4"
-                                cols="50"
-                                name="address"
-                                className="form-control"
-                                placeholder={placeholderText(
-                                    "globally.input.address.placeholder.label"
-                                )}
-                                onChange={(e) => onChangeInput(e)}
-                                value={customerValue.address}
-                            />
-                            <span className="text-danger d-block fw-400 fs-small mt-2">
-                                {errors["address"] ? errors["address"] : null}
-                            </span>
-                        </div>
+                                <span className="text-danger d-block fw-400 fs-small mt-2">
+                                    {errors["address"] ? errors["address"] : null}
+                                </span>
+                            </div>
+                        )}
 
                         <ModelFooter
                             onEditRecord={singleCustomer}
                             onSubmit={onSubmit}
                             editDisabled={disabled}
                             addDisabled={!customerValue.name}
-                            link="/app/user/customers"
+                            link="/user/customers"
                         />
                     </div>
                 </Form>

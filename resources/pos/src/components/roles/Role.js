@@ -44,7 +44,7 @@ const Role = (props) => {
 
     const goToEdit = (item) => {
         const id = item.id;
-        navigate("/app/user/roles/edit/" + id);
+        navigate("/user/roles/edit/" + id);
     };
 
     const columns = [
@@ -53,12 +53,36 @@ const Role = (props) => {
             selector: (row) => row.name,
             sortable: true,
             sortField: "name",
+            cell: (row) => (
+                <div className="d-flex align-items-center gap-2 flex-wrap">
+                    <span className="fw-semibold text-dark">{row.name}</span>
+                    {row.is_default ? (
+                        <span
+                            className="badge"
+                            style={{
+                                backgroundColor: "#FFF7ED",
+                                color: "#C2410C",
+                                border: "1px solid #FED7AA",
+                                fontWeight: 600,
+                                fontSize: "11px",
+                            }}
+                        >
+                            System Role
+                        </span>
+                    ) : null}
+                </div>
+            ),
         },
         {
             name: getFormattedMessage("react-data-table.date.column.label"),
             selector: (row) => row.date,
             sortField: "date",
             sortable: false,
+            cell: (row) => (
+                <span className="badge bg-light text-dark border fw-normal px-3 py-2">
+                    {row.date}
+                </span>
+            ),
         },
         ...(getPermission(allConfigData?.permissions, Permissions.EDIT_ROLES) ||
         getPermission(allConfigData?.permissions, Permissions.DELETE_ROLES) ? [{
@@ -90,7 +114,7 @@ const Role = (props) => {
                 onChange={onChange}
                 {...(getPermission(allConfigData?.permissions, Permissions.CREATE_ROLES) &&
                 {
-                    to: "/app/user/roles/create",
+                    to: "/user/roles/create",
                     buttonValue: getFormattedMessage("role.create.title")
                 }
                 )}

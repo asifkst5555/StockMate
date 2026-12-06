@@ -131,7 +131,7 @@ const EmailTemplateForm = (props) => {
                                 className='text-danger d-block fw-400 fs-small mt-2'>{errors['content'] ? errors['content'] : null}</span>
                         </div>
                         <ModelFooter onEditRecord={singleEmailTemplate} onSubmit={onSubmit} editDisabled={disabled}
-                                     link='/app/user/email-templates' addDisabled={!emailTemplateValue.name}/>
+                                     link='/user/email-templates' addDisabled={!emailTemplateValue.name}/>
                     </div>
                 </Form>
             </div>

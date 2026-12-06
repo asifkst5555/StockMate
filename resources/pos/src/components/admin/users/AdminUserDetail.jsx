@@ -71,7 +71,7 @@ const UserDetail = (props) => {
     return (
         <MasterLayout>
             <TopProgressBar />
-            <HeaderTitle title={getFormattedMessage('user-details.title')} to='/app/admin/users' editLink={`/app/admin/users/edit/${id}`} />
+            <HeaderTitle title={getFormattedMessage('user-details.title')} to='/admin/users' editLink={`/admin/users/edit/${id}`} />
             <TabTitle title={placeholderText('user-details.title')} />
             {isLoading ? <Spinner /> : <>
                 <div>

@@ -2,10 +2,12 @@ import React, { useEffect, useState } from "react";
 import { Route, useLocation, Navigate, Routes, useNavigate } from "react-router-dom";
 import "../../pos/src/assets/sass/style.react.scss";
 import "./assets/css/freshmart-premium.css";
+import "./assets/css/stockmate-orange-ui.css";
 import { useDispatch, useSelector } from "react-redux";
 import { IntlProvider } from "react-intl";
 import { permissionMappings, ROLES, settingsKey, Tokens } from "./constants";
 import Toasts from "./shared/toast/Toasts";
+import { InteractionProvider } from "./shared/interaction/InteractionProvider";
 import { fetchFrontSetting } from "./store/action/frontSettingAction";
 import { fetchConfig } from "./store/action/configAction";
 import { addRTLSupport } from "./shared/sharedMethod";
@@ -46,7 +48,7 @@ function App() {
             return permissionMappings[permissionKey];
         } else {
             const entity = permissionKey.split("_").slice(1).join("-");
-            return `/app/user/${entity}`;
+            return `/user/${entity}`;
         }
     };
 
@@ -60,12 +62,12 @@ function App() {
     useEffect(() => {
         if (mappedRoutes && mappedRoutes.length > 0) {
             if (config.includes("manage_dashboard")) {
-                setRedirectTo("/app/user/dashboard");
+                setRedirectTo("/user/dashboard");
             } else if (config.includes("manage_sale")) {
-                setRedirectTo("/app/user/sales");
+                setRedirectTo("/user/sales");
             }
              else if(mappedRoutes.length === 1 && config.includes("manage_pos_screen")){
-                setRedirectTo("/app/user/pos");
+                setRedirectTo("/user/pos");
             }
              else {
                 const currentPath = window.location.pathname;
@@ -77,7 +79,7 @@ function App() {
                 }
             }
         } else {
-            setRedirectTo("/app/user/dashboard");
+            setRedirectTo("/user/dashboard");
         }
     }, [mappedRoutes]);
 
@@ -94,35 +96,39 @@ function App() {
 
     // updated language hendling
     useEffect(() => {
+        const activeCode = updatedLanguage ? updatedLanguage : selectedLanguage;
+        const fallbackLocale =
+            allLocales[activeCode] || allLocales["en"] || {};
+
         if (Object.values(userEditedMessage).length !== 0) {
-            setMessages(userEditedMessage);
+            setMessages({ ...fallbackLocale, ...userEditedMessage });
         } else {
             if (updateLanguage?.iso_code === updatedLanguage) {
-                const updateLanguages = updateLanguage?.lang_json_array;
-                setMessages(updateLanguages);
+                const updateLanguages = updateLanguage?.lang_json_array || {};
+                setMessages({ ...fallbackLocale, ...updateLanguages });
             } else {
                 if (
                     updateLanguag === undefined ||
                     updateLanguag === null ||
                     updateLanguag === ""
                 ) {
-                    const defaultUpdateLanguage = allLocales["en"];
+                    const defaultUpdateLanguage = allLocales["en"] || {};
                     setMessages(defaultUpdateLanguage);
                 } else {
                     if (updateLanguag === undefined || updateLanguag === null) {
-                        const defaultUpdateLanguage = allLocales["en"];
+                        const defaultUpdateLanguage = allLocales["en"] || {};
                         setMessages(defaultUpdateLanguage);
                     } else {
-                        setMessages(updateLanguag);
+                        setMessages({ ...fallbackLocale, ...updateLanguag });
                     }
                 }
             }
         }
-    }, [userEditedMessage, allLocales, updateLanguage?.lang_json_array]);
+    }, [userEditedMessage, allLocales, updateLanguage?.lang_json_array, updatedLanguage, selectedLanguage]);
 
     useEffect(() => {
         selectCSS();
-    }, [location.pathname]);
+    }, [updatedLanguage]);
 
     useEffect(() => {
         const currentPath = location.pathname;
@@ -131,20 +137,20 @@ function App() {
             // }
             dispatch(fetchConfig());
             dispatch(fetchFrontSetting());
-        } else if (!currentPath.includes("/app/forgot-password") && !currentPath.includes("/app/reset-password") && !currentPath.includes("/app/register")) {
-            navigate("/app/login");
+        } else if (!currentPath.includes("/forgot-password") && !currentPath.includes("/reset-password") && !currentPath.includes("/register")) {
+            navigate("/login");
         }
     }, []);
 
     useEffect(() => {
         const isSuperAdmin = loginUser?.roles === ROLES.SUPER_ADMIN;
         const allowedPaths = [
-            "/app/login",
-            "/app/forgot-password",
-            "/app/register",
-            "/app/user/manage-subscription/upgrade",
+            "/login",
+            "/forgot-password",
+            "/register",
+            "/user/manage-subscription/upgrade",
         ];
-        const isResetPasswordPath = location.pathname.startsWith("/app/reset-password") || location.pathname.startsWith("/app/user/compare-plan");
+        const isResetPasswordPath = location.pathname.startsWith("/reset-password") || location.pathname.startsWith("/user/compare-plan");
         const isAllowedPath = allowedPaths.includes(location.pathname) || isResetPasswordPath;
         if (
             allConfigData?.is_expired == true &&
@@ -152,7 +158,7 @@ function App() {
             !isAllowedPath
         ) {
             if(loginUser?.roles === ROLES.ADMIN && !allConfigData?.is_sub_user){
-                navigate("/app/user/manage-subscription/upgrade");
+                navigate("/user/manage-subscription/upgrade");
             }
         }
     }, [allConfigData, loginUser, location.pathname]);
@@ -171,52 +177,69 @@ function App() {
     };
 
     useEffect(() => {
-        addRTLSupport(updatedLanguage ? updatedLanguage : selectedLanguage);
-        moment.locale(updatedLanguage || "en");
+        const activeLang = updatedLanguage ? updatedLanguage : selectedLanguage || "en";
+        addRTLSupport(activeLang);
+        if (typeof document !== "undefined") {
+            document.documentElement.lang = activeLang;
+        }
+        moment.locale(activeLang);
     }, [updatedLanguage, selectedLanguage]);
+
+    const activeIntlLocale = (updatedLanguage ? updatedLanguage : selectedLanguage) || settingsKey.DEFAULT_LOCALE;
 
     return (
         <div className="d-flex flex-column flex-root">
             <IntlProvider
-                locale={settingsKey.DEFAULT_LOCALE}
+                locale={activeIntlLocale === "bn" ? "bn" : settingsKey.DEFAULT_LOCALE}
+                defaultLocale={settingsKey.DEFAULT_LOCALE}
                 messages={messages}
                 onError={() => {}}
             >
-                <Routes>
-                    <Route path="/app/login" element={<Login />} />
-                    <Route path="/app/register" element={<Register />} />
+                <InteractionProvider>
+                    <Routes>
+                    <Route path="/login" element={<Login />} />
+                    <Route path="/register" element={<Register />} />
                     <Route
-                        path="/app/reset-password/:token/:email"
+                        path="/reset-password/:token/:email"
                         element={<ResetPassword />}
                     />
                     <Route
-                        path="/app/forgot-password"
+                        path="/forgot-password"
                         element={<ForgotPassword />}
                     />
                     <Route
-                        path="/app/user/*"
+                        path="/user/*"
                         element={<AdminApp config={config} />}
                     />
                     <Route
-                        path="/app/admin/*"
+                        path="/admin/*"
                         element={<SuperAdminApp config={config} />}
                     />
                     <Route
-                        path="/app"
+                        path="/"
                         element={
                             <Navigate
                                 replace
-                                to={token ? loginUser.roles === ROLES.SUPER_ADMIN ? "/app/admin/dashboard" : redirectTo : "/app/login"}
+                                to={token ? loginUser.roles === ROLES.SUPER_ADMIN ? "/admin/dashboard" : redirectTo : "/login"}
                             />
                         }
                     />
-                    <Route path="*" element={<Navigate replace to={"/app"} />} />
+                    <Route
+                        path="*"
+                        element={
+                            <Navigate
+                                replace
+                                to={token ? loginUser.roles === ROLES.SUPER_ADMIN ? "/admin/dashboard" : redirectTo : "/login"}
+                            />
+                        }
+                    />
                 </Routes>
-                <Toasts
-                    language={
-                        updatedLanguage ? updatedLanguage : selectedLanguage
-                    }
-                />
+                    <Toasts
+                        language={
+                            updatedLanguage ? updatedLanguage : selectedLanguage
+                        }
+                    />
+                </InteractionProvider>
             </IntlProvider>
         </div>
     );

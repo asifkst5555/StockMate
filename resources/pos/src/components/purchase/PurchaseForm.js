@@ -500,7 +500,7 @@ const PurchaseForm = ( props ) => {
                         />
                         <span className='text-danger d-block fw-400 fs-small mt-2'>{errors[ 'notes' ] ? errors[ 'notes' ] : null}</span>
                     </div>
-                    <ModelFooter onEditRecord={singlePurchase} onSubmit={onSubmit} link='/app/user/purchases' />
+                    <ModelFooter onEditRecord={singlePurchase} onSubmit={onSubmit} link='/user/purchases' />
                 </div>
             </div>
         </div>

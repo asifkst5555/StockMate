@@ -20,6 +20,7 @@ import {
     faUser,
 } from "@fortawesome/free-solid-svg-icons";
 import TopProgressBar from "../../shared/components/loaders/TopProgressBar";
+import DocumentActionMenu from "../../shared/documents/DocumentActionMenu";
 
 const PurchaseReturnDetails = (props) => {
     const {
@@ -39,7 +40,7 @@ const PurchaseReturnDetails = (props) => {
             <TopProgressBar />
             <HeaderTitle
                 title={getFormattedMessage("purchases.return.details.title")}
-                to="/app/user/purchase-return/"
+                to="/user/purchase-return/"
             />
             <TabTitle
                 title={placeholderText("purchases.return.details.title")}
@@ -48,8 +49,8 @@ const PurchaseReturnDetails = (props) => {
                 <div className="card-body">
                     <Form>
                         <div className="row">
-                            <div className="col-12">
-                                <h4 className="font-weight-bold text-center mb-5">
+                            <div className="col-12 d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
+                                <h4 className="font-weight-bold mb-0">
                                     {getFormattedMessage(
                                         "purchases.return.details.title"
                                     )}{" "}
@@ -57,6 +58,46 @@ const PurchaseReturnDetails = (props) => {
                                     {purchaseReturnDetails &&
                                         purchaseReturnDetails.reference_code}
                                 </h4>
+                                <DocumentActionMenu
+                                    documentType="purchase_return"
+                                    documentId={Number(id)}
+                                    currencySymbol={frontSetting?.value?.currency_symbol || "৳"}
+                                    documentData={{
+                                        title: "PURCHASE RETURN",
+                                        reference: purchaseReturnDetails?.reference_code || "",
+                                        date: purchaseReturnDetails?.date || "",
+                                        store: {
+                                            name: frontSetting?.value?.company_name || frontSetting?.value?.store_name || "",
+                                            address: frontSetting?.value?.address || "",
+                                            phone: frontSetting?.value?.phone || "",
+                                            email: frontSetting?.value?.email || "",
+                                        },
+                                        party: purchaseReturnDetails?.supplier
+                                            ? {
+                                                  label: "Supplier",
+                                                  name: purchaseReturnDetails.supplier.name,
+                                                  phone: purchaseReturnDetails.supplier.phone,
+                                              }
+                                            : null,
+                                        items: (purchaseReturnDetails?.purchase_return_items || []).map((item) => ({
+                                            id: item.id,
+                                            name: item.product?.name || "Item",
+                                            sku: item.product?.code || "",
+                                            quantity: item.quantity,
+                                            unit_price: item.product_cost,
+                                            discount: item.discount_amount || 0,
+                                            tax: item.tax_amount || 0,
+                                            subtotal: item.sub_total,
+                                        })),
+                                        summary: {
+                                            discount: purchaseReturnDetails?.discount || 0,
+                                            tax: purchaseReturnDetails?.tax_amount || 0,
+                                            shipping: purchaseReturnDetails?.shipping || 0,
+                                            grandTotal: purchaseReturnDetails?.grand_total || 0,
+                                        },
+                                        notes: purchaseReturnDetails?.note || "",
+                                    }}
+                                />
                             </div>
                         </div>
                         <Row className="custom-line-height">

@@ -1,6 +1,7 @@
 import React from "react";
 import { Table, Image } from "react-bootstrap-v5";
 import { calculateProductCost } from "../../shared/SharedMethod";
+import { formatPriceTypeLabel } from "../../shared/PosMultiPriceHelpers";
 import "../../../assets/scss/frontend/pdf.scss";
 import {
     currencySymbolHandling,
@@ -9,6 +10,13 @@ import {
 } from "../../../shared/sharedMethod";
 import moment from "moment";
 import { paymentOptions, paymentStatusOptionsConstant, Tokens } from "../../../constants";
+import {
+    THERMAL_80MM_PRINT_CSS,
+    computeReceiptDueAmount,
+    getCashierDisplayName,
+    getReceiptItemVariationName,
+} from "../../../shared/thermalReceiptStyles";
+import { resolveForcedSaleUnitShortName } from "../../../shared/hishnaPiecesUnitHelper";
 class PrintData extends React.PureComponent {
     render() {
         const paymentPrint = this.props.updateProducts;
@@ -17,6 +25,7 @@ class PrintData extends React.PureComponent {
         const paymentType = this.props.paymentType;
         const paymentTypeOption = this.props.paymentTypeOption;
         const taxes = this.props.taxes;
+        const cashierName = getCashierDisplayName(paymentPrint);
         const currency =
             paymentPrint.settings &&
             paymentPrint.settings.attributes &&
@@ -25,27 +34,13 @@ class PrintData extends React.PureComponent {
         const updatedLanguage = localStorage.getItem(Tokens.UPDATED_LANGUAGE);
         return (
             <div
-                className="print-data"
+                className="print-data thermal-80mm"
                 style={{
                     padding: "none !important",
                 }}
             >
-                 <style>
-                    {`
-                        @media print {
-                            body, html {
-                                background: white !important;
-                                margin: 0 !important;
-                                padding: 0 !important;
-                            }
-                            * {
-                                -webkit-print-color-adjust: exact !important;
-                                color-adjust: exact !important;
-                            }
-                        }
-                    `}
-                </style>
-                <div className="mt-4 mb-4 text-black text-center">
+                 <style>{THERMAL_80MM_PRINT_CSS}</style>
+                <div className="mt-2 mb-2 text-black text-center">
                     {paymentPrint.settings &&
                     parseInt(
                         paymentPrint.settings.attributes.show_logo_in_receipt
@@ -56,20 +51,13 @@ class PrintData extends React.PureComponent {
                                 paymentPrint.frontSetting.value.store_logo
                             }
                             alt=""
-                            width="100px"
+                            className="thermal-logo"
                         />
                     ) : (
                         ""
                     )}
                 </div>
-                <div
-                    className="mt-4 mb-4 text-black text-center"
-                    style={{
-                        fontSize: "24px",
-                        fontWeight: "600",
-                        marginBottom: "15px !important",
-                    }}
-                >
+                <div className="text-black text-center thermal-store-title">
                     {paymentPrint.frontSetting &&
                         paymentPrint.frontSetting.value.store_name}
                 </div>
@@ -83,6 +71,14 @@ class PrintData extends React.PureComponent {
                         ))}
                 </div>        
                 <section className="product-border">
+                    {paymentPrint?.reference_code ? (
+                        <div style={{ marginBottom: "4px" }}>
+                            <span className="fw-bold me-2">
+                                {getFormattedMessage("pos-sale.detail.invoice.info")}:
+                            </span>
+                            <span>{paymentPrint.reference_code}</span>
+                        </div>
+                    ) : null}
                     <div
                         style={{
                             marginBottom: "4px",
@@ -101,6 +97,12 @@ class PrintData extends React.PureComponent {
                             )}{" "}{moment().format("hh:mm A")}
                         </span>
                     </div>
+                    {cashierName ? (
+                        <div style={{ marginBottom: "4px" }}>
+                            <span className="fw-bold me-2">Cashier:</span>
+                            <span>{cashierName}</span>
+                        </div>
+                    ) : null}
                     {paymentPrint.settings &&
                         parseInt(
                             paymentPrint.settings.attributes.show_address
@@ -189,6 +191,7 @@ class PrintData extends React.PureComponent {
                 <section className="mt-3">
                     {paymentPrint.products &&
                         paymentPrint.products.map((productName, index) => {
+                            const variationName = getReceiptItemVariationName(productName);
                             return (
                                 <div key={index + 1}>
                                     <div className="p-0">
@@ -202,7 +205,15 @@ class PrintData extends React.PureComponent {
                                         ) : (
                                             ""
                                         )}
+                                        {formatPriceTypeLabel(productName.price_type) ? (
+                                            <span> [{formatPriceTypeLabel(productName.price_type)}]</span>
+                                        ) : null}
                                     </div>
+                                    {variationName ? (
+                                        <div className="text-muted small">
+                                            {getFormattedMessage("variation.title")}: {variationName}
+                                        </div>
+                                    ) : null}
                                     {paymentPrint?.settings?.attributes?.show_tax === "1" && <div className="d-flex justify-content-between">
                                         <p className="m-0 ws-6">{getFormattedMessage("price.title")}: {currencySymbolHandling(allConfigData, currency, productName.product_price)}</p>
                                         <p className="m-0 ws-6">{getFormattedMessage("globally.detail.tax")}: {currencySymbolHandling(
@@ -215,8 +226,8 @@ class PrintData extends React.PureComponent {
                                         <div className="border-0 d-flex justify-content-between">
                                             <span dir="ltr" className="text-black">
                                                 {updatedLanguage === "ar"
-                                                    ? `${calculateProductCost(productName).toFixed(2)} X ${productName.quantity.toFixed(2)} ${productName.sale_unit_name}`
-                                                    : `${productName.quantity.toFixed(2)} ${productName.sale_unit_name} X ${calculateProductCost(productName).toFixed(2)}`
+                                                    ? `${calculateProductCost(productName).toFixed(2)} X ${productName.quantity.toFixed(2)} ${resolveForcedSaleUnitShortName(productName.sale_unit_name)}`
+                                                    : `${productName.quantity.toFixed(2)} ${resolveForcedSaleUnitShortName(productName.sale_unit_name)} X ${calculateProductCost(productName).toFixed(2)}`
                                                 }
                                             </span>
                                             <span className="text-end">
@@ -574,7 +585,7 @@ class PrintData extends React.PureComponent {
                                 {currencySymbolHandling(
                                     allConfigData,
                                     currency,
-                                    (parseFloat(paymentPrint.grandTotal) - parseFloat(paymentPrint.paid_amount))
+                                    computeReceiptDueAmount(paymentPrint.grandTotal, paymentPrint.paid_amount)
                                 )}
                             </td>
                         </tr>

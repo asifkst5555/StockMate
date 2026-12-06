@@ -27,3 +27,21 @@ export const calculateProductCost = ( product ) => {
     finalCount = calculateTax( product, finalCount );
     return +finalCount;
 };
+
+// Normalize stale localhost/127.0.0.1 POS audio URLs to the active origin
+export const resolvePosAudioUrl = ( url ) => {
+    const trimmed = typeof url === 'string' ? url.trim() : '';
+    if ( !trimmed ) {
+        return '/images/click_audio.mp3';
+    }
+    try {
+        const parsed = new URL( trimmed, window.location.origin );
+        if ( parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost' ) {
+            const path = parsed.pathname && parsed.pathname !== '/' ? parsed.pathname : '/images/click_audio.mp3';
+            return `${window.location.origin}${path}`;
+        }
+        return trimmed;
+    } catch ( e ) {
+        return '/images/click_audio.mp3';
+    }
+};

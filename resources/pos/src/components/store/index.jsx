@@ -24,6 +24,7 @@ const Store = () => {
     useEffect(() => {
         if (stores.length >= 0) {
             const mappedStore = stores.map((item) => ({
+                ...(item?.attributes || {}),
                 name: item?.attributes?.name,
                 status: parseInt(item?.attributes?.status) ? 1 : 0,
                 active: item?.attributes?.active,

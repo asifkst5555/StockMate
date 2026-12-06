@@ -33,10 +33,11 @@ const EditRole = (props) => {
         });
     };
 
-    const itemsValue = roles.length === 1 && roles.map((role) => ({
-        name: role.attributes.name,
-        permissions: mergeRolePermissions(permissions, role.attributes.permissions || [])
-    }));
+    const matchedRole = roles.find((r) => String(r.id) === String(id)) || (roles.length === 1 ? roles[0] : null);
+    const itemsValue = matchedRole ? [{
+        name: matchedRole.attributes.name,
+        permissions: mergeRolePermissions(permissions, matchedRole.attributes.permissions || [])
+    }] : [];
 
     useEffect(() => {
         fetchPermissions();
@@ -46,9 +47,9 @@ const EditRole = (props) => {
     return (
         <MasterLayout>
             <TopProgressBar/>
-            <HeaderTitle title={getFormattedMessage("role.edit.title")} to='/app/user/roles'/>
+            <HeaderTitle title={getFormattedMessage("role.edit.title")} to='/user/roles'/>
             {isLoading ? <Spinner />:
-                roles.length === 1 && <RoleFrom singleRole={itemsValue[0]} id={id}/>
+                itemsValue.length === 1 && <RoleFrom singleRole={itemsValue[0]} id={id}/>
             }
         </MasterLayout>
     );

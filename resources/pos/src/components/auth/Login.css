@@ -71,13 +71,14 @@
 
 .sm-login-page .languague-dropdown .dropdown-item:hover {
     background-color: #FFF7ED !important;
-    color: #092B48 !important;
+    color: #C2410C !important;
 }
 
 .sm-login-page .languague-dropdown .dropdown-item.active,
 .sm-login-page .languague-dropdown .dropdown-item:active {
-    background-color: #F47716 !important;
-    color: #FFFFFF !important;
+    background-color: #FFEDD5 !important;
+    color: #C2410C !important;
+    font-weight: 600 !important;
 }
 
 /* =========================================================

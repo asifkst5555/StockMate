@@ -103,7 +103,7 @@ export const addCustomer = (supplier, navigate) => async (dispatch) => {
                     ),
                 })
             );
-            navigate("/app/user/customers");
+            navigate("/user/customers");
             dispatch(addInToTotalRecord(1));
             dispatch(setSavingButton(false));
         })
@@ -146,7 +146,7 @@ export const editCustomer =
                         ),
                     })
                 );
-                navigate("/app/user/customers");
+                navigate("/user/customers");
                 dispatch(setSavingButton(false));
             })
             .catch(({ response }) => {

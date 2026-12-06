@@ -118,7 +118,7 @@ export const addPurchaseReturn = (purchase, navigate) => async (dispatch) => {
             })
         );
         if (typeof navigate === "function") {
-            navigate("/app/user/purchase-return");
+            navigate("/user/purchase-return");
         }
         dispatch(addInToTotalRecord(1));
         return true;
@@ -141,7 +141,7 @@ export const editPurchaseReturn =
                 purchase
             );
             if (typeof navigate === "function") {
-                navigate("/app/user/purchase-return");
+                navigate("/user/purchase-return");
             }
             dispatch(
                 addToast({

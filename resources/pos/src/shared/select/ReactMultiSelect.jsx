@@ -2,17 +2,18 @@ import React from "react";
 import { Form } from "react-bootstrap-v5";
 import Select from "react-select";
 import makeAnimated from "react-select/animated";
+import { createOrangeSelectStyles, orangeSelectTheme } from "./orangeSelectTheme";
 import { getFormattedMessage } from "../sharedMethod";
 
 const animatedComponents = makeAnimated();
 
-const customStyles = {
+const customStyles = createOrangeSelectStyles({
     control: (provided) => ({
         ...provided,
         overflow: "auto",
         height: "35px",
     }),
-};
+});
 
 const ReactMultiSelect = ({
     title,
@@ -36,6 +37,7 @@ const ReactMultiSelect = ({
                 defaultValue={defaultValue}
                 onChange={onChange}
                 options={option}
+                theme={orangeSelectTheme}
                 styles={customStyles}
                 noOptionsMessage={() => getFormattedMessage("no-option.label")}
             />

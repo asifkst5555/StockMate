@@ -26,7 +26,7 @@ const CreateSale = (props) => {
 
     return (
         <MasterLayout>
-            <HeaderTitle title={getFormattedMessage('sale.create.title')} to='/app/user/sales'/>
+            <HeaderTitle title={getFormattedMessage('sale.create.title')} to='/user/sales'/>
             <SalesForm addSaleData={addSaleData} customers={customers} warehouses={warehouses} paymentMethods={paymentMethods}/>
         </MasterLayout>
     )

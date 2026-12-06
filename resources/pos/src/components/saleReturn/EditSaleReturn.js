@@ -75,7 +75,7 @@ const EditSaleReturn = ( props ) => {
     return (
         <MasterLayout>
             <TopProgressBar />
-            <HeaderTitle title={getFormattedMessage( 'sale-return.edit.title' )} to='/app/user/sale-return' />
+            <HeaderTitle title={getFormattedMessage( 'sale-return.edit.title' )} to='/user/sale-return' />
             {isLoading ? <Spinner /> :
                 salesReturn && <SaleReturnForm singleSale={itemsValue} id={id} customers={customers} warehouses={warehouses} />}
         </MasterLayout>

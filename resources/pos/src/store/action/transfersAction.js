@@ -80,7 +80,7 @@ export const addTransfer = (transfer, navigate) => async (dispatch) => {
         );
         dispatch(addInToTotalRecord(1));
         if (navigate) {
-            navigate("/app/user/transfers");
+            navigate("/user/transfers");
         }
         return true;
     } catch (error) {
@@ -147,7 +147,7 @@ export const editTransfer =
                 payload: response.data.data,
             });
             if (navigate) {
-                navigate("/app/user/transfers");
+                navigate("/user/transfers");
             }
             return true;
         } catch (error) {

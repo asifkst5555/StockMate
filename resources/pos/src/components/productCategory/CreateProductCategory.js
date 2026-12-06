@@ -5,6 +5,9 @@ import {addProductCategory} from '../../store/action/productCategoryAction';
 import ProductCategoryFrom from './ProductCategoryForm';
 import {getFormattedMessage} from '../../shared/sharedMethod';
 
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { faPlus } from '@fortawesome/free-solid-svg-icons';
+
 const CreateProductCategory = (props) => {
     const {addProductCategory} = props;
     const [show, setShow] = useState(false);
@@ -15,8 +18,9 @@ const CreateProductCategory = (props) => {
     };
 
     return (
-        <div className='text-end w-sm-auto w-100'>
-            <Button variant='primary mb-lg-0 mb-md-0 mb-4' onClick={handleClose}>
+        <div className='text-end order-2 mb-2'>
+            <Button variant='primary' className='table-button sm-btn-orange' onClick={handleClose}>
+                <FontAwesomeIcon icon={faPlus} className='me-2' />
                 {getFormattedMessage('product-category.create.title')}
             </Button>
             <ProductCategoryFrom addProductData={addProductData} handleClose={handleClose} show={show}

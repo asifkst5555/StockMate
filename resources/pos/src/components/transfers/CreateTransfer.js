@@ -23,7 +23,7 @@ const CreateTransfer = ( props ) => {
 
     return (
         <MasterLayout>
-            <HeaderTitle title={getFormattedMessage( "transfer.create.title" )} to='/app/user/transfers' />
+            <HeaderTitle title={getFormattedMessage( "transfer.create.title" )} to='/user/transfers' />
             <TransferForm addTtansferData={addTtansferData} warehouses={warehouses} />
         </MasterLayout>
     );

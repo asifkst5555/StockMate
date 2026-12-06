@@ -12,6 +12,7 @@ import ReactDataTable from '../../../shared/table/ReactDataTable'
 import { fetchAdminDashboardData } from '../../../store/action/admin/adminDashboardAction'
 import MasterLayout from '../../MasterLayout'
 import DashboardChart from './DashboardChart'
+import PlanDistributionChart from './PlanDistributionChart'
 import TopProgressBar from "../../../shared/components/loaders/TopProgressBar";
 
 const AdminDashboard = ({ frontSetting }) => {
@@ -50,7 +51,7 @@ const AdminDashboard = ({ frontSetting }) => {
         return (
           <div className="d-flex align-items-center">
             <div className="me-2">
-              <Link to={`/app/admin/users/detail/${row.id}`}>
+              <Link to={`/admin/users/detail/${row.id}`}>
                 {imageUrl ? (
                   <img
                     src={imageUrl}
@@ -70,7 +71,7 @@ const AdminDashboard = ({ frontSetting }) => {
             </div>
             <div className="d-flex flex-column">
               <Link
-                to={`/app/admin/users/detail/${row.id}`}
+                to={`/admin/users/detail/${row.id}`}
                 className="text-decoration-none"
               >
                 {row.first_name + " " + lastName}
@@ -88,7 +89,7 @@ const AdminDashboard = ({ frontSetting }) => {
       selector: (row) => row.date,
       cell: (row) => {
         return (
-          <span className="badge bg-light-info">
+          <span className="badge sm-sadmin-date-badge">
             <div className="mb-1">{row.time}</div>
             <div>{row.date}</div>
           </span>
@@ -104,8 +105,8 @@ const AdminDashboard = ({ frontSetting }) => {
       ),
       value: adminDashboardData?.earning ? adminDashboardData?.earning : 0 || 0,
       permission: "",
-      className: "widget-gradient-blue",
-      iconClass: "bg-pink-700",
+      className: "sm-sadmin-kpi-primary",
+      iconClass: "bg-orange-500",
       icon: faCoins,
       currency: true,
     },
@@ -115,8 +116,8 @@ const AdminDashboard = ({ frontSetting }) => {
       ),
       value: adminDashboardData?.active_users ? adminDashboardData?.active_users : 0 || 0,
       permission: "",
-      className: "widget-gradient-purple",
-      iconClass: "bg-red-300",
+      className: "sm-sadmin-kpi-slate",
+      iconClass: "bg-slate-600",
       icon: faUsers,
       currency: false,
     },
@@ -126,8 +127,8 @@ const AdminDashboard = ({ frontSetting }) => {
       ),
       value: adminDashboardData?.total_subscriptions ? adminDashboardData?.total_subscriptions : 0 || 0,
       permission: "",
-      className: "widget-gradient-orange",
-      iconClass: "bg-purple-700",
+      className: "sm-sadmin-kpi-amber",
+      iconClass: "bg-amber-600",
       icon: faUserTag,
       currency: false,
     },
@@ -136,8 +137,8 @@ const AdminDashboard = ({ frontSetting }) => {
         "active.subscriptions.label"
       ),
       value: adminDashboardData?.active_subscriptions ? adminDashboardData?.active_subscriptions : 0 || 0,
-      className: "widget-gradient-lightblue",
-      iconClass: "bg-blue-300",
+      className: "sm-sadmin-kpi-emerald",
+      iconClass: "bg-emerald-600",
       icon: faUserCheck,
       currency: false,
     },
@@ -189,7 +190,45 @@ const AdminDashboard = ({ frontSetting }) => {
         ))}
       </Row>
 
+      <Row className="g-4 mb-4">
+        <Col xs={12}>
+          <Card className="sm-analytics-card">
+            <Card.Body className="py-3 px-4">
+              {(() => {
+                const totalSubs = Number(adminDashboardData?.total_subscriptions || 0);
+                const activeSubs = Number(adminDashboardData?.active_subscriptions || 0);
+                const inactiveSubs = Math.max(0, totalSubs - activeSubs);
+                const activeRate = totalSubs > 0 ? Math.round((activeSubs / totalSubs) * 100) : 0;
+                return (
+                  <div className="d-flex flex-column gap-2">
+                    <div className="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                      <div>
+                        <span className="fw-bold text-gray-900 fs-6">Subscription Health</span>
+                        <span className="text-muted fs-7 ms-2">
+                          Active vs Inactive / Other Subscriptions
+                        </span>
+                      </div>
+                      <div className="d-flex align-items-center gap-3 fs-7">
+                        <span className="fw-semibold text-success">
+                          Active: {activeSubs} ({activeRate}%)
+                        </span>
+                        <span className="text-muted">Inactive / Other: {inactiveSubs}</span>
+                      </div>
+                    </div>
+                    <div className="sm-sub-health-bar" role="progressbar" aria-valuenow={activeRate} aria-valuemin={0} aria-valuemax={100}>
+                      <div className="sm-sub-health-fill" style={{ width: `${activeRate}%` }} />
+                    </div>
+                  </div>
+                );
+              })()}
+            </Card.Body>
+          </Card>
+        </Col>
+      </Row>
+
       <DashboardChart isLoading={isLoading} />
+
+      <PlanDistributionChart />
 
       <div className="col-12 mb-4">
         <Card>

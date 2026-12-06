@@ -20,7 +20,7 @@ const EmailTemplates = ( props ) => {
 
     const goToEditProduct = ( item ) => {
         const id = item.id
-        navigate( `/app/user/email-templates/${id}` )
+        navigate( `/user/email-templates/${id}` )
     };
 
     const itemsValue = emailTemplates.length >= 0 && emailTemplates.map( emailTemplate => ( {
@@ -86,7 +86,7 @@ const EmailTemplates = ( props ) => {
             <TopProgressBar />
             <TabTitle title={placeholderText( 'email-template.title' )} />
             <ReactDataTable columns={columns} items={itemsValue} onChange={onChange} isLoading={isLoading} totalRows={totalRecord}
-                to='/app/user/email-templates/create' />
+                to='/user/email-templates/create' />
         </MasterLayout>
     )
 };

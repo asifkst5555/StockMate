@@ -13,6 +13,8 @@ import { fetchSales } from "../../../store/action/salesAction";
 import { totalSaleReportExcel } from "../../../store/action/totalSaleReportExcel";
 import TopProgressBar from "../../../shared/components/loaders/TopProgressBar";
 import moment from "moment";
+import useSelectedWarehouse from "../../../utils/useSelectedWarehouse";
+import ReportCustomizationPanel from "../../../shared/reports/ReportCustomizationPanel";
 
 const SaleReport = (props) => {
     const {
@@ -26,10 +28,19 @@ const SaleReport = (props) => {
         allConfigData,
     } = props;
     const [isWarehouseValue, setIsWarehouseValue] = useState(false);
+    const { selectedWarehouseId } = useSelectedWarehouse();
     const currencySymbol =
         frontSetting &&
         frontSetting.value &&
         frontSetting.value.currency_symbol;
+
+    useEffect(() => {
+        const filter =
+            selectedWarehouseId && selectedWarehouseId !== "all"
+                ? { warehouse_id: selectedWarehouseId }
+                : {};
+        fetchSales(filter, true);
+    }, [selectedWarehouseId]);
 
     useEffect(() => {
         if (isWarehouseValue === true) {
@@ -213,6 +224,34 @@ const SaleReport = (props) => {
                 isStatus
                 isPaymentStatus
                 onExcelClick={onExcelClick}
+            />
+            <ReportCustomizationPanel
+                module="sales"
+                title="SALES REPORT"
+                currencySymbol={currencySymbol || "৳"}
+                defaultFilters={{
+                    startDate: dates?.start_date || "",
+                    endDate: dates?.end_date || "",
+                    warehouseId: selectedWarehouseId || "",
+                }}
+                columns={[
+                    { key: "date", label: "Date", type: "date" },
+                    { key: "reference_code", label: "Reference", type: "string" },
+                    { key: "customer_name", label: "Customer", type: "string" },
+                    { key: "warehouse_name", label: "Warehouse", type: "string" },
+                    { key: "grand_total", label: "Grand Total", type: "currency", align: "right" },
+                    { key: "paid_amount", label: "Paid", type: "currency", align: "right" },
+                    { key: "due_amount", label: "Due", type: "currency", align: "right" },
+                ]}
+                rows={(sales || []).map((sale) => ({
+                    date: getFormattedDate(sale.attributes.date, allConfigData),
+                    reference_code: sale.attributes.reference_code,
+                    customer_name: sale.attributes.customer_name,
+                    warehouse_name: sale.attributes.warehouse_name,
+                    grand_total: Number(sale.attributes.grand_total) || 0,
+                    paid_amount: Number(sale.attributes.paid_amount) || 0,
+                    due_amount: Math.max(0, (Number(sale.attributes.grand_total) || 0) - (Number(sale.attributes.paid_amount) || 0)),
+                }))}
             />
         </MasterLayout>
     );

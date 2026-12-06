@@ -12,10 +12,13 @@ use App\Models\Purchase;
 use App\Models\PurchaseReturn;
 use App\Models\Sale;
 use App\Models\SaleReturn;
+use App\Models\Warehouse;
 use App\Repositories\WarehouseRepository;
+use App\Services\Reporting\WarehouseInventoryValuationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Prettus\Validator\Exceptions\ValidatorException;
+use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 
 /**
  * Class WarehouseAPIController
@@ -35,7 +38,41 @@ class WarehouseAPIController extends AppBaseController
     public function index(Request $request): WarehouseCollection
     {
         $perPage = getPageSize($request);
-        $warehouses = $this->warehouseRepository->paginate($perPage);
+        $query = Warehouse::query()->with('store:id,name,display_name');
+
+        if ($request->filled('store_id')) {
+            $query->where('store_id', (int) $request->input('store_id'));
+        }
+        if ($request->filled('warehouse_type')) {
+            $query->where('warehouse_type', trim((string) $request->input('warehouse_type')));
+        }
+        if ($request->has('status') && $request->input('status') !== '' && $request->input('status') !== null) {
+            $statusVal = filter_var($request->input('status'), FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+            if ($statusVal !== null) {
+                $query->where('status', $statusVal ? 1 : 0);
+            }
+        }
+        if ($request->has('pos_enabled') && $request->input('pos_enabled') !== '' && $request->input('pos_enabled') !== null) {
+            $posVal = filter_var($request->input('pos_enabled'), FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+            if ($posVal !== null) {
+                $query->where('pos_enabled', $posVal ? 1 : 0);
+            }
+        }
+
+        $search = trim((string) ($request->input('filter.search') ?? $request->input('search') ?? ''));
+        if ($search !== '') {
+            $query->where(function ($q) use ($search) {
+                $q->where('name', 'like', '%' . $search . '%')
+                    ->orWhere('code', 'like', '%' . $search . '%')
+                    ->orWhere('city', 'like', '%' . $search . '%')
+                    ->orWhereHas('store', function ($sq) use ($search) {
+                        $sq->where('name', 'like', '%' . $search . '%')
+                            ->orWhere('display_name', 'like', '%' . $search . '%');
+                    });
+            });
+        }
+
+        $warehouses = $query->paginate($perPage);
         WarehouseResource::usingWithCollection();
 
         return new WarehouseCollection($warehouses);
@@ -46,14 +83,64 @@ class WarehouseAPIController extends AppBaseController
      */
     public function store(CreateWarehouseRequest $request): WarehouseResource
     {
-        $input = $request->all();
-        $warehouse = $this->warehouseRepository->create($input);
+        $user = auth()->user();
+        if ($user) {
+            app(\App\Services\Subscription\SubscriptionQuotaService::class)->assertCanCreate(
+                $user,
+                \App\Services\Subscription\SubscriptionQuotaService::RESOURCE_WAREHOUSES
+            );
+        }
+
+        $tenantId = $user?->tenant_id;
+        if (empty($tenantId)) {
+            abort(403, 'Tenant context is required to create a warehouse.');
+        }
+
+        $input = $request->only([
+            'name',
+            'code',
+            'phone',
+            'country',
+            'city',
+            'address',
+            'warehouse_type',
+            'email',
+            'zip_code',
+        ]);
+        if ($request->has('status')) {
+            $input['status'] = filter_var($request->input('status'), FILTER_VALIDATE_BOOLEAN);
+        }
+
+        if ($request->filled('store_id')) {
+            $targetStoreId = (int) $request->input('store_id');
+            $ownsStore = \App\Models\Store::whereKey($targetStoreId)
+                ->where('tenant_id', $tenantId)
+                ->exists();
+            if (! $ownsStore) {
+                abort(403, 'Selected store does not belong to the active tenant.');
+            }
+            $input['store_id'] = $targetStoreId;
+        } else {
+            $resolvedStoreId = \App\Models\Store::where('tenant_id', $tenantId)->value('id');
+            if ($resolvedStoreId) {
+                $input['store_id'] = (int) $resolvedStoreId;
+            }
+        }
+
+        $warehouse = new Warehouse($input);
+        $warehouse->tenant_id = $tenantId;
+        if ($request->has('pos_enabled')) {
+            $warehouse->pos_enabled = filter_var($request->input('pos_enabled'), FILTER_VALIDATE_BOOLEAN);
+        }
+        $warehouse->save();
+        $warehouse->load('store:id,name,display_name');
 
         return new WarehouseResource($warehouse);
     }
 
     public function warehouseDetails($id)
     {
+        Warehouse::whereKey($id)->firstOrFail();
         $warehouses = ManageStock::where('warehouse_id', $id)->with('product')->get();
 
         $products = [];
@@ -67,9 +154,126 @@ class WarehouseAPIController extends AppBaseController
 
     public function show($id): WarehouseResource
     {
-        $warehouse = $this->warehouseRepository->find($id);
+        $warehouse = Warehouse::with('store:id,name,display_name')->whereKey($id)->firstOrFail();
 
         return new WarehouseResource($warehouse);
+    }
+
+    public function toggleStatus($id): WarehouseResource
+    {
+        $warehouse = Warehouse::with('store:id,name,display_name')->whereKey($id)->firstOrFail();
+        $warehouse->status = ! (bool) ($warehouse->status ?? true);
+        $warehouse->save();
+
+        return new WarehouseResource($warehouse->fresh('store:id,name,display_name'));
+    }
+
+    public function warehouseOverview(Request $request, $id): JsonResponse
+    {
+        $warehouse = Warehouse::with('store:id,name,display_name')->whereKey($id)->firstOrFail();
+        $user = auth()->user();
+        $canViewCost = $user && \App\Models\Product::canViewProductCost($user);
+
+        $stockRows = ManageStock::where('warehouse_id', $warehouse->id)
+            ->with(['product:id,name,code,product_cost,stock_alert,product_unit,main_product_id'])
+            ->orderByDesc('quantity')
+            ->get();
+
+        $totalProducts = $stockRows->count();
+        $totalQuantity = (float) $stockRows->sum('quantity');
+        $lowStockCount = $stockRows->filter(function ($row) {
+            $alertThreshold = (float) ($row->product?->stock_alert ?? 0);
+
+            return (bool) $row->alert || ($alertThreshold > 0 && (float) $row->quantity <= $alertThreshold);
+        })->count();
+
+        $stockValuation = $canViewCost
+            ? round((float) $stockRows->sum(fn ($row) => (float) $row->quantity * (float) ($row->product?->product_cost ?? 0)), 2)
+            : null;
+
+        $inventory = $stockRows->take(100)->map(function ($row) use ($canViewCost) {
+            $unitCost = (float) ($row->product?->product_cost ?? 0);
+            $qty = (float) $row->quantity;
+
+            return [
+                'product_id' => $row->product_id,
+                'product_name' => $row->product?->name ?? 'Product #' . $row->product_id,
+                'sku' => $row->product?->code ?? '',
+                'quantity' => $qty,
+                'stock_alert' => (float) ($row->product?->stock_alert ?? 0),
+                'is_low_stock' => (bool) $row->alert,
+                'stock_value' => $canViewCost ? round($qty * $unitCost, 2) : null,
+            ];
+        })->values();
+
+        $movements = \App\Models\StockMovement::where('warehouse_id', $warehouse->id)
+            ->with('product:id,name,code')
+            ->latest('id')
+            ->limit(20)
+            ->get()
+            ->map(fn ($m) => [
+                'id' => $m->id,
+                'product_name' => $m->product?->name ?? 'Product #' . $m->product_id,
+                'sku' => $m->product?->code ?? '',
+                'type' => $m->type,
+                'quantity_change' => (float) $m->quantity_change,
+                'quantity_after' => (float) $m->quantity_after,
+                'reference' => trim((string) (($m->reference_type ? class_basename($m->reference_type) . ' #' : '') . ($m->reference_id ?? ''))),
+                'date' => optional($m->created_at)->toDateTimeString(),
+            ]);
+
+        $adjustments = \App\Models\Adjustment::where('warehouse_id', $warehouse->id)
+            ->latest('id')
+            ->limit(15)
+            ->get(['id', 'reference_code', 'date', 'total_products', 'created_at']);
+
+        $transfers = \App\Models\Transfer::where(function ($q) use ($warehouse) {
+            $q->where('from_warehouse_id', $warehouse->id)
+                ->orWhere('to_warehouse_id', $warehouse->id);
+        })
+            ->with(['fromWarehouse:id,name', 'toWarehouse:id,name'])
+            ->latest('id')
+            ->limit(15)
+            ->get()
+            ->map(fn ($t) => [
+                'id' => $t->id,
+                'reference_code' => $t->reference_code,
+                'date' => $t->date?->format('Y-m-d') ?? (string) $t->date,
+                'from_warehouse' => $t->fromWarehouse?->name ?? '',
+                'to_warehouse' => $t->toWarehouse?->name ?? '',
+                'status' => $t->status,
+                'grand_total' => (float) $t->grand_total,
+            ]);
+
+        $purchases = Purchase::where('warehouse_id', $warehouse->id)
+            ->with('supplier:id,name')
+            ->latest('id')
+            ->limit(15)
+            ->get()
+            ->map(fn ($p) => [
+                'id' => $p->id,
+                'reference_code' => $p->reference_code,
+                'date' => (string) $p->date,
+                'supplier_name' => $p->supplier?->name ?? '',
+                'grand_total' => (float) $p->grand_total,
+                'status' => $p->status,
+            ]);
+
+        return $this->sendResponse([
+            'warehouse' => (new WarehouseResource($warehouse))->toArray($request),
+            'summary' => [
+                'total_products' => $totalProducts,
+                'total_stock_quantity' => round($totalQuantity, 2),
+                'low_stock_products' => $lowStockCount,
+                'stock_valuation' => $stockValuation,
+                'valuation_authorized' => $canViewCost,
+            ],
+            'inventory' => $inventory,
+            'recent_movements' => $movements,
+            'adjustments' => $adjustments,
+            'transfers' => $transfers,
+            'purchases' => $purchases,
+        ], 'Warehouse overview retrieved successfully.');
     }
 
     /**
@@ -77,8 +281,40 @@ class WarehouseAPIController extends AppBaseController
      */
     public function update(UpdateWarehouseRequest $request, $id): WarehouseResource
     {
-        $input = $request->all();
-        $warehouse = $this->warehouseRepository->update($input, $id);
+        $warehouse = Warehouse::whereKey($id)->firstOrFail();
+        $input = $request->only([
+            'name',
+            'code',
+            'phone',
+            'country',
+            'city',
+            'address',
+            'warehouse_type',
+            'email',
+            'zip_code',
+        ]);
+
+        if ($request->filled('store_id')) {
+            $targetStoreId = (int) $request->input('store_id');
+            $ownsStore = \App\Models\Store::whereKey($targetStoreId)
+                ->where('tenant_id', $warehouse->tenant_id)
+                ->exists();
+            if (! $ownsStore) {
+                abort(403, 'Selected store does not belong to the warehouse tenant.');
+            }
+            $input['store_id'] = $targetStoreId;
+        }
+
+        $warehouse->fill($input);
+
+        if ($request->has('pos_enabled')) {
+            $warehouse->pos_enabled = filter_var($request->input('pos_enabled'), FILTER_VALIDATE_BOOLEAN);
+        }
+        if ($request->has('status')) {
+            $warehouse->status = filter_var($request->input('status'), FILTER_VALIDATE_BOOLEAN);
+        }
+        $warehouse->save();
+        $warehouse->load('store:id,name,display_name');
 
         return new WarehouseResource($warehouse);
     }
@@ -116,5 +352,26 @@ class WarehouseAPIController extends AppBaseController
         }
 
         return $this->sendResponse($report, '');
+    }
+
+    public function inventoryValuation(Request $request, WarehouseInventoryValuationService $valuationService): JsonResponse
+    {
+        $user = $request->user();
+        if (! $user) {
+            return $this->sendError('Unauthorized.', 401);
+        }
+
+        $rawWarehouseId = $request->get('warehouse_id');
+        $warehouseId = ($rawWarehouseId !== null && $rawWarehouseId !== '' && $rawWarehouseId !== 'null' && $rawWarehouseId !== 'all')
+            ? (int) $rawWarehouseId
+            : null;
+
+        try {
+            $data = $valuationService->getValuation($user, $warehouseId);
+        } catch (AccessDeniedHttpException $exception) {
+            return $this->sendError($exception->getMessage(), 403);
+        }
+
+        return $this->sendResponse($data, 'Warehouse inventory valuation retrieved successfully.');
     }
 }

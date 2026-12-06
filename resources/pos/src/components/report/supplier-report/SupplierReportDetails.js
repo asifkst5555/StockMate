@@ -13,6 +13,7 @@ import Widget from "../../../shared/Widget/Widget";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faArrowLeft, faArrowRight, faCartPlus } from "@fortawesome/free-solid-svg-icons";
 import { fetchSupplierReportWidget } from "../../../store/action/supplierReportWidgetAction";
+import DocumentActionMenu from "../../../shared/documents/DocumentActionMenu";
 
 const SupplierReportDetails = () => {
     const [ key, setKey ] = useState( 'purchase' );
@@ -28,8 +29,39 @@ const SupplierReportDetails = () => {
     return (
         <MasterLayout>
             <TopProgressBar />
-            <HeaderTitle title={getFormattedMessage( 'supplier.report.details.title' )} to='/app/user/report/suppliers' />
+            <HeaderTitle title={getFormattedMessage( 'supplier.report.details.title' )} to='/user/report/suppliers' />
             <TabTitle title={placeholderText( 'supplier.report.details.title' )} />
+            <div className="d-flex justify-content-end mb-3">
+                <DocumentActionMenu
+                    documentType="report"
+                    allowThermal={false}
+                    currencySymbol={currencySymbol || '৳'}
+                    label="Print / PDF Ledger"
+                    documentData={{
+                        title: 'SUPPLIER LEDGER SUMMARY',
+                        reference: `SUPP-${id || ''}`,
+                        date: new Date().toISOString().slice(0, 10),
+                        store: {
+                            name: frontSetting?.value?.company_name || frontSetting?.value?.store_name || "",
+                            address: frontSetting?.value?.address || '',
+                            phone: frontSetting?.value?.phone || '',
+                        },
+                        columns: [
+                            { key: 'metric', label: 'Ledger Summary' },
+                            { key: 'value', label: 'Amount / Count', align: 'right' },
+                        ],
+                        rows: [
+                            { metric: 'Purchases Count', value: supplierReportWidgetData?.purchases_count ?? '0' },
+                            { metric: 'Purchase Returns Count', value: supplierReportWidgetData?.purchases_returns_count ?? '0' },
+                            { metric: 'Total Purchases Amount', value: `${currencySymbol || '৳'}${parseFloat(supplierReportWidgetData?.purchases_total_amount || 0).toFixed(2)}` },
+                            { metric: 'Total Purchase Returns', value: `${currencySymbol || '৳'}${parseFloat(supplierReportWidgetData?.purchases_returns_total_amount || 0).toFixed(2)}` },
+                        ],
+                        summary: {
+                            grandTotal: parseFloat(supplierReportWidgetData?.purchases_total_amount || 0),
+                        },
+                    }}
+                />
+            </div>
             <Row className='g-4 justify-content-center'>
                 <Widget title={getFormattedMessage( 'purchases.title' )}
                     className='bg-success' iconClass='bg-green-300'

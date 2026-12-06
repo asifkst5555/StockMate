@@ -8,6 +8,7 @@ import ReactSelect from '../../../shared/select/reactSelect';
 import {fetchAllWarehouses} from '../../../store/action/warehouseAction';
 import {productQuantityReportAction} from '../../../store/action/paymentQuantityReport';
 import TopProgressBar from "../../../shared/components/loaders/TopProgressBar";
+import DocumentActionMenu from "../../../shared/documents/DocumentActionMenu";
 
 const StockReport = (props) => {
     const {
@@ -113,6 +114,32 @@ const StockReport = (props) => {
             <div className='pt-md-7'>
                 <ReactDataTable subHeader={false} items={itemsValue} columns={columns}  onChange={onChange} isLoading={isLoading}
                                 totalRows={totalRecord} warehouseValue={warehouseValue} />
+                <div className='d-flex justify-content-end mt-3'>
+                    <DocumentActionMenu
+                        documentType="report"
+                        allowThermal={false}
+                        label="Print / PDF Report"
+                        documentData={{
+                            title: "PRODUCT QUANTITY REPORT",
+                            date: new Date().toISOString().slice(0, 10),
+                            filters: [
+                                { label: "Warehouse", value: warehouseValue?.label || "All" },
+                            ],
+                            columns: [
+                                { key: "code", label: "Code" },
+                                { key: "name", label: "Product" },
+                                { key: "warehouse", label: "Warehouse" },
+                                { key: "quantity", label: "Quantity", align: "right" },
+                            ],
+                            rows: (productQuantityReport || []).map((item) => ({
+                                code: item.code || "",
+                                name: item.name || "",
+                                warehouse: item.warehouse || warehouseValue?.label || "All",
+                                quantity: item.quantity ?? 0,
+                            })),
+                        }}
+                    />
+                </div>
             </div>
         </MasterLayout>
     )

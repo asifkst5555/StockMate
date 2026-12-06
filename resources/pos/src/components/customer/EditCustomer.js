@@ -30,7 +30,7 @@ const EditCustomer = ( props ) => {
     return (
         <MasterLayout>
             <TopProgressBar />
-            <HeaderTitle title={getFormattedMessage( 'customer.edit.title' )} to='/app/user/customers' />
+            <HeaderTitle title={getFormattedMessage( 'customer.edit.title' )} to='/user/customers' />
             {customers.length === 1 && <CustomerForm singleCustomer={itemsValue} id={id} />}
         </MasterLayout>
     )

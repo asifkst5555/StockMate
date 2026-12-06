@@ -29,6 +29,9 @@ import LanguageModel from "../user-profile/LanguageModel";
 import PosRegisterModel from '../posRegister/PosRegisterModel.js';
 import StoreWarningModal from './StoreWarningModal.jsx';
 import SubscriptionWarningModal from './SubscriptionWarningModal.jsx';
+import NotificationBellDropdown from '../notifications/NotificationBellDropdown';
+import QuickJumpSearch from './QuickJumpSearch';
+import { adminMenu } from '../../config/asideConfig';
 
 const Header = (props) => {
     const { logoutAction, newRoutes } = props;
@@ -83,25 +86,41 @@ const Header = (props) => {
     useEffect(() => {
         const timer = setInterval(() => {
             setCurrentTime(new Date())
-        }, 1000)
+        }, 30000)
         return () => clearInterval(timer)
     }, [])
 
+    const resolveSafeLocale = (lang) => {
+        if (!lang || typeof lang !== "string") return "en";
+        if (lang === "gr") return "de";
+        if (lang === "sp") return "es";
+        if (lang === "cn") return "zh";
+        return lang;
+    };
+
     const formatTime = (date) => {
-        return date.toLocaleTimeString(updatedLanguage == 'gr' ? "de" : updatedLanguage === 'sp' ? "ES" : updatedLanguage === 'cn' ? "zh" : updatedLanguage, {
-            hour: '2-digit',
-            minute: '2-digit',
-            hour12: true
-        })
+        try {
+            return date.toLocaleTimeString(resolveSafeLocale(updatedLanguage), {
+                hour: '2-digit',
+                minute: '2-digit',
+                hour12: true
+            });
+        } catch {
+            return date.toLocaleTimeString('en', { hour: '2-digit', minute: '2-digit', hour12: true });
+        }
     }
 
     const formatDate = (date) => {
-        return date.toLocaleDateString(updatedLanguage == 'gr' ? "de" : updatedLanguage === 'sp' ? "ES" : updatedLanguage === 'cn' ? "zh" : updatedLanguage, {
-            weekday: 'short',
-            year: 'numeric',
-            month: 'short',
-            day: 'numeric'
-        })
+        try {
+            return date.toLocaleDateString(resolveSafeLocale(updatedLanguage), {
+                weekday: 'short',
+                year: 'numeric',
+                month: 'short',
+                day: 'numeric'
+            });
+        } catch {
+            return date.toLocaleDateString('en', { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' });
+        }
     }
 
     const onLogOut = () => {
@@ -109,11 +128,11 @@ const Header = (props) => {
     };
     
     const onClickManageSubscription = () => {
-        navigate('/app/user/manage-subscription');
+        navigate('/user/manage-subscription/portal');
     };
 
     const onProfileClick = () => {
-        navigate(loginUser?.roles == ROLES.SUPER_ADMIN ? '/app/admin/profile/edit' : '/app/user/profile/edit');
+        navigate(loginUser?.roles == ROLES.SUPER_ADMIN ? '/admin/profile/edit' : '/user/profile/edit');
     };
 
     const fullScreen = () => {
@@ -145,6 +164,11 @@ const Header = (props) => {
             <div className='d-flex align-items-center justify-content-end'>
                 <Nav className='align-items-center justify-content-between flex-row sm-header-controls'>
                     <ul className='nav align-items-center flex-nowrap sm-header-utility-list'>
+                        <li className="sm-header-quickjump-item d-flex align-items-center">
+                            <QuickJumpSearch
+                                menuItems={loginUser?.roles === ROLES.SUPER_ADMIN ? adminMenu : (newRoutes || [])}
+                            />
+                        </li>
                         <li className="sm-nav-divider d-none d-xxl-block" aria-hidden="true" />
                         <li className="sm-header-date-item d-none d-xxl-flex align-items-center">
                             <FontAwesomeIcon icon={faCalendarAlt} className="sm-header-meta-icon" />
@@ -165,7 +189,7 @@ const Header = (props) => {
                                         {getFormattedMessage('header.pos.title')}
                                     </button>
                                     :
-                                    <Link to='/app/user/pos'
+                                    <Link to='/user/pos'
                                         className='px-sm-3 px-2 d-flex text-decoration-none pos-button pos-button-highlight sm-pos-btn'>
                                         {getFormattedMessage('header.pos.title')}
                                     </Link>
@@ -184,49 +208,8 @@ const Header = (props) => {
                                 <FontAwesomeIcon icon={isFullscreen ? faMinimize : faMaximize} />
                             </button>
                         </li>
-                        <li className="sm-header-icon-wrap d-none d-sm-flex">
-                            <Dropdown align="end">
-                                <Dropdown.Toggle
-                                    as="button"
-                                    type="button"
-                                    id="sm-notifications-toggle"
-                                    className="sm-header-icon-btn sm-bell-btn"
-                                    title="Notifications"
-                                    aria-label="Notifications"
-                                >
-                                    <FontAwesomeIcon icon={faBell} />
-                                    <span className="sm-bell-dot" aria-hidden="true" />
-                                </Dropdown.Toggle>
-                                <Dropdown.Menu className="sm-notif-menu">
-                                    <div className="sm-notif-head">Notifications</div>
-                                    {loginUser?.roles !== ROLES.SUPER_ADMIN ? (
-                                        <>
-                                            <Dropdown.Item
-                                                as={Link}
-                                                to="/app/user/report/report-product-quantity-alert"
-                                                className="sm-notif-item"
-                                            >
-                                                View Low Stock Alerts
-                                            </Dropdown.Item>
-                                            <Dropdown.Item
-                                                as={Link}
-                                                to="/app/user/sales"
-                                                className="sm-notif-item"
-                                            >
-                                                View Recent Sales
-                                            </Dropdown.Item>
-                                        </>
-                                    ) : (
-                                        <Dropdown.Item
-                                            as={Link}
-                                            to="/app/admin/dashboard"
-                                            className="sm-notif-item"
-                                        >
-                                            System Overview
-                                        </Dropdown.Item>
-                                    )}
-                                </Dropdown.Menu>
-                            </Dropdown>
+                        <li className="sm-header-icon-wrap d-flex">
+                            <NotificationBellDropdown />
                         </li>
                     </ul>
                     <Dropdown className='d-flex align-items-stretch'>
@@ -251,7 +234,7 @@ const Header = (props) => {
                             </div>
                             <FontAwesomeIcon icon={faAngleDown} className="text-gray-600 ms-2 d-none d-sm-block" />
                         </Dropdown.Toggle>
-                        <Dropdown.Menu>
+                        <Dropdown.Menu className="sm-profile-dropdown-menu">
                             <div className='text-center pb-1 border-bottom mb-4'>
                                 <div className='text-center text-decoration-none pb-5 w-100 align-items-center'>
                                     <div className='image image-circle w-100 image-tiny pb-5'>

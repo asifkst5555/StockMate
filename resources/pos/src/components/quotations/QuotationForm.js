@@ -338,7 +338,7 @@ const QuotationForm = ( props ) => {
                             onChange={( e ) => onNotesChangeInput( e )}
                         />
                     </div>
-                    <ModelFooter onEditRecord={singleQuotation} onSubmit={onSubmit} link='/app/user/quotations' />
+                    <ModelFooter onEditRecord={singleQuotation} onSubmit={onSubmit} link='/user/quotations' />
                 </div>
             </div>
         </div>

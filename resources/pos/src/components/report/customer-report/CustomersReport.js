@@ -16,6 +16,7 @@ import {
 import { faFilePdf } from "@fortawesome/free-solid-svg-icons";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { useNavigate } from "react-router";
+import DocumentActionMenu from "../../../shared/documents/DocumentActionMenu";
 
 const SuppliersReport = (props) => {
     const {
@@ -55,7 +56,7 @@ const SuppliersReport = (props) => {
     // get customer report deatils page
     const onReportsClick = (item) => {
         const id = item.id;
-        navigate("/app/user/report/customers/details/" + id);
+        navigate("/user/report/customers/details/" + id);
     };
 
     //onClick pdf function
@@ -171,6 +172,51 @@ const SuppliersReport = (props) => {
                     isLoading={isLoading}
                     totalRows={totalRecord}
                 />
+                <div className="d-flex justify-content-end mt-3">
+                    <DocumentActionMenu
+                        documentType="report"
+                        allowThermal={false}
+                        currencySymbol={frontSetting?.value?.currency_symbol || "৳"}
+                        label="Print / PDF Customers Report"
+                        documentData={{
+                            title: "CUSTOMERS REPORT",
+                            date: new Date().toISOString().slice(0, 10),
+                            store: {
+                                name: frontSetting?.value?.company_name || frontSetting?.value?.store_name || "",
+                                address: frontSetting?.value?.address || "",
+                                phone: frontSetting?.value?.phone || "",
+                            },
+                            columns: [
+                                { key: "name", label: "Customer" },
+                                { key: "phone", label: "Phone" },
+                                { key: "total_sale", label: "Sales", align: "right" },
+                                { key: "total_amount", label: "Total", align: "right" },
+                                { key: "total_paid", label: "Paid", align: "right" },
+                                { key: "total_due", label: "Due", align: "right" },
+                            ],
+                            rows: (allCustomerReport || []).map((c) => ({
+                                name: c.name || "",
+                                phone: c.phone || "—",
+                                total_sale: c.total_sale ?? 0,
+                                total_amount: currencySymbolHandling(
+                                    allConfigData,
+                                    frontSetting?.value?.currency_symbol || "৳",
+                                    c.total_amount ?? 0
+                                ),
+                                total_paid: currencySymbolHandling(
+                                    allConfigData,
+                                    frontSetting?.value?.currency_symbol || "৳",
+                                    c.total_paid ?? 0
+                                ),
+                                total_due: currencySymbolHandling(
+                                    allConfigData,
+                                    frontSetting?.value?.currency_symbol || "৳",
+                                    c.total_sale_due ?? 0
+                                ),
+                            })),
+                        }}
+                    />
+                </div>
             </div>
         </MasterLayout>
     );

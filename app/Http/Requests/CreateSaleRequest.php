@@ -31,6 +31,10 @@ class CreateSaleRequest extends FormRequest
 
         $rules['discount'] = 'nullable|numeric|min:0';
 
+        if ($this->boolean('is_pos') || $this->filled('hold_ref_no') || $this->has('payment_details')) {
+            $rules['warehouse_id'] = ['required', 'integer', new \App\Rules\TenantPosEnabledWarehouse()];
+        }
+
         return $rules;
     }
 }

@@ -17,10 +17,13 @@ use App\Models\SaleReturn;
 use App\Models\Service;
 use App\Models\Setting;
 use App\Models\Step;
+use App\Models\StoreDashboardCategory;
+use App\Models\StoreDashboardSetting;
 use App\Models\Subscription;
 use App\Models\Testimonial;
 use App\Models\User;
 use App\Models\WhyChooseUs;
+use Illuminate\Support\Str;
 use Spatie\MediaLibrary\MediaCollections\Models\Media;
 use Spatie\MediaLibrary\Support\PathGenerator\PathGenerator;
 
@@ -83,8 +86,15 @@ class CustomPathGenerator implements PathGenerator
                 return str_replace('{PARENT_DIR}', Feature::IMAGE, $path);
             case Subscription::ATTACHMENT:
                 return str_replace('{PARENT_DIR}', Subscription::ATTACHMENT, $path);
+            case StoreDashboardSetting::BANNER_IMAGE_COLLECTION:
+                return str_replace('{PARENT_DIR}', StoreDashboardSetting::BANNER_IMAGE_COLLECTION, $path);
+            case StoreDashboardCategory::CATEGORY_IMAGE_COLLECTION:
+                return str_replace('{PARENT_DIR}', StoreDashboardCategory::CATEGORY_IMAGE_COLLECTION, $path);
             case 'default':
                 return '';
+            default:
+                $safeCollection = Str::slug((string) $media->collection_name, '_');
+                return ($safeCollection !== '' ? $safeCollection : 'media') . DIRECTORY_SEPARATOR . $media->id . DIRECTORY_SEPARATOR;
         }
     }
 

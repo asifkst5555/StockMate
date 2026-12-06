@@ -17,6 +17,7 @@ import { fetchUsers } from "../../../store/action/userAction";
 import RegisterDetailsModel from "../../../frontend/components/register-detailsModal/RegisterDetailsModel";
 import PrintRegisterDetailsData from "../../../frontend/components/printModal/PrintRegisterDetailsData";
 import { useReactToPrint } from "react-to-print";
+import DocumentActionMenu from "../../../shared/documents/DocumentActionMenu";
 
 const RegisterReport = () => {
     const dispatch = useDispatch();
@@ -372,6 +373,50 @@ const RegisterReport = () => {
                     totalRows={totalRecord}
                     isShowDateRangeField
                 />
+                <div className="d-flex justify-content-end mt-3">
+                    <DocumentActionMenu
+                        documentType="report"
+                        allowThermal={false}
+                        currencySymbol={frontSetting?.value?.currency_symbol || "৳"}
+                        label="Print / PDF Report"
+                        documentData={{
+                            title: "REGISTER REPORT",
+                            date: moment().format("YYYY-MM-DD"),
+                            store: {
+                                name: frontSetting?.value?.company_name || frontSetting?.value?.store_name || "",
+                                address: frontSetting?.value?.address || "",
+                                phone: frontSetting?.value?.phone || "",
+                            },
+                            filters: [
+                                ...(dates?.start_date && dates?.end_date
+                                    ? [{ label: "Date Range", value: `${dates.start_date} to ${dates.end_date}` }]
+                                    : []),
+                            ],
+                            columns: [
+                                { key: "user", label: "User" },
+                                { key: "open_date", label: "Opened On" },
+                                { key: "close_date", label: "Closed On" },
+                                { key: "cash_in_hand", label: "Opening Cash", align: "right" },
+                                { key: "closed_amount", label: "Closing Cash", align: "right" },
+                            ],
+                            rows: (registerReportDetails || []).map((r) => ({
+                                user: `${r.user_first_name || ""} ${r.user_last_name || ""}`.trim() || "—",
+                                open_date: r.created_at ? moment(r.created_at).format("YYYY-MM-DD HH:mm") : "—",
+                                close_date: r.closed_at ? moment(r.closed_at).format("YYYY-MM-DD HH:mm") : "Open",
+                                cash_in_hand: currencySymbolHandling(
+                                    allConfigData,
+                                    frontSetting?.value?.currency_symbol || "৳",
+                                    r.cash_in_hand ?? 0
+                                ),
+                                closed_amount: currencySymbolHandling(
+                                    allConfigData,
+                                    frontSetting?.value?.currency_symbol || "৳",
+                                    r.closed_amount ?? 0
+                                ),
+                            })),
+                        }}
+                    />
+                </div>
             </div>
             {lgShow && (
                 <RegisterDetailsModel

@@ -26,7 +26,7 @@ const CreatePurchase = (props) => {
 
     return (
         <MasterLayout>
-            <HeaderTitle title={getFormattedMessage("purchase.create.title")} to='/app/user/purchases'/>
+            <HeaderTitle title={getFormattedMessage("purchase.create.title")} to='/user/purchases'/>
             <PurchaseForm addPurchaseData={addPurchaseData} warehouses={warehouses}
                           suppliers={suppliers} paymentMethods={paymentMethods}/>
         </MasterLayout>

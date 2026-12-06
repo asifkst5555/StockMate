@@ -94,7 +94,7 @@ const Languages = ( props ) => {
         },
         {
             name: getFormattedMessage( "react-data-table.translation.column.label" ),
-            cell: row => <Link to={`/app/admin/languages/${row.id}`} className={"text-decoration-none"}>{getFormattedMessage( 'edit-translation.title' )}</Link>
+            cell: row => <Link to={`/admin/languages/${row.id}`} className={"text-decoration-none"}>{getFormattedMessage( 'edit-translation.title' )}</Link>
         },
         {
             name: getFormattedMessage( 'react-data-table.action.column.label' ),

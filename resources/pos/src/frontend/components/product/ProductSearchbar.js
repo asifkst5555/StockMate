@@ -10,11 +10,13 @@ import {
     getFormattedMessage,
     placeholderText,
 } from "../../../shared/sharedMethod";
+import { formatProductVariationLabel } from "../../../components/product/productWarehouseStockHelpers";
 import { addToast } from "../../../store/action/toastAction";
 import { toastType } from "../../../constants";
 import productImage from "../../../assets/images/brand_logo.png";
 import apiConfig from "../../../config/apiConfig";
 import { prepareCartArray } from "../../shared/PrepareCartArray";
+import { resolvePosAudioUrl } from "../../shared/SharedMethod";
 
 const ProductSearchbar = (props) => {
     const {
@@ -38,15 +40,21 @@ const ProductSearchbar = (props) => {
     const filterProduct = (settings?.attributes?.show_pos_stock_product === 'true'
         ? posAllProducts
         : posAllProducts.filter((item) => (item?.attributes?.stock?.quantity ?? 0) > 0)
-        ).map((item) => ({
-            name: item.attributes.name,
-            code: item.attributes.code,
-            product_code: item.attributes.product_code,
-            id: item.id,
-            stock: item.attributes?.stock?.quantity ?? 0,
-            unit: item?.attributes?.product_unit_name?.name,
-            image: item.attributes?.images?.imageUrls?.[0],
-        }));
+        ).map((item) => {
+            const baseName = item?.attributes?.name || "";
+            const variationName = item?.attributes?.variation_product?.variation_type_name || "";
+            const displayName = formatProductVariationLabel(baseName, item);
+            return {
+                name: displayName || baseName,
+                variation_name: variationName,
+                code: item.attributes.code,
+                product_code: item.attributes.product_code,
+                id: item.id,
+                stock: item.attributes?.stock?.quantity ?? 0,
+                unit: item?.attributes?.product_unit_name?.name,
+                image: item.attributes?.images?.imageUrls?.[0],
+            };
+        });
 
     const formatResult = (item) => {
         return (
@@ -56,9 +64,12 @@ const ProductSearchbar = (props) => {
                     alt={item.name}
                     className="search-image"
                 />
-                <span>
-                    {item.code} ({item.name}) - {getFormattedMessage('purchase.order-item.table.stock.column.label')}: {item?.stock} {item?.unit}
-                </span>
+                <div className="d-flex flex-column">
+                    <span className="fw-semibold">{item.name}</span>
+                    <span className="text-muted small">
+                        SKU: {item.code} • {getFormattedMessage('purchase.order-item.table.stock.column.label')}: {item?.stock} {item?.unit}
+                    </span>
+                </div>
             </div>
         );
     };
@@ -320,7 +331,7 @@ const ProductSearchbar = (props) => {
             className="position-relative my-3 search-bar col-xxl-8 col-lg-12 col-12"
             onKeyDown={handleKeyDown}
         >
-            <audio ref={clickAudioRef} src={settings?.attributes?.click_audio} preload="auto" />
+            <audio ref={clickAudioRef} src={resolvePosAudioUrl(settings?.attributes?.click_audio)} preload="auto" />
             <ReactSearchAutocomplete
                 placeholder={placeholderText("pos-globally.search.field.label")}
                 items={filterProduct}
@@ -332,7 +343,7 @@ const ProductSearchbar = (props) => {
                     location: 0,
                     distance: 100,
                     minMatchCharLength: 2,
-                    keys: ["name", "code", "product_code"],
+                    keys: ["name", "variation_name", "code", "product_code"],
                 }}
                 resultStringKeyName="code"
                 onSelect={(data) => {

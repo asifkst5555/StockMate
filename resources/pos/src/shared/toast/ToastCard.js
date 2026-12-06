@@ -1,24 +1,58 @@
 import React from 'react';
 import PropTypes from 'prop-types';
 import {toastType} from '../../constants/index';
-import {faCheck, faClose, faXmark} from '@fortawesome/free-solid-svg-icons';
+import {faCheck, faCircleInfo, faClose, faTriangleExclamation, faXmark} from '@fortawesome/free-solid-svg-icons';
 import {FontAwesomeIcon} from '@fortawesome/react-fontawesome';
 import {placeholderText} from "../sharedMethod";
 
 const ToastCard = (props) => {
     const {type, text, closeToast} = props;
-    const iconColor = type === toastType.ERROR ? 'toast-card__icon--error' : 'toast-card__icon--success';
+
+    const getVisualConfig = () => {
+        switch (type) {
+            case toastType.ERROR:
+                return {
+                    iconColor: 'toast-card__icon--error',
+                    icon: faXmark,
+                    title: placeholderText("toast.error.title") || "Error",
+                    style: undefined,
+                };
+            case toastType.WARNING:
+                return {
+                    iconColor: 'toast-card__icon--warning',
+                    icon: faTriangleExclamation,
+                    title: "Warning",
+                    style: { backgroundColor: '#fef3c7', color: '#d97706' },
+                };
+            case toastType.INFO:
+                return {
+                    iconColor: 'toast-card__icon--info',
+                    icon: faCircleInfo,
+                    title: "Information",
+                    style: { backgroundColor: '#fff7ed', color: '#ea580c' },
+                };
+            default:
+                return {
+                    iconColor: 'toast-card__icon--success',
+                    icon: faCheck,
+                    title: placeholderText("toast.successful.title") || "Success",
+                    style: undefined,
+                };
+        }
+    };
+
+    const visual = getVisualConfig();
 
     const renderCard = () => {
         return (
             <div className='d-flex align-items-center'>
-                <div className={`${iconColor}`}>
-                    <FontAwesomeIcon icon={type === toastType.ERROR ? faXmark : faCheck}
+                <div className={`${visual.iconColor}`} style={visual.style}>
+                    <FontAwesomeIcon icon={visual.icon}
                                      className='fs-3 fs-md-1'/>
                 </div>
                 <div className='mx-3'>
                     <h2 className='toast-card__toast-title'>
-                        {(`${type === toastType.ERROR ? placeholderText("toast.error.title") : placeholderText("toast.successful.title")}`)}
+                        {visual.title}
                     </h2>
                     <p className='toast-card__toast-message'>{text}</p>
                 </div>

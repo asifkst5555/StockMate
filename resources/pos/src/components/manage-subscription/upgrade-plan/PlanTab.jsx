@@ -54,7 +54,7 @@ const PlanTab = (props) => {
                                 (activePlan !== null && plan?.id === activePlan)
                                     ? allConfigData?.is_expired
                                         ? (
-                                            <Link className="btn btn-primary rounded-pill mx-auto my-0" to={`/app/user/compare-plan/${plan.id}`}>
+                                            <Link className="btn btn-primary rounded-pill mx-auto my-0" to={`/user/compare-plan/${plan.id}`}>
                                                 {getFormattedMessage("globally.buy.plan.btn.title")}
                                             </Link>
                                         )
@@ -64,14 +64,14 @@ const PlanTab = (props) => {
                                             </p>
                                         )
                                     : (
-                                        <Link className="btn btn-primary rounded-pill mx-auto my-0" to={`/app/user/compare-plan/${plan.id}`}>
+                                        <Link className="btn btn-primary rounded-pill mx-auto my-0" to={`/user/compare-plan/${plan.id}`}>
                                             {allConfigData?.is_expired
                                                 ? getFormattedMessage("globally.buy.plan.btn.title")
                                                 : getFormattedMessage("globally.switch.plan.btn.title")}
                                         </Link>
                                     )
                             ) : (
-                                <Link className="btn btn-primary rounded-pill mx-auto my-0" to={`/app/user/compare-plan/${plan.id}`}>
+                                <Link className="btn btn-primary rounded-pill mx-auto my-0" to={`/user/compare-plan/${plan.id}`}>
                                     {getFormattedMessage("globally.choose.plan.btn.title")}
                                 </Link>
                             )}

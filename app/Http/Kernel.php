@@ -40,7 +40,7 @@ class Kernel extends HttpKernel
         ],
 
         'api' => [
-            \Laravel\Sanctum\Http\Middleware\EnsureFrontendRequestsAreStateful::class,
+            \App\Http\Middleware\ConditionalStatefulFrontendRequests::class,
             \Illuminate\Routing\Middleware\ThrottleRequests::class . ':api',
             \Illuminate\Routing\Middleware\SubstituteBindings::class,
         ],
@@ -71,6 +71,7 @@ class Kernel extends HttpKernel
         'multi_tenant' => \App\Http\Middleware\MultiTenantMiddleware::class,
         'set_language' => \App\Http\Middleware\SetLanguage::class,
         'check_subscription' => \App\Http\Middleware\CheckSubscription::class,
+        'subscription_owner' => \App\Http\Middleware\EnsureSubscriptionAccountOwner::class,
         'plan_feature' => \App\Http\Middleware\CheckPlanFeature::class,
         'active_user' => \App\Http\Middleware\EnsureUserIsActive::class,
     ];

@@ -3,6 +3,7 @@ import { InputGroup } from 'react-bootstrap-v5';
 import { connect } from 'react-redux';
 import { fetchAllCustomer } from '../../../store/action/customerAction';
 import AsyncSelect from "react-select/async";
+import { orangeSelectStyles, orangeSelectTheme } from "../../../shared/select/orangeSelectTheme";
 
 const PosSelect = ( props ) => {
     const { setSelectedCustomerOption, selectedCustomerOption, fetchAllCustomer, customers } = props;
@@ -28,6 +29,8 @@ const PosSelect = ( props ) => {
                     defaultValue={selectedCustomerOption}
                     value={selectedCustomerOption}
                     onChange={onChangeWarehouse}
+                    theme={orangeSelectTheme}
+                    styles={orangeSelectStyles}
                     options={customerOption}
                 />
             </InputGroup>

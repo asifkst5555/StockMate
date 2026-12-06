@@ -1,0 +1,204 @@
+/* StockMate Store Profile Modal — Fixed Header/Footer + Scrollable Body */
+
+.sm-store-modal .modal-dialog,
+.sm-store-modal-dialog {
+    max-width: min(1140px, calc(100vw - 32px));
+    width: 100%;
+    margin: 20px auto;
+    max-height: calc(100vh - 40px);
+    display: flex;
+    align-items: center;
+}
+
+.sm-store-modal .modal-content,
+.sm-store-modal-content {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    max-height: calc(100vh - 40px);
+    overflow: hidden;
+    border-radius: 14px;
+    border: 1px solid #e2e8f0;
+    box-shadow: 0 24px 48px rgba(15, 23, 42, 0.18);
+    background-color: #ffffff;
+}
+
+.sm-store-modal-form {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.sm-store-modal-header {
+    flex: 0 0 auto;
+    background-color: #ffffff;
+    border-bottom: 1px solid #e2e8f0;
+    padding: 16px 24px;
+}
+
+.sm-store-modal-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 20px 24px;
+    background-color: #f8fafc;
+    scrollbar-gutter: stable;
+    scrollbar-width: thin;
+    scrollbar-color: #cbd5e1 #f1f5f9;
+}
+
+.sm-store-modal-body::-webkit-scrollbar {
+    width: 8px;
+}
+
+.sm-store-modal-body::-webkit-scrollbar-track {
+    background: #f1f5f9;
+    border-radius: 4px;
+}
+
+.sm-store-modal-body::-webkit-scrollbar-thumb {
+    background-color: #cbd5e1;
+    border-radius: 4px;
+    border: 2px solid #f1f5f9;
+}
+
+.sm-store-modal-body::-webkit-scrollbar-thumb:hover {
+    background-color: #94a3b8;
+}
+
+.sm-store-section-card {
+    background-color: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 18px 20px;
+    margin-bottom: 16px;
+}
+
+.sm-store-section-card:last-child {
+    margin-bottom: 4px;
+}
+
+.sm-store-section-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding-bottom: 10px;
+    margin-bottom: 14px;
+    border-bottom: 2px solid #f97316;
+}
+
+.sm-store-section-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 6px;
+    background-color: #f97316;
+    color: #ffffff;
+    font-weight: 700;
+    font-size: 12px;
+    flex-shrink: 0;
+}
+
+.sm-store-logo-preview-box {
+    width: 150px;
+    height: 110px;
+    border: 2px dashed #cbd5e1;
+    border-radius: 10px;
+    background-color: #f8fafc;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 8px;
+    overflow: hidden;
+    flex-shrink: 0;
+}
+
+.sm-store-logo-preview-box img {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+}
+
+.sm-store-modal-footer {
+    flex: 0 0 auto;
+    background-color: #ffffff;
+    border-top: 1px solid #e2e8f0;
+    padding: 14px 24px;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 10px;
+}
+
+.sm-store-btn-primary {
+    background-color: #f97316;
+    border-color: #f97316;
+    color: #ffffff;
+    font-weight: 600;
+    padding: 8px 20px;
+}
+
+.sm-store-btn-primary:hover,
+.sm-store-btn-primary:focus {
+    background-color: #ea580c;
+    border-color: #ea580c;
+    color: #ffffff;
+}
+
+@media (max-width: 991.98px) {
+    .sm-store-modal .modal-dialog,
+    .sm-store-modal-dialog {
+        max-width: calc(100vw - 24px);
+        margin: 12px auto;
+        max-height: calc(100vh - 24px);
+    }
+
+    .sm-store-modal .modal-content,
+    .sm-store-modal-content {
+        max-height: calc(100vh - 24px);
+    }
+
+    .sm-store-modal-body {
+        padding: 16px;
+    }
+}
+
+@media (max-width: 575.98px) {
+    .sm-store-modal .modal-dialog,
+    .sm-store-modal-dialog {
+        max-width: calc(100vw - 12px);
+        margin: 6px auto;
+        max-height: calc(100vh - 12px);
+    }
+
+    .sm-store-modal .modal-content,
+    .sm-store-modal-content {
+        max-height: calc(100vh - 12px);
+        border-radius: 10px;
+    }
+
+    .sm-store-modal-header,
+    .sm-store-modal-body,
+    .sm-store-modal-footer {
+        padding: 12px 14px;
+    }
+
+    .sm-store-section-card {
+        padding: 14px;
+    }
+
+    .sm-store-modal-footer {
+        flex-direction: column-reverse;
+        align-items: stretch;
+    }
+
+    .sm-store-modal-footer .btn {
+        width: 100%;
+        margin: 0 !important;
+    }
+}

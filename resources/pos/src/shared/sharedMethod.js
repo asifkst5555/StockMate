@@ -93,7 +93,7 @@ export const ProtectedRoute = (props) => {
     const { children, allConfigData, route } = props;
     const token = localStorage.getItem(Tokens.ADMIN);
     if (!token || token === null) {
-        return <Navigate to="/app/login" replace={true} />;
+        return <Navigate to="/login" replace={true} />;
     } else {
         return children;
     }

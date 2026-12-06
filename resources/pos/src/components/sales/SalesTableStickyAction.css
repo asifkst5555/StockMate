@@ -1,0 +1,121 @@
+/* ==========================================================================
+   StockMate POS — Sales Table Sticky Action Column & Action Buttons Styling
+   ========================================================================== */
+
+/* 1. Ensure Table Structure & Scrolling Container */
+.sale_table .data-table {
+    position: relative;
+    width: 100%;
+}
+
+.sale_table .data-table .rdt_Table {
+    overflow: visible !important;
+}
+
+/* Sticky Action column positioning, width, background, and border-left are handled
+   globally by .data-table.sm-has-sticky-action in stockmate-orange-ui.css (shadow-free). */
+
+/* 4. Action Button Group & Individual Button Styling */
+.sales-action-btn-group {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 6px !important;
+    width: 100% !important;
+}
+
+/* Base button styling */
+.sales-action-btn-group .btn-action-icon {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: 32px !important;
+    height: 32px !important;
+    min-width: 32px !important;
+    padding: 0 !important;
+    border: none !important;
+    border-radius: 6px !important;
+    background: transparent !important;
+    cursor: pointer !important;
+    transition: all 0.2s ease-in-out !important;
+}
+
+/* Edit Button — StockMate Brand Orange */
+.sales-action-btn-group .btn-action-edit {
+    color: #F47716 !important;
+}
+
+.sales-action-btn-group .btn-action-edit:hover,
+.sales-action-btn-group .btn-action-edit:focus {
+    color: #E9680B !important;
+    background-color: rgba(244, 119, 22, 0.12) !important;
+    transform: translateY(-1px);
+}
+
+.sales-action-btn-group .btn-action-edit:active {
+    transform: translateY(0);
+}
+
+/* Delete Button — Destructive Red */
+.sales-action-btn-group .btn-action-delete {
+    color: #F1416C !important;
+}
+
+.sales-action-btn-group .btn-action-delete:hover,
+.sales-action-btn-group .btn-action-delete:focus {
+    color: #D9214E !important;
+    background-color: rgba(241, 65, 108, 0.12) !important;
+    transform: translateY(-1px);
+}
+
+.sales-action-btn-group .btn-action-delete:active {
+    transform: translateY(0);
+}
+
+/* Three-dot Dropdown Toggle */
+.sales-action-btn-group .table-dropdown {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+}
+
+.sales-action-btn-group .table-dropdown .dropdown-toggle {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: 32px !important;
+    height: 32px !important;
+    min-width: 32px !important;
+    padding: 0 !important;
+    border-radius: 6px !important;
+    color: #092B48 !important;
+    transition: all 0.2s ease-in-out !important;
+}
+
+.sales-action-btn-group .table-dropdown .dropdown-toggle:hover,
+.sales-action-btn-group .table-dropdown .dropdown-toggle:focus {
+    background-color: rgba(9, 43, 72, 0.08) !important;
+    color: #F47716 !important;
+}
+
+/* 5. Dropdown Trigger & Container Alignment */
+.sales-action-btn-group .table-dropdown {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    position: relative !important;
+}
+
+/* 6. Responsive Tuning */
+@media (max-width: 768px) {
+    .sales-action-btn-group {
+        gap: 4px !important;
+    }
+
+    .sales-action-btn-group .btn-action-icon,
+    .sales-action-btn-group .table-dropdown .dropdown-toggle {
+        width: 30px !important;
+        height: 30px !important;
+        min-width: 30px !important;
+    }
+}

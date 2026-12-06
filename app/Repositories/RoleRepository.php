@@ -5,6 +5,7 @@ namespace App\Repositories;
 use App\Models\Role;
 use Exception;
 use Illuminate\Support\Facades\DB;
+use Spatie\Permission\PermissionRegistrar;
 use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 
 /**
@@ -48,6 +49,7 @@ class RoleRepository extends BaseRepository
             /** @var Role $role */
             $role = Role::create($input);
             $role->givePermissionTo($input['permissions']);
+            app(PermissionRegistrar::class)->forgetCachedPermissions();
             DB::commit();
 
             return $role;
@@ -69,10 +71,12 @@ class RoleRepository extends BaseRepository
             $role = Role::withoutGlobalScope('tenant')->findOrFail($id);
             $role->update($input);
             $role->syncPermissions($input['permissions']);
+            app(PermissionRegistrar::class)->forgetCachedPermissions();
             DB::commit();
 
-            return $role;
+            return $role->fresh('permissions');
         } catch (Exception $exception) {
+            DB::rollBack();
             throw new UnprocessableEntityHttpException($exception->getMessage());
         }
     }

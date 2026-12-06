@@ -2,12 +2,11 @@
 
 namespace App\Http\Requests;
 
-use App\Models\Supplier;
+use App\Services\DynamicForm\DynamicFormValidationService;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Support\Facades\Auth;
 
 /**
- * Class UpdateCustomerRequest
+ * Class UpdateSupplierRequest
  */
 class UpdateSupplierRequest extends FormRequest
 {
@@ -24,9 +23,20 @@ class UpdateSupplierRequest extends FormRequest
      */
     public function rules(): array
     {
-        $rules = Supplier::rules();
-        $rules['email'] = 'required|email|unique:suppliers,email,' . $this->route('supplier') . ',id,tenant_id,' . Auth::user()->tenant_id;
+        /** @var DynamicFormValidationService $validationService */
+        $validationService = app(DynamicFormValidationService::class);
+        $storeId = $this->input('store_id') ? (int) $this->input('store_id') : null;
+        $supplierId = $this->route('supplier');
 
-        return $rules;
+        return $validationService->getRules('supplier', $storeId, [
+            'supplier_id' => $supplierId,
+        ]);
+    }
+
+    public function messages(): array
+    {
+        $messages['email.unique'] = __('messages.error.email_taken');
+
+        return $messages;
     }
 }

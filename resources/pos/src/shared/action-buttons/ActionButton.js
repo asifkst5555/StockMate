@@ -28,6 +28,8 @@ const ActionButton = (props) => {
         isEditMode = true,
         goToDetailScreen,
         isViewIcon = false,
+        isQuickPriceMode = false,
+        onQuickPriceClick,
         onStatusChange,
         isActionDropDown = false,
         isCustomWidth = false
@@ -44,11 +46,13 @@ const ActionButton = (props) => {
         });
 
     return (
-        <>
+        <div className="sm-row-actions" role="group" aria-label="Row Actions">
             {isPasswordShow ? (
                 <button
+                    type="button"
                     title={placeholderText("user.input.password.label")}
-                    className="btn text-warning px-2 fs-3 ps-0 border-0"
+                    aria-label={placeholderText("user.input.password.label")}
+                    className="sm-row-action-btn sm-row-action-btn--warn"
                     onClick={(e) => {
                         e.stopPropagation();
                         goToChangePassword(item.id);
@@ -59,8 +63,10 @@ const ActionButton = (props) => {
             ) : null}
             {isViewIcon ? (
                 <button
+                    type="button"
                     title={placeholderText("globally.view.tooltip.label")}
-                    className="btn text-success px-2 fs-3 ps-0 border-0"
+                    aria-label={placeholderText("globally.view.tooltip.label")}
+                    className="sm-row-action-btn sm-row-action-btn--view"
                     onClick={(e) => {
                         e.stopPropagation();
                         goToDetailScreen(item.id);
@@ -69,10 +75,42 @@ const ActionButton = (props) => {
                     <FontAwesomeIcon icon={faEye} />
                 </button>
             ) : null}
+            {isQuickPriceMode && onQuickPriceClick ? (
+                <button
+                    type="button"
+                    title="Manage Pricing"
+                    aria-label="Manage Pricing"
+                    className="sm-row-action-btn sm-row-action-btn--price"
+                    onClick={(e) => {
+                        e.stopPropagation();
+                        onQuickPriceClick(item);
+                    }}
+                >
+                    <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        width="1em"
+                        height="1em"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        className="lucide lucide-badge-dollar-sign"
+                        aria-hidden="true"
+                    >
+                        <path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z" />
+                        <path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8" />
+                        <path d="M12 18V6" />
+                    </svg>
+                </button>
+            ) : null}
             {isEditMode === false ? null : (
                 <button
+                    type="button"
                     title={placeholderText("globally.edit-btn")}
-                    className="btn text-primary fs-3 border-0 px-xxl-2 px-1"
+                    aria-label={placeholderText("globally.edit-btn")}
+                    className="sm-row-action-btn sm-row-action-btn--edit"
                     onClick={(e) => {
                         e.stopPropagation();
                         goToEditProduct(item);
@@ -83,8 +121,10 @@ const ActionButton = (props) => {
             )}
             {isDeleteMode === false ? null : (
                 <button
+                    type="button"
                     title={placeholderText("globally.delete.tooltip.label")}
-                    className="btn px-2 pe-0 text-danger fs-3 border-0"
+                    aria-label={placeholderText("globally.delete.tooltip.label")}
+                    className="sm-row-action-btn sm-row-action-btn--delete"
                     onClick={(e) => {
                         e.stopPropagation();
                         onClickDeleteModel(item);
@@ -124,7 +164,7 @@ const ActionButton = (props) => {
                     </div>
                 )
             ) : null}
-        </>
+        </div>
     );
 };
 export default ActionButton;

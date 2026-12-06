@@ -19,7 +19,7 @@ const CreateAdminUser = (props) => {
     return (
         <MasterLayout>
             <TabTitle title={placeholderText('user.create.title')} />
-            <HeaderTitle title={getFormattedMessage('user.create.title')} to='/app/admin/users' />
+            <HeaderTitle title={getFormattedMessage('user.create.title')} to='/admin/users' />
             <UserForm createUser={createUserData} />
         </MasterLayout>
     );

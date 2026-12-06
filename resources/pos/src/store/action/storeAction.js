@@ -6,6 +6,7 @@ import { setLoading } from "./loadingAction";
 import { addToast } from "./toastAction";
 import { removeFromTotalRecord } from "./totalRecordAction";
 import { callFetchDataApi } from "./updateBrand";
+import { clearQuotaExceededAlert, fetchPortalSubscription, fetchPortalUsage } from "./subscriptionPortalAction";
 
 export const fetchStore =
     (isLoading = true) =>
@@ -38,7 +39,7 @@ export const fetchStore =
 
 
 export const addStore = (data, handleClose, clearData) => (dispatch) => {
-    apiConfig
+    return apiConfig
         .post(apiBaseURL.STORES, data)
         .then((response) => {
             dispatch(
@@ -52,39 +53,54 @@ export const addStore = (data, handleClose, clearData) => (dispatch) => {
             });
             dispatch(fetchStore());
             handleClose();
-            clearData();
+            if (typeof clearData === "function") {
+                clearData();
+            }
+            return { ok: true, data: response?.data?.data };
         })
         .catch(({ response }) => {
             dispatch(
                 addToast({
-                    text: response?.data?.message,
+                    text: response?.data?.message || "Failed to create store.",
                     type: toastType.ERROR,
                 })
             );
+            return {
+                ok: false,
+                message: response?.data?.message || "Failed to create store.",
+                errors: response?.data?.errors || {},
+            };
         });
 };
 
 export const editStore =
     (storeId, store, handleClose) => async (dispatch) => {
-        apiConfig
+        return apiConfig
             .post(apiBaseURL.STORES + "/" + storeId, store)
             .then((response) => {
                 dispatch(callFetchDataApi(true));
+                dispatch(fetchStore(false));
+                dispatch(fetchFrontSetting());
                 handleClose(false);
                 dispatch(
                     addToast({
                         text: getFormattedMessage("store.success.edit.message"),
                     })
                 );
-
+                return { ok: true, data: response?.data?.data };
             })
             .catch(({ response }) => {
                 dispatch(
                     addToast({
-                        text: response?.data?.message,
+                        text: response?.data?.message || "Failed to update store.",
                         type: toastType.ERROR,
                     })
                 );
+                return {
+                    ok: false,
+                    message: response?.data?.message || "Failed to update store.",
+                    errors: response?.data?.errors || {},
+                };
             });
     };
 
@@ -116,28 +132,40 @@ export const deleteStore = (storeId) => async (dispatch) => {
 
 export const changeStore =
     (storeId, store, setSelectedStore, navigate) => async (dispatch) => {
-        await apiConfig
-            .post(apiBaseURL.CHANGE_STORES + "/" + storeId, store)
-            .then((response) => {
+        try {
+            const response = await apiConfig.post(
+                apiBaseURL.CHANGE_STORES + "/" + storeId,
+                store
+            );
+            if (typeof setSelectedStore === "function") {
                 setSelectedStore(store);
-                dispatch(
-                    addToast({
-                        text: getFormattedMessage("store.changed.message"),
-                    })
-                );
+            }
+            dispatch(
+                addToast({
+                    text: getFormattedMessage("store.changed.message"),
+                })
+            );
+            if (typeof navigate === "function") {
                 navigate('/dashboard');
-                dispatch(fetchStore());
-                dispatch(fetchFrontSetting());
-                // window.location.reload();
-            })
-            .catch(({ response }) => {
-                dispatch(
-                    addToast({
-                        text: response?.data?.message,
-                        type: toastType.ERROR,
-                    })
-                );
-            });
+            }
+            dispatch(fetchStore(false));
+            dispatch(fetchFrontSetting());
+            dispatch(clearQuotaExceededAlert());
+            dispatch(fetchPortalSubscription());
+            dispatch(fetchPortalUsage());
+            return { ok: true, data: response?.data };
+        } catch (error) {
+            const message =
+                error?.response?.data?.message ||
+                "Failed to switch store.";
+            dispatch(
+                addToast({
+                    text: message,
+                    type: toastType.ERROR,
+                })
+            );
+            return { ok: false, message };
+        }
     };
 
 export const changeStoreStatus = (storeId) => async (dispatch) => {

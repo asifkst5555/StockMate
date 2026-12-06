@@ -8,6 +8,7 @@ import {
     getFormattedDate,
     getFormattedMessage,
 } from "../../shared/sharedMethod";
+import DocumentActionMenu from "../../shared/documents/DocumentActionMenu";
 
 const TransferDetails = (props) => {
     const {
@@ -44,10 +45,43 @@ const TransferDetails = (props) => {
                 show={lgShow}
                 onHide={() => onsetLgShow()}
             >
-                <Modal.Header closeButton>
+                <Modal.Header closeButton className="d-flex align-items-center justify-content-between gap-2">
                     <Modal.Title id="example-modal-sizes-title-lg">
                         {getFormattedMessage("transfer.details.title")}
                     </Modal.Title>
+                    {onDetails && (
+                        <DocumentActionMenu
+                            documentType="transfer"
+                            documentId={Number(onDetails)}
+                            currencySymbol={currencySymbol || "৳"}
+                            documentData={{
+                                title: "WAREHOUSE TRANSFER",
+                                reference: transferDetails?.attributes?.reference_code || "",
+                                date: transferDetails?.attributes?.date || "",
+                                store: {
+                                    name: frontSetting?.value?.company_name || frontSetting?.value?.store_name || "",
+                                    address: frontSetting?.value?.address || "",
+                                    phone: frontSetting?.value?.phone || "",
+                                },
+                                party: {
+                                    label: "Route",
+                                    name: `${transferDetails?.attributes?.from_warehouse?.name || "Source"} -> ${transferDetails?.attributes?.to_warehouse?.name || "Destination"}`,
+                                },
+                                items: (transferDetails?.attributes?.transfer_items || []).map((item, idx) => ({
+                                    id: item.id || idx,
+                                    name: item.product?.name || "Item",
+                                    sku: item.product?.code || "",
+                                    quantity: item.quantity,
+                                    unit_price: item.product_price || 0,
+                                    subtotal: item.sub_total || 0,
+                                })),
+                                summary: {
+                                    grandTotal: transferDetails?.attributes?.grand_total || 0,
+                                },
+                                notes: transferDetails?.attributes?.note || "",
+                            }}
+                        />
+                    )}
                 </Modal.Header>
                 <Modal.Body>
                     <Table bordered hover className="overflow-auto w-100">

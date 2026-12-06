@@ -28,13 +28,7 @@ const AsideTopSubMenuItem = (props) => {
         (stores?.length || 0) >= (allConfigData?.no_of_stores || 0);
     const { limit, lessThanLimit } = useResponsiveLimit();        
     const allowedMobilePaths = [
-        "/app/user/report",
-        "/app/user/settings",
-        "/app/user/prefixes",
-        "/app/user/receipt-settings",
-        "/app/user/taxes",
-        "/app/user/pos-settings",
-        "/app/admin/front-cms"
+        "/admin/front-cms"
     ];
 
     const isMobileDropdownVisible = allowedMobilePaths.some((path) =>
@@ -201,7 +195,7 @@ const AsideTopSubMenuItem = (props) => {
                                 {config?.includes(Permissions.MANAGE_SALE) && (
                                     <Dropdown.Item className="py-0 fs-4">
                                         <Link
-                                            to={"/app/user/sales/create"}
+                                            to={"/user/sales/create"}
                                             className="nav-link px-4"
                                         >
                                             <span className="dropdown-icon me-4 text-green-600">
@@ -218,7 +212,7 @@ const AsideTopSubMenuItem = (props) => {
                                 {config?.includes(Permissions.MANAGE_PURCHASE) && (
                                     <Dropdown.Item className="py-0 fs-6">
                                         <Link
-                                            to={"/app/user/purchases/create"}
+                                            to={"/user/purchases/create"}
                                             className="nav-link px-4"
                                         >
                                             <span className="dropdown-icon me-4 text-green-600">
@@ -237,7 +231,7 @@ const AsideTopSubMenuItem = (props) => {
                                 {config?.includes(Permissions.MANAGE_CUSTOMERS) && (
                                     <Dropdown.Item className="py-0 fs-6">
                                         <Link
-                                            to={"/app/user/customers/create"}
+                                            to={"/user/customers/create"}
                                             className="nav-link px-4"
                                         >
                                             <span className="dropdown-icon me-4 text-green-600">
@@ -256,7 +250,7 @@ const AsideTopSubMenuItem = (props) => {
                                 {config?.includes(Permissions.MANAGE_SUPPLIERS) && (
                                     <Dropdown.Item className="py-0 fs-6">
                                         <Link
-                                            to={"/app/user/suppliers/create"}
+                                            to={"/user/suppliers/create"}
                                             className="nav-link px-4"
                                         >
                                             <span className="dropdown-icon me-4 text-green-600">
@@ -275,7 +269,7 @@ const AsideTopSubMenuItem = (props) => {
                                 {config?.includes(Permissions.MANAGE_PRODUCTS) && (
                                     <Dropdown.Item className="py-0 fs-6">
                                         <Link
-                                            to={"/app/user/products/create"}
+                                            to={"/user/products/create"}
                                             className="nav-link px-4"
                                         >
                                             <span className="dropdown-icon me-4 text-green-600">
@@ -294,7 +288,7 @@ const AsideTopSubMenuItem = (props) => {
                                 {config?.includes(Permissions.MANAGE_EXPENSES) && (
                                     <Dropdown.Item className="py-0 fs-6">
                                         <Link
-                                            to={"/app/user/expenses/create"}
+                                            to={"/user/expenses/create"}
                                             className="nav-link px-4"
                                         >
                                             <span className="dropdown-icon me-4 text-green-600">
@@ -316,17 +310,17 @@ const AsideTopSubMenuItem = (props) => {
                         ""
                     )}
                     <div className="navbar-nav me-auto mb-2 mb-lg-0 pb-1">
-                        {location.pathname === "/app/user/profile/edit" ||
-                            location.pathname === "/app/admin/profile/edit" ? (
+                        {location.pathname === "/user/profile/edit" ||
+                            location.pathname === "/admin/profile/edit" ? (
                             <div className="nav-item position-relative mx-xl-3 mb-3 mb-xl-0">
                                 <Link
                                     to={
                                         loginUser.roles === ROLES.ADMIN
-                                            ? "/app/user/profile/edit"
-                                            : "/app/admin/profile/edit"
+                                            ? "/user/profile/edit"
+                                            : "/admin/profile/edit"
                                     }
-                                    className={`${location.pathname === "/app/user/profile/edit" ||
-                                        location.pathname === "/app/admin/profile/edit"
+                                    className={`${location.pathname === "/user/profile/edit" ||
+                                        location.pathname === "/admin/profile/edit"
                                         ? "active"
                                         : ""
                                         } nav-link p-0`}
@@ -339,12 +333,12 @@ const AsideTopSubMenuItem = (props) => {
                                 </Link>
                             </div>
                         ) : location.pathname ===
-                            "/app/user/manage-subscription/upgrade" ? (
+                            "/user/manage-subscription/upgrade" ? (
                             <div className="nav-item position-relative mx-xl-3 mb-3 mb-xl-0">
                                 <Link
-                                    to="/app/user/manage-subscription"
+                                    to="/user/manage-subscription/portal"
                                     className={`${location.pathname ===
-                                        "/app/user/manage-subscription/upgrade"
+                                        "/user/manage-subscription/upgrade"
                                         ? "active"
                                         : ""
                                         } nav-link p-0`}
@@ -355,13 +349,13 @@ const AsideTopSubMenuItem = (props) => {
                                 </Link>
                             </div>
                         ) : location.pathname.includes(
-                            "/app/user/manage-subscription"
+                            "/user/manage-subscription"
                         ) ? (
                             <div className="nav-item position-relative mx-xl-3 mb-3 mb-xl-0">
                                 <Link
-                                    to="/app/user/manage-subscription"
+                                    to="/user/manage-subscription/portal"
                                     className={`${location.pathname.includes(
-                                        "/app/user/manage-subscription"
+                                        "/user/manage-subscription"
                                     )
                                         ? "active"
                                         : ""
@@ -374,12 +368,12 @@ const AsideTopSubMenuItem = (props) => {
                                     </span>
                                 </Link>
                             </div>
-                        ) : location.pathname.includes("/app/user/compare-plan") ? (
+                        ) : location.pathname.includes("/user/compare-plan") ? (
                             <div className="nav-item position-relative mx-xl-3 mb-3 mb-xl-0">
                                 <Link
-                                    to="/app/user/manage-subscription"
+                                    to="/user/manage-subscription/portal"
                                     className={`${location.pathname.includes(
-                                        "/app/user/compare-plan"
+                                        "/user/compare-plan"
                                     )
                                         ? "active"
                                         : ""
@@ -390,7 +384,13 @@ const AsideTopSubMenuItem = (props) => {
                                     </span>
                                 </Link>
                             </div>
-                        ) : (
+                        ) : (location.pathname.startsWith("/user/report") ||
+                             location.pathname.startsWith("/user/settings") ||
+                             location.pathname.startsWith("/user/prefixes") ||
+                             location.pathname.startsWith("/user/receipt-settings") ||
+                             location.pathname.startsWith("/user/taxes") ||
+                             location.pathname.startsWith("/user/pos-settings") ||
+                             location.pathname.startsWith("/user/backup-restore")) ? null : (
                             asideConfig &&
                             asideConfig.map((mainItems, index) => {
                                 return (
@@ -563,17 +563,17 @@ const AsideTopSubMenuItem = (props) => {
                                                                     location.pathname ===
                                                                     item.refundDetail ||
                                                                     location.pathname ===
-                                                                    "/app/user/profile/edit" ||
+                                                                    "/user/profile/edit" ||
                                                                     location.pathname ===
-                                                                    "/app/admin/profile/edit"
+                                                                    "/admin/profile/edit"
                                                                     ? " active"
                                                                     : ""
                                                                     }`}
                                                             >
                                                                 {location.pathname ===
-                                                                    "/app/user/profile/edit" ||
+                                                                    "/user/profile/edit" ||
                                                                     location.pathname ===
-                                                                    "/app/admin/profile/edit" ? (
+                                                                    "/admin/profile/edit" ? (
                                                                     <span>
                                                                         {getFormattedMessage(
                                                                             "update-profile.title"
@@ -625,9 +625,9 @@ const AsideTopSubMenuItem = (props) => {
                                                                     location.pathname ===
                                                                     item.refundDetail ||
                                                                     location.pathname ===
-                                                                    "/app/user/profile/edit" ||
+                                                                    "/user/profile/edit" ||
                                                                     location.pathname ===
-                                                                    "/app/admin/profile/edit"
+                                                                    "/admin/profile/edit"
                                                                     ? " active"
                                                                     : ""
                                                                     }`}
@@ -701,9 +701,9 @@ const AsideTopSubMenuItem = (props) => {
                                                                                         "/" +
                                                                                         id.id ||
                                                                                         location.pathname ===
-                                                                                        "/app/user/profile/edit" ||
+                                                                                        "/user/profile/edit" ||
                                                                                         location.pathname ===
-                                                                                        "/app/admin/profile/edit"
+                                                                                        "/admin/profile/edit"
                                                                                         ? "text-white"
                                                                                         : ""
                                                                                         }`}

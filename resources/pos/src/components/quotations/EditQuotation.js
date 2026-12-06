@@ -77,7 +77,7 @@ const EditQuotation = ( props ) => {
     return (
         <MasterLayout>
             <TopProgressBar />
-            <HeaderTitle title={getFormattedMessage( 'edit-quotation.title' )} to='/app/user/quotations' />
+            <HeaderTitle title={getFormattedMessage( 'edit-quotation.title' )} to='/user/quotations' />
             {isLoading ? <Spinner /> :
                 <QuotationForm singleQuotation={itemsValue} id={id} customers={customers} warehouses={warehouses} />}
         </MasterLayout>

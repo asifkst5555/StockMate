@@ -10,9 +10,9 @@ export const fetchPosSetting =
             if (isLoading) {
                 dispatch(setLoading(true));
             }
-            let url = apiBaseURL.POS_SETTINGS;
+            const url = apiBaseURL.POS_SETTINGS;
 
-            apiConfig
+            return apiConfig
                 .get(url)
                 .then((response) => {
                     dispatch({
@@ -22,20 +22,28 @@ export const fetchPosSetting =
                     if (isLoading) {
                         dispatch(setLoading(false));
                     }
+                    return { ok: true, data: response.data.data };
                 })
-                .catch(({ response }) => {
+                .catch((error) => {
+                    if (isLoading) {
+                        dispatch(setLoading(false));
+                    }
+                    const message =
+                        error?.response?.data?.message ||
+                        'Failed to load POS settings.';
                     dispatch(
                         addToast({
-                            text: response.data.message,
+                            text: message,
                             type: toastType.ERROR,
                         })
                     );
+                    return { ok: false, message };
                 });
         };
 
 
 export const editPosSetting = (data) => (dispatch) => {
-    apiConfig
+    return apiConfig
         .post(apiBaseURL.POS_SETTINGS + '/update', data)
         .then((response) => {
             dispatch(
@@ -44,13 +52,24 @@ export const editPosSetting = (data) => (dispatch) => {
                     type: toastType.ADD_TOAST,
                 })
             );
+            dispatch(fetchPosSetting(false));
+            return { ok: true, data: response.data };
         })
-        .catch(({ response }) => {
+        .catch((error) => {
+            const responseData = error?.response?.data;
+            const message =
+                responseData?.message ||
+                'Failed to update POS settings.';
             dispatch(
                 addToast({
-                    text: response.data.message,
+                    text: message,
                     type: toastType.ERROR,
                 })
             );
+            return {
+                ok: false,
+                message,
+                errors: responseData?.errors || {},
+            };
         });
 };

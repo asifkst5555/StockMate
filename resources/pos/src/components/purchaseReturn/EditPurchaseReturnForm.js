@@ -59,7 +59,7 @@ const EditPurchaseReturnForm = ( props ) => {
     return (
         <MasterLayout>
             <TopProgressBar />
-            <HeaderTitle title={getFormattedMessage( 'purchase.return.edit.title' )} to='/app/user/purchase-return' />
+            <HeaderTitle title={getFormattedMessage( 'purchase.return.edit.title' )} to='/user/purchase-return' />
             {purchaseReturn && supplierName && warehouseName &&
                 <PurchaseReturnForm singlePurchase={itemsValue} id={id} warehouses={warehouses}
                     suppliers={suppliers} />}

@@ -16,7 +16,7 @@
                             {{ getSadminSettingValue('hero_description') }}</p>
                     </div>
                     <div class="flex">
-                        <a href="{{ route('app') . '/register' }}"
+                        <a href="{{ url('/register') }}"
                             class="relative px-6 sm:px-[30px] py-2 sm:py-[17px] flex items-center gap-2 justify-center text-sm sm:text-base !leading-normal font-medium text-white hover:text-primary bg-primary hover:bg-white transition-all duration-500 border border-primary rounded-full group">
                             {{ getSadminSettingValue('hero_button_title') }}
                             <svg xmlns="http://www.w3.org/2000/svg"
@@ -370,22 +370,22 @@
                                                         <a class="btn btn-success rounded-3 mx-auto w-100 mt-7" disabled>
                                                             {{ __('messages.plan.currently_active') }}</a>
                                                     @elseif(getCurrentSubscription()->isExpired() && getCurrentSubscription()->plan_id == $plan->id)
-                                                        <a href="{{ route('app') . '/user/manage-subscription/upgrade' }}"
+                                                        <a href="{{ url('/user/manage-subscription/upgrade') }}"
                                                             class="btn btn-primary rounded-3 mx-auto w-100 mt-7">
                                                             {{ __('messages.plan.renew_plan') }}</a>
                                                     @else
-                                                        <a href="{{ route('app') . '/user/manage-subscription/upgrade' }}"
+                                                        <a href="{{ url('/user/manage-subscription/upgrade') }}"
                                                             class="btn btn-primary rounded-3 mx-auto w-100 mt-7">
                                                             {{ __('messages.plan.switch_plan') }}</a>
                                                     @endif
                                                 @else
-                                                    <a href="{{ route('app') . '/user/manage-subscription/upgrade' }}"
+                                                    <a href="{{ url('/user/manage-subscription/upgrade') }}"
                                                         class="btn btn-primary rounded-3 mx-auto w-100 mt-7">
                                                         {{ __('messages.plan.choose_plan') }}</a>
                                                 @endif
                                             @endif
                                         @else
-                                            <a href="{{ route('app') . '/register' }}"
+                                            <a href="{{ url('/register') }}"
                                                 class="btn btn-primary rounded-3 mx-auto w-100 mt-7">
                                                 {{ __('messages.plan.choose_plan') }}</a>
                                         @endif

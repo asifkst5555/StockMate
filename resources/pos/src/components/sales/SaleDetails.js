@@ -20,6 +20,7 @@ import {
     faUser,
 } from "@fortawesome/free-solid-svg-icons";
 import TopProgressBar from "../../shared/components/loaders/TopProgressBar";
+import DocumentActionMenu from "../../shared/documents/DocumentActionMenu";
 
 const SaleDetails = (props) => {
     const {
@@ -39,19 +40,69 @@ const SaleDetails = (props) => {
             <TopProgressBar />
             <HeaderTitle
                 title={getFormattedMessage("sale.details.title")}
-                to="/app/user/sales"
+                to="/user/sales"
             />
             <TabTitle title={placeholderText("sale.details.title")} />
             <div className="card">
                 <div className="card-body">
                     <Form>
                         <div className="row">
-                            <div className="col-12">
-                                <h4 className="font-weight-bold text-center mb-5">
+                            <div className="col-12 d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
+                                <h4 className="font-weight-bold mb-0">
                                     {getFormattedMessage("sale.details.title")}{" "}
                                     :{" "}
                                     {saleDetails && saleDetails.reference_code}
                                 </h4>
+                                <DocumentActionMenu
+                                    documentType="sale"
+                                    documentId={Number(id)}
+                                    currencySymbol={frontSetting?.value?.currency_symbol || "৳"}
+                                    documentData={{
+                                        title: "SALES INVOICE",
+                                        reference: saleDetails?.reference_code || "",
+                                        date: saleDetails?.date || "",
+                                        store: {
+                                            name: frontSetting?.value?.company_name || frontSetting?.value?.store_name || "",
+                                            address: frontSetting?.value?.address || "",
+                                            phone: frontSetting?.value?.phone || "",
+                                            email: frontSetting?.value?.email || "",
+                                        },
+                                        party: saleDetails?.customer
+                                            ? {
+                                                  label: "Customer",
+                                                  name: saleDetails.customer.name,
+                                                  phone: saleDetails.customer.phone,
+                                                  email: saleDetails.customer.email,
+                                                  address: saleDetails.customer.address,
+                                              }
+                                            : null,
+                                        items: (saleDetails?.sale_items || []).map((item) => ({
+                                            id: item.id,
+                                            name: item.product?.name || "Item",
+                                            sku: item.product?.code || "",
+                                            quantity: item.quantity,
+                                            unit_price: item.product_price,
+                                            discount: item.discount_amount || 0,
+                                            tax: item.tax_amount || 0,
+                                            subtotal: item.sub_total,
+                                        })),
+                                        summary: {
+                                            discount: saleDetails?.discount || 0,
+                                            tax: saleDetails?.tax_amount || 0,
+                                            shipping: saleDetails?.shipping || 0,
+                                            grandTotal: saleDetails?.grand_total || 0,
+                                        },
+                                        payment: {
+                                            paid: saleDetails?.paid_amount || 0,
+                                            due: Math.max(
+                                                0,
+                                                (Number(saleDetails?.grand_total) || 0) -
+                                                    (Number(saleDetails?.paid_amount) || 0)
+                                            ),
+                                        },
+                                        notes: saleDetails?.note || "",
+                                    }}
+                                />
                             </div>
                         </div>
                         <Row className="custom-line-height">
@@ -290,14 +341,26 @@ const SaleDetails = (props) => {
                                                         className="align-middle"
                                                     >
                                                         <td className="ps-3">
-                                                            {details.product &&
-                                                                details.product
-                                                                    .name}{" "}
-                                                            (
-                                                            {details.product &&
-                                                                details.product
-                                                                    .code}
-                                                            )
+                                                            <div>
+                                                                {details.product &&
+                                                                    details.product
+                                                                        .name}{" "}
+                                                                (
+                                                                {details.product &&
+                                                                    details.product
+                                                                        .code}
+                                                                )
+                                                            </div>
+                                                            {details.product?.variation_product?.variation_type?.name ? (
+                                                                <div className="text-muted small">
+                                                                    {getFormattedMessage("variation.title")}: {details.product.variation_product.variation_type.name}
+                                                                </div>
+                                                            ) : null}
+                                                            {(details.product?.pack_size ?? details.product?.pack_size_value) && details.product?.pack_size_unit ? (
+                                                                <div className="text-muted small">
+                                                                    {Number(details.product.pack_size ?? details.product.pack_size_value)} {details.product.pack_size_unit}
+                                                                </div>
+                                                            ) : null}
                                                         </td>
                                                         <td>
                                                             {currencySymbolHandling(

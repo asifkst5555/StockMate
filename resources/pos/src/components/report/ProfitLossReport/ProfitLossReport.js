@@ -26,6 +26,7 @@ import { Filters } from "../../../constants";
 import { dateFormat } from "../../../constants";
 import moment from "moment";
 import { fetchProfitAndLossReports } from "../../../store/action/profitAndLossReportAction";
+import ReportCustomizationPanel from "../../../shared/reports/ReportCustomizationPanel";
 
 const ProfitLossReport = (props) => {
     const {
@@ -357,6 +358,24 @@ const ProfitLossReport = (props) => {
                     </Row>
                 </Col>
             </Row>
+            <ReportCustomizationPanel
+                module="profit_loss"
+                title="PROFIT & LOSS REPORT"
+                currencySymbol={frontSetting?.value?.currency_symbol || "৳"}
+                columns={[
+                    { key: "metric", label: "Metric", type: "string" },
+                    { key: "amount", label: "Amount", type: "currency", align: "right" },
+                ]}
+                rows={[
+                    { metric: "Sales", amount: Number(profitAndLossReport?.sales || 0) },
+                    { metric: "Purchases", amount: Number(profitAndLossReport?.purchases || 0) },
+                    { metric: "Sales Returns", amount: Number(profitAndLossReport?.sale_returns || 0) },
+                    { metric: "Purchase Returns", amount: Number(profitAndLossReport?.purchase_returns || 0) },
+                    { metric: "Expenses", amount: Number(profitAndLossReport?.expenses || 0) },
+                    { metric: "Payments Received", amount: Number(profitAndLossReport?.payments_received || 0) },
+                    { metric: "Gross Profit", amount: Number(profitAndLossReport?.gross_profit || 0) },
+                ]}
+            />
         </MasterLayout>
     );
 };

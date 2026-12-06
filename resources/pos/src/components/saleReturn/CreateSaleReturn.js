@@ -81,7 +81,7 @@ const CreateSaleReturn = ( props ) => {
     return (
         <MasterLayout>
             <TopProgressBar />
-            <HeaderTitle title={getFormattedMessage( 'sale-return.create.title' )} to='/app/user/sales' />
+            <HeaderTitle title={getFormattedMessage( 'sale-return.create.title' )} to='/user/sales' />
             {isLoading ? <Spinner /> :
                 sales && <SaleReturnForm addSaleData={addSaleData} singleSale={itemsValue} id={id} customers={customers} warehouses={warehouses} />}
         </MasterLayout>

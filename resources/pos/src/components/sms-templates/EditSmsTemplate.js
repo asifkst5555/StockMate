@@ -25,7 +25,7 @@ const EditSmsTemplate = ( props ) => {
     return (
         <MasterLayout>
             <TopProgressBar />
-            <HeaderTitle title={getFormattedMessage( 'sms-template.edit.title' )} to='/app/user/sms-templates' />
+            <HeaderTitle title={getFormattedMessage( 'sms-template.edit.title' )} to='/user/sms-templates' />
             {smsTemplates && itemsValue.length >= 1 && <SmsTemplateForm singleSMSTemplate={itemsValue} id={id} />}
         </MasterLayout>
     )

@@ -136,7 +136,7 @@ const ManageSubscription = (props) => {
             return;
         }
 
-        navigate("/app/user/manage-subscription/upgrade")
+        navigate("/user/manage-subscription/upgrade")
     }
 
     return (

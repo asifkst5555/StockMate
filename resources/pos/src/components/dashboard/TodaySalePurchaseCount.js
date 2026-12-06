@@ -10,6 +10,7 @@ import {
     faDollar,
     faSquareMinus,
     faMoneyBill,
+    faStore,
 } from "@fortawesome/free-solid-svg-icons";
 import { currencySymbolHandling, getFormattedMessage, getPermission } from "../../shared/sharedMethod";
 import { todaySalePurchaseCount } from "../../store/action/dashboardAction";
@@ -28,9 +29,12 @@ const TodaySalePurchaseCount = (props) => {
         allSalePurchase,
         fetchAllSalePurchaseCount,
         allConfigData,
-        loginUser
+        loginUser,
+        stores
     } = props;
     const navigate = useNavigate();
+
+    const activeStore = stores?.find((store) => store?.attributes?.active);
 
     const [selectDate, setSelectDate] = useState();
     const startMonth = moment().locale("en").startOf("month").format(dateFormat.NATIVE);
@@ -173,9 +177,18 @@ const TodaySalePurchaseCount = (props) => {
             <div className="row align-items-center mb-1">
                 {/* Greeting Section */}
                 <div className="col-12 col-md-6 text-center text-md-start mb-3 mb-md-0">
-                    <h2 className="fw-bold  mb-1">
-                        {getGreeting()}, <span className="text-primary fs-2">{loginUser?.user?.first_name + " " + loginUser?.user?.last_name}</span>
+                    <h2 className="fw-bold mb-1">
+                        {getGreeting()},{" "}
+                        <span className="text-primary fs-2">
+                            {loginUser?.user?.first_name || loginUser?.first_name || "Admin"}
+                        </span>
                     </h2>
+                    {activeStore && (
+                        <div className="d-inline-flex align-items-center gap-2 mt-1 px-3 py-1 bg-light-primary text-primary rounded-pill fs-7 fw-semibold">
+                            <FontAwesomeIcon icon={faStore} />
+                            <span>{activeStore?.attributes?.name}</span>
+                        </div>
+                    )}
                 </div>
                 
                 <div className="col-12 col-md-6 d-flex justify-content-end">
@@ -229,8 +242,8 @@ const TodaySalePurchaseCount = (props) => {
     );
 };
 const mapStateToProps = (state) => {
-    const { todayCount, allSalePurchase, config, allConfigData, loginUser } = state;
-    return { todayCount, allSalePurchase, config, allConfigData, loginUser };
+    const { todayCount, allSalePurchase, config, allConfigData, loginUser, stores } = state;
+    return { todayCount, allSalePurchase, config, allConfigData, loginUser, stores };
 };
 
 export default connect(mapStateToProps, {

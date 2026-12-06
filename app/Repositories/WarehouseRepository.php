@@ -16,9 +16,12 @@ class WarehouseRepository extends BaseRepository
      */
     protected $fieldSearchable = [
         'name',
+        'code',
         'phone',
         'country',
         'city',
+        'address',
+        'warehouse_type',
         'email',
         'zip_code',
         'created_at',

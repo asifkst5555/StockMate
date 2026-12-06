@@ -11,6 +11,7 @@ import TabTitle from "../../../shared/tab-title/TabTitle";
 import MasterLayout from "../../MasterLayout";
 import { fetchTopSellingExcel } from "../../../store/action/topSellingExcelAction";
 import TopProgressBar from "../../../shared/components/loaders/TopProgressBar";
+import DocumentActionMenu from "../../../shared/documents/DocumentActionMenu";
 
 const TopSellingProductsReport = (props) => {
     const {
@@ -130,6 +131,50 @@ const TopSellingProductsReport = (props) => {
                 isEXCEL={itemsValue && itemsValue.length > 0}
                 onExcelClick={onExcelClick}
             />
+            <div className="d-flex justify-content-end mt-3">
+                <DocumentActionMenu
+                    documentType="report"
+                    allowThermal={false}
+                    currencySymbol={currencySymbol || "৳"}
+                    label="Print / PDF Report"
+                    documentData={{
+                        title: "TOP SELLING PRODUCTS REPORT",
+                        date: new Date().toISOString().slice(0, 10),
+                        store: {
+                            name: frontSetting?.value?.company_name || frontSetting?.value?.store_name || "",
+                            address: frontSetting?.value?.address || "",
+                            phone: frontSetting?.value?.phone || "",
+                        },
+                        filters: [
+                            ...(dates?.start_date && dates?.end_date
+                                ? [{ label: "Date Range", value: `${dates.start_date} to ${dates.end_date}` }]
+                                : []),
+                        ],
+                        columns: [
+                            { key: "code", label: "Code" },
+                            { key: "name", label: "Product" },
+                            { key: "total_quantity", label: "Qty Sold", align: "right" },
+                            { key: "grand_total", label: "Grand Total", align: "right" },
+                        ],
+                        rows: (topSellingReport || []).map((item) => ({
+                            code: item.code || "",
+                            name: item.name || "",
+                            total_quantity: item.total_quantity ?? 0,
+                            grand_total: currencySymbolHandling(
+                                allConfigData,
+                                currencySymbol || "৳",
+                                item.grand_total ?? 0
+                            ),
+                        })),
+                        summary: {
+                            grandTotal: (topSellingReport || []).reduce(
+                                (acc, item) => acc + (Number(item?.grand_total) || 0),
+                                0
+                            ),
+                        },
+                    }}
+                />
+            </div>
         </MasterLayout>
     );
 };

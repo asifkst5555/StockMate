@@ -295,6 +295,8 @@ const UserForm = (props) => {
                         <div className="mb-4">
                             <ImagePicker
                                 user={user}
+                                outputProfile="square"
+                                previewShape="circle"
                                 isCreate={isCreate}
                                 avtarName={avatarName}
                                 imageTitle={placeholderText(
@@ -581,7 +583,7 @@ const UserForm = (props) => {
                             onEditRecord={singleUser}
                             onSubmit={onSubmit}
                             editDisabled={disabled}
-                            link="/app/user/users"
+                            link="/user/users"
                             addDisabled={!userValue.first_name}
                         />
                     </div>

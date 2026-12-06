@@ -395,7 +395,7 @@ class PaymentRemediationA34Test extends TestCase
 
         // V-06: Failed GET redirect is read-only and does NOT mutate PENDING intent
         $this->get('/razorpay/failed?order_id=' . $orderId)
-            ->assertRedirect('/app/user/payment-failed?status=false');
+            ->assertRedirect('/user/payment-failed?status=false');
 
         $this->assertDatabaseHas('payment_intents', [
             'provider_reference' => $orderId,

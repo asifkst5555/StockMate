@@ -7,7 +7,7 @@ export const fetchConfig = (navigate) => async (dispatch) => {
         .then((response) => {
             dispatch({ type: configActionType.FETCH_CONFIG, payload: response.data.data.permissions });
             dispatch({ type: configActionType.FETCH_ALL_CONFIG, payload: response.data.data });
-            navigate && navigate("/app/user/pos")
+            navigate && navigate("/user/pos")
         })
         .catch((response) => {
             dispatch(addToast(

@@ -10,6 +10,7 @@ import { addToast } from '../../../store/action/toastAction';
 import { toastType } from '../../../constants';
 import ReactQuill from "react-quill";
 import 'react-quill/dist/quill.snow.css';
+import ThemedSelect from '../../../shared/select/ThemedSelect';
 
 const PaymentSettings = () => {
     const dispatch = useDispatch();
@@ -394,14 +395,18 @@ const PaymentSettings = () => {
                                                     <label className="form-label">
                                                         {getFormattedMessage("payment-settings.paypal-mode.label")}:
                                                     </label>
-                                                    <Form.Select
+                                                    <ThemedSelect
                                                         name="paypalEnv"
                                                         value={formValues.paypalEnv}
-                                                        onChange={handleInputChange}
-                                                    >
-                                                        <option value="sandbox">{placeholderText("payment-settings.mode.sandbox.label")}</option>
-                                                        <option value="live">{placeholderText("payment-settings.mode.live.label")}</option>
-                                                    </Form.Select>
+                                                        isSearchable={false}
+                                                        onChange={(val) =>
+                                                            setFormValues((prev) => ({ ...prev, paypalEnv: val }))
+                                                        }
+                                                        options={[
+                                                            { value: "sandbox", label: placeholderText("payment-settings.mode.sandbox.label") },
+                                                            { value: "live", label: placeholderText("payment-settings.mode.live.label") },
+                                                        ]}
+                                                    />
                                                 </Form.Group></Col>
 
                                         </Row>

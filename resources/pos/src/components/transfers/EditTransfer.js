@@ -85,7 +85,7 @@ const EditTransfer = ( props ) => {
 
     return (
         <MasterLayout>
-            <HeaderTitle title={getFormattedMessage( 'transfer.edit.title' )} to='/app/user/transfers' />
+            <HeaderTitle title={getFormattedMessage( 'transfer.edit.title' )} to='/user/transfers' />
             {isLoading ? <div className='text-center custom-loading mx-auto fs-1 fw-bold'>Loading...</div> :
                 <TransferForm singleTransfer={itemsValue} id={id} warehouses={warehouses} />}
         </MasterLayout>

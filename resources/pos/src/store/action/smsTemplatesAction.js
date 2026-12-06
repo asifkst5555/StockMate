@@ -80,7 +80,7 @@ export const UpdateSmsTemplate =
                         ),
                     })
                 );
-                navigate("/app/user/sms-templates");
+                navigate("/user/sms-templates");
             })
             .catch(({ response }) => {
                 dispatch(

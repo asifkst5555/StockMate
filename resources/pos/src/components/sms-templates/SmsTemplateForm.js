@@ -112,7 +112,7 @@ const SmsTemplateForm = ( props ) => {
                             </div>
                         </div>
                         <ModelFooter onEditRecord={singleSMSTemplate} onSubmit={onSubmit} editDisabled={disabled}
-                            link='/app/user/sms-templates' addDisabled={!smsTemplateValue.name} />
+                            link='/user/sms-templates' addDisabled={!smsTemplateValue.name} />
                     </div>
                 </Form>
             </div>

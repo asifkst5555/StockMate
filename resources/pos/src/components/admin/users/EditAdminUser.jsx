@@ -32,7 +32,7 @@ const EditAdminUser = (props) => {
         <MasterLayout>
             <TopProgressBar />
             <TabTitle title={placeholderText('user.edit.title')} />
-            <HeaderTitle title={getFormattedMessage('user.edit.title')} to='/app/admin/users' />
+            <HeaderTitle title={getFormattedMessage('user.edit.title')} to='/admin/users' />
             {adminUsers.length === 1 && <UserForm singleUser={itemsValue} id={id} isEdit />}
         </MasterLayout>
     );

@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { Form } from 'react-bootstrap-v5';
 import Select from 'react-select';
+import { orangeSelectStyles, orangeSelectTheme } from './orangeSelectTheme';
 import { useDispatch, useSelector } from "react-redux";
 import { getFormattedMessage } from '../sharedMethod';
 
@@ -35,6 +36,8 @@ const ReactSelect = ( props ) => {
                 defaultValue={defaultValue}
                 onChange={onChange}
                 options={option}
+                theme={orangeSelectTheme}
+                styles={orangeSelectStyles}
                 noOptionsMessage={() => getFormattedMessage( 'no-option.label' )}
                 isDisabled={isWarehouseDisable ? isOptionDisabled : false}
             />

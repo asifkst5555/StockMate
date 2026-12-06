@@ -17,7 +17,7 @@
 
     <body class="font-['Poppins'] antialiased">
         <div id="root"></div>
-        <script src="/js/app.js?t={{ time() }}"></script>
+        <script src="{{ mix('js/app.js') }}"></script>
     </body>
 
 </html>

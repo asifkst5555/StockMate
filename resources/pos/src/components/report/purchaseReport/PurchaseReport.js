@@ -17,6 +17,8 @@ import { fetchAllSuppliers } from "../../../store/action/supplierAction";
 import { totalPurchaseReportExcel } from "../../../store/action/totalPurchaseReportExcel";
 import TopProgressBar from "../../../shared/components/loaders/TopProgressBar";
 import { fetchPaymentMethods } from "../../../store/action/paymentMethodAction";
+import useSelectedWarehouse from "../../../utils/useSelectedWarehouse";
+import ReportCustomizationPanel from "../../../shared/reports/ReportCustomizationPanel";
 
 const PurchaseReport = (props) => {
     const {
@@ -36,10 +38,19 @@ const PurchaseReport = (props) => {
     } = props;
 
     const [isWarehouseValue, setIsWarehouseValue] = useState(false);
+    const { selectedWarehouseId } = useSelectedWarehouse();
     const currencySymbol =
         frontSetting &&
         frontSetting.value &&
         frontSetting.value.currency_symbol;
+
+    useEffect(() => {
+        const filter =
+            selectedWarehouseId && selectedWarehouseId !== "all"
+                ? { warehouse_id: selectedWarehouseId }
+                : {};
+        fetchPurchases(filter, true);
+    }, [selectedWarehouseId]);
 
     useEffect(() => {
         if (isWarehouseValue === true) {
@@ -224,6 +235,31 @@ const PurchaseReport = (props) => {
                 isShowFilterField
                 isStatus
                 onExcelClick={onExcelClick}
+            />
+            <ReportCustomizationPanel
+                module="purchases"
+                title="PURCHASE REPORT"
+                currencySymbol={frontSetting?.value?.currency_symbol || "৳"}
+                defaultFilters={{
+                    startDate: dates?.start_date || "",
+                    endDate: dates?.end_date || "",
+                }}
+                columns={[
+                    { key: "date", label: "Date", type: "date" },
+                    { key: "reference_code", label: "Reference", type: "string" },
+                    { key: "supplier_name", label: "Supplier", type: "string" },
+                    { key: "warehouse_name", label: "Warehouse", type: "string" },
+                    { key: "grand_total", label: "Grand Total", type: "currency", align: "right" },
+                    { key: "paid_amount", label: "Paid", type: "currency", align: "right" },
+                ]}
+                rows={(purchases || []).map((purchase) => ({
+                    date: getFormattedDate(purchase.attributes.date, allConfigData),
+                    reference_code: purchase.attributes.reference_code,
+                    supplier_name: purchase.attributes.supplier_name,
+                    warehouse_name: purchase.attributes.warehouse_name,
+                    grand_total: Number(purchase.attributes.grand_total) || 0,
+                    paid_amount: Number(purchase.attributes.paid_amount) || 0,
+                }))}
             />
         </MasterLayout>
     );

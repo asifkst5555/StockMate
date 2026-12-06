@@ -23,7 +23,7 @@ const RecentSaleModal = ({ recentSaleModal, setRecentSaleModal, sales, handleLoa
         setIsEdit(false);
         setRecentSaleModal(false);
         setSalePage(1);
-        window.open(`/app/user/sales/edit/${isEditSale.id}`, '_blank');
+        window.open(`/user/sales/edit/${isEditSale.id}`, '_blank');
     }
 
     return (

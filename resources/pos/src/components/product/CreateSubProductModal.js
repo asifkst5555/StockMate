@@ -8,15 +8,21 @@ import ReactSelect from "../../shared/select/reactSelect";
 import { addProduct } from "../../store/action/productAction";
 import { useNavigate } from "react-router";
 import { upperCase } from "lodash";
+import { canViewProductCost } from "./productPriceHelpers";
+import useFormFieldConfig from "../../hooks/useFormFieldConfig";
 
 const CreateSubProductModal = (props) => {
 
     const { show, setShow, commonData } = props;
-    const { frontSetting } = useSelector((state) => state);
+    const { frontSetting, allConfigData } = useSelector((state) => state);
+    const showProductCost = canViewProductCost(allConfigData?.permissions);
+    const { isVisible, isRequired, getLabel } = useFormFieldConfig("product");
     const [product, setProduct] = useState({});
     const [formInput, setFormInput] = useState({
         product_price: "",
         product_cost: "",
+        showroom_price: "",
+        wholesale_price: "",
         order_tax: "",
         stock_alert: "",
         tax_type: "",
@@ -44,6 +50,8 @@ const CreateSubProductModal = (props) => {
             setFormInput({
                 product_price: "",
                 product_cost: "",
+                showroom_price: "",
+                wholesale_price: "",
                 order_tax: "",
                 stock_alert: "",
                 tax_type: "",
@@ -85,10 +93,14 @@ const CreateSubProductModal = (props) => {
             validationErrors["variation_type"] = getFormattedMessage(
                 "variation.type.select.validate.error.message"
             );
-        } else if (!formInput['product_cost'].trim()) {
+        } else if (showProductCost && isVisible("product_cost") && !formInput['product_cost'].trim()) {
             validationErrors['product_cost'] = getFormattedMessage('product.input.product-cost.validate.label');
-        } else if (!formInput['product_price'].trim()) {
+        } else if (isVisible("product_price") && !formInput['product_price'].trim()) {
             validationErrors['product_price'] = getFormattedMessage('product.input.product-price.validate.label');
+        } else if (isVisible("showroom_price") && isRequired("showroom_price") && !formInput['showroom_price'].trim()) {
+            validationErrors['showroom_price'] = 'Please enter showroom price';
+        } else if (isVisible("wholesale_price") && isRequired("wholesale_price") && !formInput['wholesale_price'].trim()) {
+            validationErrors['wholesale_price'] = 'Please enter wholesale price';
         } else if (formInput['order_tax'] > 100) {
             validationErrors["order_tax"] = getFormattedMessage('globally.tax-length.validate.label');
         } else if (!formInput['tax_type']) {
@@ -130,8 +142,18 @@ const CreateSubProductModal = (props) => {
 
 
         formData.append('code', commonData.product_code + '-' + upperCase(formInput.variation_type.label));
-        formData.append('product_price', formInput.product_price);
-        formData.append('product_cost', formInput.product_cost);
+        if (isVisible("product_price")) {
+            formData.append('product_price', formInput.product_price);
+        }
+        if (showProductCost && isVisible("product_cost")) {
+            formData.append('product_cost', formInput.product_cost);
+        }
+        if (isVisible("showroom_price")) {
+            formData.append('showroom_price', formInput.showroom_price ?? "");
+        }
+        if (isVisible("wholesale_price")) {
+            formData.append('wholesale_price', formInput.wholesale_price ?? "");
+        }
         formData.append('order_tax', formInput.order_tax);
         formData.append('stock_alert', formInput.stock_alert);
         formData.append('variation_type', formInput.variation_type.value);
@@ -186,14 +208,16 @@ const CreateSubProductModal = (props) => {
                                     )}
                                 />
                             </div>
+                            {showProductCost && isVisible("product_cost") && (
                             <div className="col-md-3 mb-3">
                                 <label className="form-label">
-                                    {getFormattedMessage(
-                                        "product.input.product-cost.label"
+                                    {getLabel(
+                                        "product_cost",
+                                        getFormattedMessage("product.input.product-cost.label")
                                     )}
                                     :{" "}
                                 </label>
-                                <span className="required" />
+                                {isRequired("product_cost") && <span className="required" />}
                                 <InputGroup>
                                     <input
                                         type="text"
@@ -225,14 +249,17 @@ const CreateSubProductModal = (props) => {
                                         : null}
                                 </span>
                             </div>
+                            )}
+                            {isVisible("product_price") && (
                             <div className="col-md-3 mb-3">
                                 <label className="form-label">
-                                    {getFormattedMessage(
-                                        "product.input.product-price.label"
-                                    )}
-                                    :{" "}
+                                    {getLabel(
+                                        "product_price",
+                                        getFormattedMessage("product.input.product-price.label")
+                                    )}{" "}
+                                    (MRP):{" "}
                                 </label>
-                                <span className="required" />
+                                {isRequired("product_price") && <span className="required" />}
                                 <InputGroup>
                                     <input
                                         type="text"
@@ -264,6 +291,79 @@ const CreateSubProductModal = (props) => {
                                         : null}
                                 </span>
                             </div>
+                            )}
+                            {isVisible("showroom_price") && (
+                            <div className="col-md-3 mb-3">
+                                <label className="form-label">
+                                    {getLabel("showroom_price", "Showroom Price")}:{" "}
+                                </label>
+                                {isRequired("showroom_price") && <span className="required" />}
+                                <InputGroup>
+                                    <input
+                                        type="text"
+                                        name="showroom_price"
+                                        min={0}
+                                        className="form-control"
+                                        placeholder="Enter Showroom Price"
+                                        onKeyPress={(event) =>
+                                            decimalValidate(event)
+                                        }
+                                        onChange={(e) =>
+                                            onProductDataChange(e)
+                                        }
+                                        value={
+                                            formInput.showroom_price
+                                        }
+                                    />
+                                    <InputGroup.Text>
+                                        {frontSetting.value &&
+                                            frontSetting.value
+                                                .currency_symbol}
+                                    </InputGroup.Text>
+                                </InputGroup>
+                                <span className="text-danger d-block fw-400 fs-small mt-2">
+                                    {errors["showroom_price"]
+                                        ? errors["showroom_price"]
+                                        : null}
+                                </span>
+                            </div>
+                            )}
+                            {isVisible("wholesale_price") && (
+                            <div className="col-md-3 mb-3">
+                                <label className="form-label">
+                                    {getLabel("wholesale_price", "Wholesale Price")}:{" "}
+                                </label>
+                                {isRequired("wholesale_price") && <span className="required" />}
+                                <InputGroup>
+                                    <input
+                                        type="text"
+                                        name="wholesale_price"
+                                        min={0}
+                                        className="form-control"
+                                        placeholder="Enter Wholesale Price"
+                                        onKeyPress={(event) =>
+                                            decimalValidate(event)
+                                        }
+                                        onChange={(e) =>
+                                            onProductDataChange(e)
+                                        }
+                                        value={
+                                            formInput.wholesale_price
+                                        }
+                                    />
+                                    <InputGroup.Text>
+                                        {frontSetting.value &&
+                                            frontSetting.value
+                                                .currency_symbol}
+                                    </InputGroup.Text>
+                                </InputGroup>
+                                <span className="text-danger d-block fw-400 fs-small mt-2">
+                                    {errors["wholesale_price"]
+                                        ? errors["wholesale_price"]
+                                        : null}
+                                </span>
+                            </div>
+                            )}
                             <div className="col-md-3 mb-3">
                                 <label className="form-label">
                                     {getFormattedMessage(

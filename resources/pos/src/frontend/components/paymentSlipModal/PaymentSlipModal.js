@@ -1,6 +1,7 @@
 import React from "react";
 import { Modal, Table, Image } from "react-bootstrap";
 import { calculateProductCost } from "../../shared/SharedMethod";
+import { formatPriceTypeLabel } from "../../shared/PosMultiPriceHelpers";
 import {
     currencySymbolHandling,
     getFormattedDate,
@@ -8,6 +9,8 @@ import {
 } from "../../../shared/sharedMethod";
 import moment from "moment";
 import { paymentOptions, paymentStatusOptionsConstant, Tokens } from "../../../constants";
+import { getReceiptItemVariationName } from "../../../shared/thermalReceiptStyles";
+import { resolveForcedSaleUnitShortName } from "../../../shared/hishnaPiecesUnitHelper";
 
 const PaymentSlipModal = (props) => {
     const {
@@ -170,12 +173,21 @@ const PaymentSlipModal = (props) => {
                 </Table>
                 {updateProducts.products &&
                     updateProducts.products.map((productName, index) => {
+                        const variationName = getReceiptItemVariationName(productName);
                         return (
                             <div key={index + 1}>
                                 <div className="p-0">
                                     {productName.name}{" "}
                                     {parseInt(settings?.attributes?.show_product_code) === 1 ? <span>({productName.code})</span> : ''}
+                                    {formatPriceTypeLabel(productName.price_type) ? (
+                                        <span> [{formatPriceTypeLabel(productName.price_type)}]</span>
+                                    ) : null}
                                 </div>
+                                {variationName ? (
+                                    <div className="text-muted small">
+                                        {getFormattedMessage("variation.title")}: {variationName}
+                                    </div>
+                                ) : null}
                                 {settings?.attributes?.show_tax === "1" && <div className="d-flex justify-content-between">
                                     <p className="m-0 ws-6">{getFormattedMessage("price.title")}: {currencySymbolHandling(allConfigData, currency, productName.product_price)}</p>
                                     <p className="m-0 ws-6">{getFormattedMessage("globally.detail.tax")}: {currencySymbolHandling(
@@ -188,8 +200,8 @@ const PaymentSlipModal = (props) => {
                                     <div className="border-0 d-flex justify-content-between">
                                         <span dir="ltr" className="text-black">
                                             {updatedLanguage === "ar"
-                                                ? `${calculateProductCost(productName).toFixed(2)} X ${productName.quantity.toFixed(2)} ${productName.sale_unit_name}`
-                                                : `${productName.quantity.toFixed(2)} ${productName.sale_unit_name} X ${calculateProductCost(productName).toFixed(2)}`
+                                                ? `${calculateProductCost(productName).toFixed(2)} X ${productName.quantity.toFixed(2)} ${resolveForcedSaleUnitShortName(productName.sale_unit_name)}`
+                                                : `${productName.quantity.toFixed(2)} ${resolveForcedSaleUnitShortName(productName.sale_unit_name)} X ${calculateProductCost(productName).toFixed(2)}`
                                             }
                                         </span>
                                         <span className="text-end">

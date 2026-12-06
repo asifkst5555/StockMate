@@ -95,7 +95,7 @@ const EditSale = ( props ) => {
     return (
         <MasterLayout>
             <TopProgressBar />
-            <HeaderTitle title={getFormattedMessage( 'sale.edit.title' )} to='/app/user/sales' />
+            <HeaderTitle title={getFormattedMessage( 'sale.edit.title' )} to='/user/sales' />
             {isLoading ? <Spinner /> :
                 <SalesForm singleSale={itemsValue} id={id} customers={customers} warehouses={warehouses} paymentMethods={paymentMethods} />}
         </MasterLayout>

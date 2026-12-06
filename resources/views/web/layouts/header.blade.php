@@ -40,16 +40,16 @@
 
                         <div class="flex items-center xl:gap-5 gap-3 xl:ps-5 sm:hidden">
                             @if (getLoginUser())
-                                <a href="{{ route('app') . '/' }}"
+                                <a href="{{ url('/user/dashboard') }}"
                                     class="flex justify-center items-center xl:text-base text-sm font-medium xl:px-8 px-6 py-2.5 text-center bg-transparent text-primary border border-primary rounded-full hover:text-white hover:bg-primary focus:text-white focus:bg-primary transition duration-300 ease-out">
                                     {{ __('messages.front_web.dashboard') }}
                                 </a>
                             @else
-                                <a href="{{ route('app') . '/login' }}"
+                                <a href="{{ url('/login') }}"
                                     class="flex justify-center items-center xl:text-base text-sm font-medium xl:px-8 px-6 py-2.5 text-center bg-transparent text-primary border border-primary rounded-full hover:text-white hover:bg-primary focus:text-white focus:bg-primary transition duration-300 ease-out">
                                     {{ __('messages.front_web.login') }}
                                 </a>
-                                <a href="{{ route('app') . '/register' }}"
+                                <a href="{{ url('/register') }}"
                                     class="flex justify-center items-center xl:text-base text-sm font-medium xl:px-8 px-6 py-2.5 text-center bg-primary text-white border border-primary rounded-full hover:text-primary hover:bg-transparent focus:text-primary focus:bg-transparent transition duration-300 ease-out">
                                     {{ __('messages.front_web.signup') }}
                                 </a>
@@ -96,16 +96,16 @@
 
                 <div class="sm:flex items-center xl:gap-5 gap-3 xl:ps-5 hidden">
                     @if (getLoginUser())
-                        <a href="{{ route('app') . '/' }}"
+                        <a href="{{ url('/user/dashboard') }}"
                             class="flex justify-center items-center xl:text-base text-sm font-medium xl:px-8 px-6 py-2.5 text-center bg-primary text-white border border-primary rounded-full hover:text-primary hover:bg-transparent focus:text-primary focus:bg-transparent transition duration-300 ease-out">
                             {{ __('messages.front_web.dashboard') }}
                         </a>
                     @else
-                        <a href="{{ route('app') . '/login' }}"
+                        <a href="{{ url('/login') }}"
                             class="flex justify-center items-center xl:text-base text-sm font-medium xl:px-8 px-6 py-2.5 text-center bg-transparent text-primary border border-primary rounded-full hover:text-white hover:bg-primary focus:text-white focus:bg-primary transition duration-300 ease-out">
                             {{ __('messages.front_web.login') }}
                         </a>
-                        <a href="{{ route('app') . '/register' }}"
+                        <a href="{{ url('/register') }}"
                             class="flex justify-center items-center xl:text-base text-sm font-medium xl:px-8 px-6 py-2.5 text-center bg-primary text-white border border-primary rounded-full hover:text-primary hover:bg-transparent focus:text-primary focus:bg-transparent transition duration-300 ease-out">
                             {{ __('messages.front_web.signup') }}
                         </a>

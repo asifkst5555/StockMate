@@ -9,7 +9,7 @@ import {
     SubMenu,
 } from "react-pro-sidebar";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faAngleDown, faBars, faSearch, faStore } from "@fortawesome/free-solid-svg-icons";
+import { faAngleDown, faBars, faCheck, faSearch, faStore } from "@fortawesome/free-solid-svg-icons";
 import "react-pro-sidebar/dist/css/styles.css";
 import {
     getFormattedMessage,
@@ -19,7 +19,11 @@ import { useIntl } from "react-intl";
 import { ROLES, Tokens } from "../../constants";
 import { useDispatch, useSelector } from "react-redux";
 import { changeStore, fetchStore } from "../../store/action/storeAction";
-import { Dropdown, DropdownButton } from "react-bootstrap";
+import { Dropdown } from "react-bootstrap";
+import {
+    getSharedUnreadCount,
+    subscribeUnreadCount,
+} from "../notifications/notificationHelpers";
 
 const AsideMenu = (props) => {
     const {
@@ -37,9 +41,35 @@ const AsideMenu = (props) => {
     const intl = useIntl();
     const { id } = useParams();
     const [searchTerm, setSearchTerm] = useState("");
+    const [collapsedGroups, setCollapsedGroups] = useState({});
+    const toggleGroup = (groupName) => {
+        setCollapsedGroups((prev) => ({
+            ...prev,
+            [groupName]: !prev[groupName],
+        }));
+    };
     const updatedLanguage = localStorage.getItem(Tokens.UPDATED_LANGUAGE);
     const { loginUser, stores } = useSelector(state => state)
     const [selectedStore, setSelectedStore] = useState(null);
+    const [unreadNotificationCount, setUnreadNotificationCount] = useState(() =>
+        getSharedUnreadCount()
+    );
+
+    useEffect(() => {
+        const unsubscribe = subscribeUnreadCount((count) => {
+            setUnreadNotificationCount(count);
+        });
+        const handleSync = (e) => {
+            if (typeof e?.detail?.unreadCount === "number") {
+                setUnreadNotificationCount(e.detail.unreadCount);
+            }
+        };
+        window.addEventListener("stockmate:notifications-sync", handleSync);
+        return () => {
+            unsubscribe();
+            window.removeEventListener("stockmate:notifications-sync", handleSync);
+        };
+    }, []);
 
     useEffect(() => {
         updateMenu();
@@ -81,7 +111,7 @@ const AsideMenu = (props) => {
                 if (post.newRoute) {
                     const allrouth = post.newRoute.map((posts) => {
                         const postName = intl
-                            .formatMessage({ id: `${posts.title}` })
+                            .formatMessage({ id: `${posts.title}`, defaultMessage: posts.title })
                             .toLowerCase();
                         return postName.includes(searchTerm.toLowerCase());
                     });
@@ -89,7 +119,7 @@ const AsideMenu = (props) => {
                 } else {
                     const allrouth = post.subTitles.map((posts) => {
                         const postName = intl
-                            .formatMessage({ id: `${posts.title}` })
+                            .formatMessage({ id: `${posts.title}`, defaultMessage: posts.title })
                             .toLowerCase();
                         return postName.includes(searchTerm.toLowerCase());
                     });
@@ -97,7 +127,7 @@ const AsideMenu = (props) => {
                 }
             } else {
                 const postName = intl
-                    .formatMessage({ id: `${post.title}` })
+                    .formatMessage({ id: `${post.title}`, defaultMessage: post.title })
                     .toLowerCase();
                 return postName.includes(searchTerm.toLowerCase());
             }
@@ -267,42 +297,66 @@ const AsideMenu = (props) => {
 
                     {loginUser?.roles != ROLES.SUPER_ADMIN && !isMenuCollapse && (
                         <div className="sm-sidebar-store-bar">
-                            <DropdownButton
-                                id="store-dropdown"
-                                title={
-                                    <div className="d-flex align-items-center gap-2">
-                                        <FontAwesomeIcon icon={faStore} className="fs-1 text-primary" />
-                                        <div className="d-flex flex-column">
-                                            <span className="text-muted small text-start">{getFormattedMessage("store.header.name.title")}</span>
-                                            <span className="fw-semibold text-primary text-truncate store-name text-start">
-                                                {selectedStore ? selectedStore?.attributes?.name : ""}
-                                            </span>
-                                        </div>
-                                        <FontAwesomeIcon icon={faAngleDown} className="fs-4 text-secondary px-2" />
+                            <Dropdown className="sm-sidebar-store-dropdown store-dropdown w-100">
+                                <Dropdown.Toggle
+                                    as="button"
+                                    type="button"
+                                    id="store-dropdown"
+                                    className="sm-sidebar-store-toggle"
+                                    title={selectedStore ? selectedStore?.attributes?.name : ""}
+                                    aria-label={
+                                        selectedStore?.attributes?.name
+                                            ? `${getFormattedMessage("store.header.name.title")}: ${selectedStore.attributes.name}`
+                                            : getFormattedMessage("store.header.name.title")
+                                    }
+                                >
+                                    <span className="sm-sidebar-store-icon" aria-hidden="true">
+                                        <FontAwesomeIcon icon={faStore} />
+                                    </span>
+                                    <span className="sm-sidebar-store-copy">
+                                        <span className="sm-sidebar-store-label">
+                                            {getFormattedMessage("store.header.name.title")}
+                                        </span>
+                                        <span className="sm-sidebar-store-name store-name">
+                                            {selectedStore ? selectedStore?.attributes?.name : ""}
+                                        </span>
+                                    </span>
+                                    <span className="sm-sidebar-store-chevron" aria-hidden="true">
+                                        <FontAwesomeIcon icon={faAngleDown} />
+                                    </span>
+                                </Dropdown.Toggle>
+
+                                <Dropdown.Menu className="sm-sidebar-store-menu">
+                                    <div className="sm-sidebar-store-menu-head">
+                                        {getFormattedMessage("store.header.name.title")}
                                     </div>
-                                }
-                                variant=""
-                                className="py-0 m-0 store-dropdown rounded text-center fw-semibold w-100"
-                            >
-                                {stores
-                                    .filter((store) => store.attributes.status == 1)
-                                    .map((store, index) => (
-                                        <Dropdown.Item
-                                            key={index}
-                                            onClick={() => handleStore(store)}
-                                            className="py-1 px-4 fs-6 d-flex align-items-center gap-3"
-                                            active={false}
-                                        >
-                                            <input
-                                                type="radio"
-                                                name="store"
-                                                checked={selectedStore?.id == store.id}
-                                                onChange={() => handleStore(store)}
-                                            />
-                                            <span className={`mb-0 ${selectedStore?.id == store.id ? 'text-primary fw-semibold' : ''}`}>{store.attributes.name}</span>
-                                        </Dropdown.Item>
-                                    ))}
-                            </DropdownButton>
+                                    {stores
+                                        .filter((store) => store.attributes.status == 1)
+                                        .map((store, index) => {
+                                            const isSelected = selectedStore?.id == store.id;
+                                            return (
+                                                <Dropdown.Item
+                                                    key={store.id || index}
+                                                    as="button"
+                                                    type="button"
+                                                    onClick={() => handleStore(store)}
+                                                    className={`sm-sidebar-store-item${isSelected ? " is-active" : ""}`}
+                                                    active={false}
+                                                    title={store.attributes.name}
+                                                >
+                                                    <span className="sm-sidebar-store-item-name">
+                                                        {store.attributes.name}
+                                                    </span>
+                                                    {isSelected && (
+                                                        <span className="sm-sidebar-store-item-check" aria-hidden="true">
+                                                            <FontAwesomeIcon icon={faCheck} />
+                                                        </span>
+                                                    )}
+                                                </Dropdown.Item>
+                                            );
+                                        })}
+                                </Dropdown.Menu>
+                            </Dropdown>
                         </div>
                     )}
                 </SidebarHeader>
@@ -333,72 +387,39 @@ const AsideMenu = (props) => {
                     <Menu>
                         {filteredMenu.length ? (
                             filteredMenu.map((mainItems, index) => {
-                                if (loginUser.roles !== ROLES.ADMIN && mainItems.name === "store") return;
-                                if (loginUser.roles !== ROLES.ADMIN && mainItems.name === "payment-methods") return;
-                                return mainItems.newRoute ? (
+                                if (loginUser.roles !== ROLES.ADMIN && mainItems.name === "store") return null;
+                                if (loginUser.roles !== ROLES.ADMIN && mainItems.name === "payment-methods") return null;
+
+                                const prevGroup = index > 0 ? filteredMenu[index - 1]?.group : null;
+                                const showGroupHeader =
+                                    Boolean(mainItems.group) &&
+                                    mainItems.group !== prevGroup &&
+                                    !isMenuCollapse &&
+                                    !searchTerm;
+                                const isGroupCollapsed =
+                                    Boolean(mainItems.group) &&
+                                    !isMenuCollapse &&
+                                    !searchTerm &&
+                                    Boolean(collapsedGroups[mainItems.group]);
+
+                                const itemNode = mainItems.newRoute ? (
                                     <SubMenu
                                         key={index}
                                         title={intl.formatMessage({
                                             id: `${mainItems.title}`,
                                         })}
                                         className={
-                                            location.pathname ===
-                                                mainItems?.subPath
-                                                    ?.userSubPath ||
-                                            location.pathname ===
-                                                mainItems?.subPath
-                                                    ?.customerSubPath ||
-                                            location.pathname ===
-                                                mainItems?.subPath
-                                                    ?.suppliareSubPath ||
-                                            location.pathname ===
-                                                mainItems?.subPath
-                                                    ?.productsSubPath ||
-                                            location.pathname ===
-                                                mainItems?.subPath
-                                                    ?.categoriesSubPath ||
-                                            location.pathname ===
-                                                mainItems?.subPath
-                                                    ?.variationsSubPath ||
-                                            location.pathname ===
-                                                mainItems?.subPath
-                                                    ?.brandsSubPath ||
-                                            location.pathname ===
-                                                mainItems?.subPath
-                                                    ?.unitsSubPath ||
-                                            location.pathname ===
-                                                mainItems?.subPath
-                                                    ?.baseUnitsSubPath ||
-                                            location.pathname ===
-                                                mainItems?.subPath
-                                                    ?.barcodeSubPath ||
-                                            location.pathname ===
-                                                mainItems?.subPath
-                                                    ?.purchasesSubPath ||
-                                            location.pathname ===
-                                                mainItems?.subPath
-                                                    ?.purchaseReturnSubPath ||
-                                            location.pathname ===
-                                                mainItems?.subPath
-                                                    ?.salesSubPath ||
-                                            location.pathname ===
-                                                mainItems?.subPath
-                                                    ?.salesReturnSubPath ||
-                                            location.pathname ===
-                                                mainItems?.subPath
-                                                    ?.expensesSubPath ||
-                                            location.pathname ===
-                                                mainItems?.subPath
-                                                    ?.expenseCategoriesSubPath ||
-                                            location.pathname ===
-                                                mainItems?.subPath
-                                                    ?.emailTemplateSubPath ||
-                                            location.pathname ===
-                                                mainItems?.subPath
-                                                    ?.smsTemplateSubPath ||
-                                            location.pathname ===
-                                                mainItems?.subPath
-                                                    ?.smsApiSubPath
+                                            (mainItems?.subPath &&
+                                                Object.values(mainItems.subPath).some(
+                                                    (p) => location.pathname === p || (p && location.pathname.startsWith(p))
+                                                )) ||
+                                            (mainItems?.newRoute &&
+                                                mainItems.newRoute.some(
+                                                    (sub) =>
+                                                        location.pathname === sub.to ||
+                                                        location.pathname === sub.path ||
+                                                        (sub.to && location.pathname.startsWith(sub.to))
+                                                ))
                                                 ? "pro-active-sub myDIV"
                                                 : "myDIV"
                                         }
@@ -457,7 +478,7 @@ const AsideMenu = (props) => {
                                         )}
                                     </SubMenu>
                                 ) : (
-                                    mainItems.to !== "/app/user/pos" && (
+                                    mainItems.to !== "/user/pos" && (
                                         <MenuItem
                                             key={index}
                                             icon={mainItems.fontIcon}
@@ -538,13 +559,56 @@ const AsideMenu = (props) => {
                                                         id
                                             }
                                         >
-                                            <Link to={mainItems.to}>
-                                                {intl.formatMessage({
-                                                    id: `${mainItems.title}`,
-                                                })}
+                                            <Link
+                                                to={mainItems.to}
+                                                className={
+                                                    mainItems.isNotifications
+                                                        ? "d-flex align-items-center justify-content-between w-100 sm-sidebar-notif-link"
+                                                        : undefined
+                                                }
+                                            >
+                                                <span>
+                                                    {intl.formatMessage({
+                                                        id: `${mainItems.title}`,
+                                                        defaultMessage: mainItems.title,
+                                                    })}
+                                                </span>
+                                                {mainItems.isNotifications &&
+                                                    unreadNotificationCount > 0 && (
+                                                        <span
+                                                            className="badge rounded-pill bg-danger sm-sidebar-notif-badge"
+                                                            data-testid="sidebar-notif-unread-badge"
+                                                        >
+                                                            {unreadNotificationCount > 99
+                                                                ? "99+"
+                                                                : unreadNotificationCount}
+                                                        </span>
+                                                    )}
                                             </Link>
                                         </MenuItem>
                                     )
+                                );
+
+                                return (
+                                    <React.Fragment key={index}>
+                                        {showGroupHeader && (
+                                            <button
+                                                type="button"
+                                                className="sm-sadmin-nav-group"
+                                                onClick={() => toggleGroup(mainItems.group)}
+                                            >
+                                                <span>{mainItems.group}</span>
+                                                <FontAwesomeIcon
+                                                    icon={faAngleDown}
+                                                    style={{
+                                                        transform: isGroupCollapsed ? "rotate(-90deg)" : "rotate(0deg)",
+                                                        transition: "transform 0.15s ease",
+                                                    }}
+                                                />
+                                            </button>
+                                        )}
+                                        {!isGroupCollapsed && itemNode}
+                                    </React.Fragment>
                                 );
                             })
                         ) : (

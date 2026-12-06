@@ -266,7 +266,7 @@ describe("Phase C2 Batch 3B-1 — Return Redux Thunks (Awaitability & Error Load
         jest.clearAllMocks();
         apiConfig.patch.mockResolvedValueOnce({ data: { data: { id: 9 } } });
         expect(await editSaleReturn(9, { status: 1 }, navigate)(dispatch)).toBe(true);
-        expect(navigate).toHaveBeenCalledWith("/app/user/sale-return");
+        expect(navigate).toHaveBeenCalledWith("/user/sale-return");
         expect(dispatch).toHaveBeenCalledWith({ type: "SET_SAVING", payload: false });
 
         // addPurchaseReturn 422 failure
@@ -282,7 +282,7 @@ describe("Phase C2 Batch 3B-1 — Return Redux Thunks (Awaitability & Error Load
         jest.clearAllMocks();
         apiConfig.put.mockResolvedValueOnce({ data: { data: { id: 15 } } });
         expect(await editPurchaseReturn(15, { status: 2 }, navigate)(dispatch)).toBe(true);
-        expect(navigate).toHaveBeenCalledWith("/app/user/purchase-return");
+        expect(navigate).toHaveBeenCalledWith("/user/purchase-return");
         expect(dispatch).toHaveBeenCalledWith({ type: "SET_SAVING", payload: false });
 
         // deleteSaleReturn & deletePurchaseReturn awaitable results

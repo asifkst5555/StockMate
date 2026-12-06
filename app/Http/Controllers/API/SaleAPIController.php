@@ -94,6 +94,14 @@ class SaleAPIController extends AppBaseController
             $sales->where('payment_type', $request->get('payment_type'));
         }
 
+        $sales->with([
+            'user',
+            'customer',
+            'warehouse',
+            'saleItems.product.variationProduct.variationType',
+            'payments',
+        ]);
+
         $sales = $sales->paginate($perPage);
 
         SaleResource::usingWithCollection();
@@ -103,6 +111,13 @@ class SaleAPIController extends AppBaseController
 
     public function store(CreateSaleRequest $request)
     {
+        if (auth()->user()) {
+            app(\App\Services\Subscription\SubscriptionQuotaService::class)->assertCanCreate(
+                auth()->user(),
+                \App\Services\Subscription\SubscriptionQuotaService::RESOURCE_MONTHLY_SALES
+            );
+        }
+
         $input = $request->all();
         if (isset($input['payment_status']) && $input['payment_status'] != Sale::UNPAID) {
             $grand_total = floatval($input['grand_total'] ?? 0);
@@ -151,18 +166,25 @@ class SaleAPIController extends AppBaseController
                     ->header('X-Idempotency-Replayed', 'true');
             }
 
+            $this->dispatchSaleNotification($result['sale'], 'sale_completed');
             return $resource;
         }
 
         $sale = $this->saleRepository->storeSale($input);
         $cleanupHold();
+        $this->dispatchSaleNotification($sale, 'sale_completed');
 
         return new SaleResource($sale);
     }
 
     public function show($id): SaleResource
     {
-        $sale = $this->saleRepository->find($id);
+        $sale = $this->saleRepository->with([
+            'saleItems.product.variationProduct.variationType',
+            'customer',
+            'warehouse',
+            'payments',
+        ])->find($id);
 
         return new SaleResource($sale);
     }
@@ -238,8 +260,24 @@ class SaleAPIController extends AppBaseController
             if (File::exists(Storage::path('sales/barcode-' . $sale->reference_code . '.png'))) {
                 File::delete(Storage::path('sales/barcode-' . $sale->reference_code . '.png'));
             }
+            $saleRef = $sale->reference_code ?? ('#' . $sale->id);
+            $saleTenantId = $sale->tenant_id;
+            $saleTotal = (float) ($sale->grand_total ?? 0);
             $this->saleRepository->delete($sale->id);
             DB::commit();
+
+            app(\App\Services\NotificationService::class)->notify([
+                'tenant_id' => $saleTenantId,
+                'category' => \App\Models\SystemNotification::CATEGORY_SALES,
+                'event_type' => 'sale_deleted',
+                'priority' => \App\Models\SystemNotification::PRIORITY_HIGH,
+                'title' => 'Sale Deleted',
+                'message' => sprintf('Sale %s (total %s) was deleted and stock reversed.', $saleRef, number_format($saleTotal, 2)),
+                'action_url' => '/user/sales',
+                'entity_type' => 'sale',
+                'entity_id' => $id,
+                'required_permission' => 'manage_sale',
+            ]);
 
             return $this->sendSuccess('Sale Deleted successfully');
         } catch (\Illuminate\Database\Eloquent\ModelNotFoundException|\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {
@@ -258,18 +296,18 @@ class SaleAPIController extends AppBaseController
     public function pdfDownload(Sale $sale): JsonResponse
     {
         ini_set('memory_limit', '-1');
-        $sale = $sale->load('customer', 'saleItems.product', 'payments');
+        $sale = $sale->load('customer', 'saleItems.product.variationProduct.variationType', 'payments');
         $data = [];
         if (Storage::exists('pdf/Sale-' . $sale->reference_code . '.pdf')) {
             Storage::delete('pdf/Sale-' . $sale->reference_code . '.pdf');
         }
-        $companyLogo = getStoreLogo();
-
-        $companyLogo = (string) Image::make($companyLogo)->encode('data-url');
+        $companyLogo = encodeStoreLogoDataUrl();
 
         $taxes = Taxes::where('status', 1)->get();
 
-        $pdfViewPath = getLoginUserLanguage() == 'ar' ? 'pdf.ar.sale-pdf' : 'pdf.sale-pdf';
+        $lang = getLoginUserLanguage();
+        app()->setLocale($lang);
+        $pdfViewPath = $lang == 'ar' ? 'pdf.ar.sale-pdf' : 'pdf.sale-pdf';
         
         // Use helper function for PDF generation with Arabic support
         $pdfContent = generatePDF($pdfViewPath, compact('sale', 'companyLogo', 'taxes'));
@@ -279,9 +317,28 @@ class SaleAPIController extends AppBaseController
         return $this->sendResponse($data, 'pdf retrieved Successfully');
     }
 
+    private function dispatchSaleNotification(Sale $sale, string $eventType): void
+    {
+        $ref = $sale->reference_code ?? ('#' . $sale->id);
+        app(\App\Services\NotificationService::class)->notify([
+            'tenant_id' => $sale->tenant_id,
+            'category' => \App\Models\SystemNotification::CATEGORY_SALES,
+            'event_type' => $eventType,
+            'priority' => \App\Models\SystemNotification::PRIORITY_NORMAL,
+            'title' => 'New Sale Completed',
+            'message' => sprintf('Sale %s completed for %s.', $ref, number_format((float) ($sale->grand_total ?? 0), 2)),
+            'action_url' => '/user/sales/detail/' . $sale->id,
+            'entity_type' => 'sale',
+            'entity_id' => $sale->id,
+            'required_permission' => 'manage_sale',
+            'dedupe_key' => 'sale_completed:' . $sale->id,
+            'dedupe_minutes' => 5,
+        ]);
+    }
+
     public function saleInfo(Sale $sale): JsonResponse
     {
-        $sale = $sale->load('saleItems.product', 'warehouse', 'customer', 'payments');
+        $sale = $sale->load('saleItems.product.variationProduct.variationType', 'warehouse', 'customer', 'payments');
         $keyName = [
             'store_email',
             'store_name',
@@ -304,6 +361,14 @@ class SaleAPIController extends AppBaseController
         $sales = $this->saleRepository->whereHas('saleItems', function ($q) use ($productId) {
             $q->where('product_id', '=', $productId);
         })->with(['saleItems.product', 'customer']);
+
+        $sales->with([
+            'user',
+            'customer',
+            'warehouse',
+            'saleItems.product.variationProduct.variationType',
+            'payments',
+        ]);
 
         $sales = $sales->paginate($perPage);
 

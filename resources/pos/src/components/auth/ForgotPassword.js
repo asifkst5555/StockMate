@@ -36,9 +36,9 @@ const ForgotPassword = () => {
         }
         if (token) {
             if (loginUser.roles === ROLES.SUPER_ADMIN) {
-                navigate("/app/admin/dashboard")
+                navigate("/admin/dashboard")
             } else {
-                navigate("/app/user/dashboard");
+                navigate("/user/dashboard");
             }
         }
     }, [loginUser, forgotPassword]);
@@ -119,7 +119,7 @@ const ForgotPassword = () => {
                                         className='form-label'>{getFormattedMessage('globally.input.email.label')}:
                                         <span className='required' /></label>
                                     <Link
-                                        to='/app/login'
+                                        to='/login'
                                         className='link-info fs-6 text-decoration-none text-purple'
                                     >
                                         {getFormattedMessage('login-form.go-to-sign-in.label')}

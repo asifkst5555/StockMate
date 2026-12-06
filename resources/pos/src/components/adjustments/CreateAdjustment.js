@@ -22,7 +22,7 @@ const CreateAdjustment = (props) => {
 
     return (
         <MasterLayout>
-            <HeaderTitle title={getFormattedMessage('adjustments.create.title')} to='/app/user/adjustments'/>
+            <HeaderTitle title={getFormattedMessage('adjustments.create.title')} to='/user/adjustments'/>
             <AdjustmentForm addAdjustmentData={addAdjustmentData} warehouses={warehouses}/>
         </MasterLayout>
     )

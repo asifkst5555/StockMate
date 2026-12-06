@@ -19,7 +19,7 @@ const CreatePlan = (props) => {
   return (
     <MasterLayout>
       <TabTitle title={placeholderText('new.plan.title')} />
-      <HeaderTitle title={getFormattedMessage('new.plan.title')} to='/app/admin/plans' />
+      <HeaderTitle title={getFormattedMessage('new.plan.title')} to='/admin/plans' />
       <PlanForm createPlan={createPlanData}/>
     </MasterLayout>
   )

@@ -18,7 +18,7 @@ const CreateSupplier = (props) => {
 
     return (
         <MasterLayout>
-            <HeaderTitle title={getFormattedMessage('supplier.create.title')} to='/app/user/suppliers'/>
+            <HeaderTitle title={getFormattedMessage('supplier.create.title')} to='/user/suppliers'/>
             <SupplierForm addSupplierData={addSupplierData}/>
         </MasterLayout>
     )

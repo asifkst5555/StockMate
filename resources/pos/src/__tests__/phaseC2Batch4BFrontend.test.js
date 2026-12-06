@@ -191,7 +191,7 @@ describe("Phase C2 Batch 4B — Actions Awaitable Contract & Error Safety", () =
 
         const addResult = await store.dispatch(addAdjustment({ note: "test" }, navigate));
         expect(addResult).toBe(true);
-        expect(navigate).toHaveBeenCalledWith("/app/user/adjustments");
+        expect(navigate).toHaveBeenCalledWith("/user/adjustments");
         expect(store.getState().isSaving).toBe(false);
 
         apiConfig.patch.mockRejectedValueOnce({
@@ -213,7 +213,7 @@ describe("Phase C2 Batch 4B — Actions Awaitable Contract & Error Safety", () =
 
         const result = await store.dispatch(editTransfer(5, { status: 1 }, navigate));
         expect(result).toBe(true);
-        expect(navigate).toHaveBeenCalledWith("/app/user/transfers");
+        expect(navigate).toHaveBeenCalledWith("/user/transfers");
         const toasts = store.getState().toast;
         expect(
             toasts.some(

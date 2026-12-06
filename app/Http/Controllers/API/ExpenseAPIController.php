@@ -63,6 +63,19 @@ class ExpenseAPIController extends AppBaseController
         $input = $request->all();
         $expense = $this->expenseRepository->storeExpense($input);
 
+        app(\App\Services\NotificationService::class)->notify([
+            'tenant_id' => $expense->tenant_id,
+            'category' => \App\Models\SystemNotification::CATEGORY_FINANCE,
+            'event_type' => 'expense_created',
+            'priority' => \App\Models\SystemNotification::PRIORITY_NORMAL,
+            'title' => 'Expense Recorded',
+            'message' => sprintf('Expense "%s" (%s) was recorded.', $expense->title ?? ($expense->reference_code ?? '#' . $expense->id), number_format((float) ($expense->amount ?? 0), 2)),
+            'action_url' => '/user/expenses',
+            'entity_type' => 'expense',
+            'entity_id' => $expense->id,
+            'required_permission' => 'manage_expenses',
+        ]);
+
         return new ExpenseResource($expense);
     }
 

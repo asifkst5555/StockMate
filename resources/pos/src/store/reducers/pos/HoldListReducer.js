@@ -7,12 +7,18 @@ export default (state = {}, action) => {
         case holdListActionType.ADD_HOLD:
             return action.payload;
         case holdListActionType.DELETE_HOLD:
-            return state.filter(item => item.id !== action.payload);
+            return Array.isArray(state)
+                ? state.filter(item => item.id !== action.payload)
+                : state;
 
         case holdListActionType.EDIT_SALE:
-            return state.map(item => item.id === +action.payload.id ? action.payload : item);
+            return Array.isArray(state)
+                ? state.map(item => item.id === +action.payload.id ? action.payload : item)
+                : state;
         case holdListActionType.DELETE_SALE:
-            return state.filter(item => item.id !== action.payload);
+            return Array.isArray(state)
+                ? state.filter(item => item.id !== action.payload)
+                : state;
         default:
             return state;
     }

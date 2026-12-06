@@ -117,7 +117,7 @@ export const createPlan = (data, navigate) => async (dispatch) => {
                     text: getFormattedMessage("plan.success.create.message"),
                 })
             );
-            navigate("/app/admin/plans");
+            navigate("/admin/plans");
             dispatch(addInToTotalRecord(1));
             dispatch(setSavingButton(false));
         })
@@ -139,7 +139,7 @@ export const editPlan = (id, data, navigate) => async (dispatch) => {
                     text: getFormattedMessage("plan.success.edit.message"),
                 })
             );
-            navigate("/app/admin/plans");
+            navigate("/admin/plans");
             dispatch(setSavingButton(false));
         })
         .catch(({ response }) => {

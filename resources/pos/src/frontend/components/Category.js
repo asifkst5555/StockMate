@@ -12,7 +12,12 @@ const swiperParams = {
 };
 
 const Category = (props) => {
-    const {fetchAllProductCategories, productCategories, setCategory} = props;
+    const {
+        fetchAllProductCategories,
+        productCategories,
+        setCategory,
+        variant = 'horizontal',
+    } = props;
     const [productCategoryName, setProductCategoryName] = useState(0);
 
     useEffect(() => {
@@ -24,6 +29,39 @@ const Category = (props) => {
         setCategory(productCategory);
         setProductCategoryName(productCategory);
     };
+
+    if (variant === 'sidebar') {
+        return (
+            <aside className='pos-category-sidebar d-flex flex-column h-100' aria-label='Product Categories'>
+                <div className='pos-category-sidebar__header'>
+                    Categories
+                </div>
+                <div className='pos-category-sidebar__list'>
+                    <button
+                        type='button'
+                        className={`pos-category-sidebar__btn ${productCategoryName === 0 ? 'is-active' : ''}`}
+                        onClick={() => onSelectCategory(0)}
+                    >
+                        {getFormattedMessage('pos-all.categories.label')}
+                    </button>
+                    {productCategories &&
+                        productCategories.map((productCategory, index) => (
+                            <button
+                                key={productCategory.id || index}
+                                type='button'
+                                className={`pos-category-sidebar__btn ${
+                                    productCategoryName === productCategory.id ? 'is-active' : ''
+                                }`}
+                                onClick={() => onSelectCategory(productCategory.id)}
+                                title={productCategory.attributes.name}
+                            >
+                                {productCategory.attributes.name}
+                            </button>
+                        ))}
+                </div>
+            </aside>
+        );
+    }
 
     const categoryItem = productCategories && productCategories.map((productCategory, index) => {
         return (

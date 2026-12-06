@@ -71,6 +71,12 @@ class UserAPIController extends AppBaseController
             if (! isset($input['role_id'])) {
                 return $this->sendError('A valid non-administrative role is required.', 422);
             }
+            if ($actor) {
+                app(\App\Services\Subscription\SubscriptionQuotaService::class)->assertCanCreate(
+                    $actor,
+                    \App\Services\Subscription\SubscriptionQuotaService::RESOURCE_USERS
+                );
+            }
             $this->authService->assertRoleAssignableByTenantUser($actor, (int) $input['role_id']);
             $authorizedStoreIds = $this->authService->assertStoresAuthorized($actor, $input['stores'] ?? []);
             $input['stores'] = $authorizedStoreIds;
@@ -79,6 +85,19 @@ class UserAPIController extends AppBaseController
         }
 
         $user = $this->userRepository->storeUser($input);
+
+        app(\App\Services\NotificationService::class)->notify([
+            'tenant_id' => $actor?->tenant_id ?? $user->tenant_id,
+            'category' => \App\Models\SystemNotification::CATEGORY_USERS,
+            'event_type' => 'user_created',
+            'priority' => \App\Models\SystemNotification::PRIORITY_NORMAL,
+            'title' => 'New User Added',
+            'message' => sprintf('%s (%s) was added to the workspace.', trim($user->first_name . ' ' . $user->last_name), $user->email),
+            'action_url' => '/user/users',
+            'entity_type' => 'user',
+            'entity_id' => $user->id,
+            'required_permission' => 'manage_users',
+        ]);
 
         return new UserResource($user);
     }
@@ -264,10 +283,12 @@ class UserAPIController extends AppBaseController
 
         $userPermissions = $user->getAllPermissions()->pluck('name')->toArray();
 
-        $restrictedPermissions = app(\App\Services\PlanFeatureService::class)->getRestrictedPermissions($user);
+        $planFeatureService = app(\App\Services\PlanFeatureService::class);
+        $restrictedPermissions = $planFeatureService->getRestrictedPermissions($user);
         if (! empty($restrictedPermissions)) {
             $userPermissions = array_values(array_diff($userPermissions, $restrictedPermissions));
         }
+        $effectiveEntitlements = $planFeatureService->getEffectiveEntitlements($user);
 
         $composerFile = file_get_contents(base_path('composer.json'));
         $composerData = json_decode($composerFile, true);
@@ -285,6 +306,7 @@ class UserAPIController extends AppBaseController
         return $this->sendResponse([
             'store_name' => getActiveStoreName(),
             'permissions' => $userPermissions,
+            'entitlements' => $effectiveEntitlements,
             'version' => $currentVersion,
             'date_format' => $dateFormat,
             'store_modal' => $storeModal,

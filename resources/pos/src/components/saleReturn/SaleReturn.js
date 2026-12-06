@@ -50,7 +50,7 @@ const SaleReturn = (props) => {
 
     const goToEdit = (item) => {
         const id = item.id;
-        navigate("/app/user/sale-return/edit/" + id);
+        navigate("/user/sale-return/edit/" + id);
     };
 
     const onClickDeleteModel = (isDelete = null) => {
@@ -63,7 +63,7 @@ const SaleReturn = (props) => {
     };
 
     const goToDetailScreen = (id) => {
-        navigate("/app/user/sale-return/detail/" + id);
+        navigate("/user/sale-return/detail/" + id);
     };
 
     const itemsValue =
@@ -203,7 +203,7 @@ const SaleReturn = (props) => {
                 <ReactDataTable
                     columns={columns}
                     items={itemsValue}
-                    to="/app/user/sale-return/create"
+                    to="/user/sale-return/create"
                     isShowDateRangeField
                     onChange={onChange}
                     totalRows={totalRecord}

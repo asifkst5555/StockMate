@@ -23,6 +23,7 @@ import taxes from "../../shared/option-lists/taxType.json";
 import barcodes from "../../shared/option-lists/barcode.json";
 import ModelFooter from "../../shared/components/modelFooter";
 import ReactSelect from "../../shared/select/reactSelect";
+import ThemedSelect from "../../shared/select/ThemedSelect";
 import {
     productTypesOptions,
     taxMethodOptions,
@@ -40,8 +41,21 @@ import ReactMultiSelect from "../../shared/select/ReactMultiSelect";
 import BrandsForm from "../brands/BrandsForm";
 import ProductCategoryForm from "../productCategory/ProductCategoryForm";
 import ReactDatePicker from "../../shared/datepicker/ReactDatePicker";
+import useFormFieldConfig from "../../hooks/useFormFieldConfig";
+import { canViewProductCost } from "./productPriceHelpers";
+import {
+    PACK_SIZE_UNITS,
+    formatPackSizeLabel,
+} from "./productWarehouseStockHelpers";
+import { useProductTranslator } from "./productI18n";
+import {
+    isHishnaForcedPiecesStore,
+    findCanonicalPieceBaseUnit,
+    findCanonicalPieceUnit,
+} from "../../shared/hishnaPiecesUnitHelper";
 
 const ProductForm = (props) => {
+    const t = useProductTranslator();
     const {
         addProductData,
         warehouses,
@@ -64,12 +78,18 @@ const ProductForm = (props) => {
         productUnit,
         config,
         addBrand,
-        addProductCategory
+        addProductCategory,
+        initialCategoryId
     } = props;
 
     const dispatch = useDispatch();
     const navigate = useNavigate();
     const variations = useSelector((state) => state.variations);
+    const stores = useSelector((state) => state.stores);
+    const loginUser = useSelector((state) => state.loginUser);
+    const isHishnaForcedPieces = isHishnaForcedPiecesStore({ stores, loginUser });
+    const { isVisible, isRequired, getLabel, getHelpText } = useFormFieldConfig('product');
+    const showProductCost = canViewProductCost(config);
     const [productValue, setProductValue] = useState({
         date: new Date(),
         name: "",
@@ -80,6 +100,8 @@ const ProductForm = (props) => {
         product_unit: "",
         sale_unit: "",
         purchase_unit: "",
+        pack_size: "",
+        pack_size_unit: "g",
         sale_quantity_limit: "",
         notes: "",
         images: [],
@@ -99,6 +121,8 @@ const ProductForm = (props) => {
     const [singleProductTypeData, setSingleProductTypeData] = useState({
         product_cost: "",
         product_price: "",
+        showroom_price: "",
+        wholesale_price: "",
         stock_alert: "",
         order_tax: "",
         tax_type: "",
@@ -124,10 +148,68 @@ const ProductForm = (props) => {
     }, []);
 
     useEffect(() => {
-        if (singleProduct && productUnit) {
-            productUnitDropdown(productUnit[0]?.id);
+        if (singleProduct && productUnit && productUnit[0]?.id) {
+            productUnitDropdown(productUnit[0].id);
+            setProductValue((prev) => {
+                if (prev.product_unit && (prev.product_unit.value || prev.product_unit[0]?.value)) {
+                    return prev;
+                }
+                return {
+                    ...prev,
+                    product_unit: {
+                        value: productUnit[0].id,
+                        label: productUnit[0]?.attributes?.name || '',
+                    },
+                };
+            });
         }
-    }, []);
+    }, [productUnit?.[0]?.id]);
+
+    useEffect(() => {
+        if (!isHishnaForcedPieces || singleProduct) {
+            return;
+        }
+        const pieceBaseUnit = findCanonicalPieceBaseUnit(baseUnits);
+        if (pieceBaseUnit && !extractUnitId(productValue.product_unit)) {
+            productUnitDropdown(pieceBaseUnit.id);
+            setProductValue((prev) => {
+                if (extractUnitId(prev.product_unit)) {
+                    return prev;
+                }
+                return {
+                    ...prev,
+                    product_unit: {
+                        value: pieceBaseUnit.id,
+                        label: pieceBaseUnit?.attributes?.name || "piece",
+                    },
+                };
+            });
+        }
+    }, [isHishnaForcedPieces, singleProduct, baseUnits]);
+
+    useEffect(() => {
+        if (!isHishnaForcedPieces || singleProduct) {
+            return;
+        }
+        const pieceUnit = findCanonicalPieceUnit(productUnits);
+        if (
+            pieceUnit &&
+            (!extractUnitId(productValue.sale_unit) ||
+                !extractUnitId(productValue.purchase_unit))
+        ) {
+            const option = {
+                value: pieceUnit.id,
+                label: pieceUnit?.attributes?.name || "Piece",
+            };
+            setIsClearDropdown(true);
+            setIsDropdown(true);
+            setProductValue((prev) => ({
+                ...prev,
+                sale_unit: extractUnitId(prev.sale_unit) ? prev.sale_unit : option,
+                purchase_unit: extractUnitId(prev.purchase_unit) ? prev.purchase_unit : option,
+            }));
+        }
+    }, [isHishnaForcedPieces, singleProduct, productUnits]);
 
     useEffect(() => {
         if (productValue.variation !== "" && productValue.isEdit === false) {
@@ -161,11 +243,12 @@ const ProductForm = (props) => {
         taxes.filter((tax) => singleProduct[0].tax_type === tax.value);
 
     const newBarcode =
-        singleProduct &&
-        barcodes.filter(
-            (barcode) =>
-                singleProduct[0].barcode_symbol.toString() === barcode.value
-        );
+        singleProduct && singleProduct[0]?.barcode_symbol
+            ? barcodes.filter(
+                (barcode) =>
+                    singleProduct[0].barcode_symbol.toString() === barcode.value
+            )
+            : [];
     const disabled =
         multipleFiles.length !== 0
             ? false
@@ -175,7 +258,7 @@ const ProductForm = (props) => {
             singleProduct[0].product_unit &&
             productValue.barcode_symbol[0] &&
             productValue.barcode_symbol[0].value ===
-            singleProduct[0].barcode_symbol.toString() &&
+            singleProduct[0]?.barcode_symbol?.toString() &&
             singleProduct[0].name === productValue.name &&
             singleProduct[0].notes === productValue.notes &&
             singleProduct[0].product_price === productValue.product_price &&
@@ -187,15 +270,15 @@ const ProductForm = (props) => {
             productValue.order_tax &&
             singleProduct[0].quantity_limit ===
             productValue.sale_quantity_limit &&
-            singleProduct[0].brand_id.value === productValue.brand_id.value &&
+            singleProduct[0]?.brand_id?.value === productValue?.brand_id?.value &&
             newTax.length === productValue.tax_type.length &&
-            singleProduct[0].product_category_id.value ===
-            productValue.product_category_id.value &&
+            singleProduct[0]?.product_category_id?.value ===
+            productValue?.product_category_id?.value &&
             JSON.stringify(singleProduct[0].images.imageUrls) ===
             JSON.stringify(removedImage);
 
     const [selectedBrand] = useState(
-        singleProduct && singleProduct[0]
+        singleProduct && singleProduct[0] && singleProduct[0].brand_id
             ? [
                 {
                     label: singleProduct[0].brand_id.label,
@@ -238,6 +321,29 @@ const ProductForm = (props) => {
         });
 
     useEffect(() => {
+        if (
+            !singleProduct &&
+            initialCategoryId &&
+            !productValue.product_category_id &&
+            Array.isArray(productCategories) &&
+            productCategories.length > 0
+        ) {
+            const matched = productCategories.find(
+                (cat) => String(cat.id) === String(initialCategoryId)
+            );
+            if (matched) {
+                setProductValue((prev) => ({
+                    ...prev,
+                    product_category_id: {
+                        value: matched.id,
+                        label: matched.attributes?.name || matched.name || "",
+                    },
+                }));
+            }
+        }
+    }, [singleProduct, initialCategoryId, productCategories]);
+
+    useEffect(() => {
         if (singleProduct) {
             setProductValue({
                 name: singleProduct ? singleProduct[0].name : "",
@@ -263,6 +369,9 @@ const ProductForm = (props) => {
                     ? singleProduct[0].purchase_unit &&
                     singleProduct[0].purchase_unit
                     : "",
+                pack_size: singleProduct ? (singleProduct[0].pack_size ?? "") : "",
+                pack_size_unit: singleProduct ? (singleProduct[0].pack_size_unit || "g") : "g",
+                product_type: singleProduct ? singleProduct[0].product_type : "",
                 stock_alert: singleProduct
                     ? singleProduct[0].stock_alert
                         ? singleProduct[0].stock_alert
@@ -460,6 +569,8 @@ const ProductForm = (props) => {
                     variation_type: variationType?.label,
                     product_cost: "",
                     product_price: "",
+                    showroom_price: "",
+                    wholesale_price: "",
                     stock_alert: 0,
                     order_tax: 0,
                     tax_type: "",
@@ -488,6 +599,8 @@ const ProductForm = (props) => {
                         variation_type: newVariationType[0]?.label,
                         product_cost: "",
                         product_price: "",
+                        showroom_price: "",
+                        wholesale_price: "",
                         stock_alert: 0,
                         order_tax: 0,
                         tax_type: "",
@@ -534,6 +647,8 @@ const ProductForm = (props) => {
         }, {});
         variationTypesData.map((variationType) => {
             if (
+                showProductCost &&
+                isVisible("product_cost") &&
                 Object.keys(error).length <= 0 &&
                 (!variationType.product_cost ||
                     variationType.product_cost === "")
@@ -567,6 +682,7 @@ const ProductForm = (props) => {
             }
             else if (
                 Object.keys(error).length <= 0 &&
+                isVisible("product_price") &&
                 (!variationType.product_price ||
                     variationType.product_price === "")
             ) {
@@ -574,6 +690,24 @@ const ProductForm = (props) => {
                     getFormattedMessage(
                         "product.input.product-price.validate.label"
                     );
+            } else if (
+                Object.keys(error).length <= 0 &&
+                isVisible("showroom_price") &&
+                isRequired("showroom_price") &&
+                (!variationType.showroom_price ||
+                    variationType.showroom_price === "")
+            ) {
+                error[`${variationType.variation_type_id}_showroom_price`] =
+                    "Please enter showroom price";
+            } else if (
+                Object.keys(error).length <= 0 &&
+                isVisible("wholesale_price") &&
+                isRequired("wholesale_price") &&
+                (!variationType.wholesale_price ||
+                    variationType.wholesale_price === "")
+            ) {
+                error[`${variationType.variation_type_id}_wholesale_price`] =
+                    "Please enter wholesale price";
             } else if (
                 Object.keys(error).length <= 0 &&
                 (!variationType.tax_type || variationType.tax_type === "")
@@ -629,15 +763,24 @@ const ProductForm = (props) => {
             errorss["product_category_id"] = getFormattedMessage(
                 "product.input.product-category.validate.label"
             );
-        } else if (!productValue["brand_id"]) {
+        } else if (
+            isVisible('brand_id') &&
+            isRequired('brand_id') &&
+            !productValue["brand_id"]
+        ) {
             errorss["brand_id"] = getFormattedMessage(
                 "product.input.brand.validate.label"
             );
-        } else if (!productValue["barcode_symbol"]) {
+        } else if (
+            isVisible('barcode_symbol') &&
+            isRequired('barcode_symbol') &&
+            !productValue["barcode_symbol"]
+        ) {
             errorss["barcode_symbol"] = getFormattedMessage(
                 "product.input.barcode-symbology.validate.label"
             );
         } else if (
+            isVisible('barcode_symbol') &&
             productValue &&
             productValue["code"] &&
             productValue.barcode_symbol?.value == 2 &&
@@ -673,6 +816,7 @@ const ProductForm = (props) => {
         ) {
             errorss["sale_unit"] = "Purchase Unit and Sale Unit must match. Unit conversion is not currently supported.";
         } else if (
+            isVisible('notes') &&
             productValue["notes"] &&
             productValue["notes"].length > 100
         ) {
@@ -728,6 +872,8 @@ const ProductForm = (props) => {
                 validateVariationTypesData()
             ) {
             } else if (
+                showProductCost &&
+                isVisible("product_cost") &&
                 productValue.product_type.value === 1 &&
                 (!singleProductTypeData.product_cost ||
                     singleProductTypeData.product_cost === "")
@@ -737,12 +883,29 @@ const ProductForm = (props) => {
                 );
             } else if (
                 productValue.product_type.value === 1 &&
+                isVisible("product_price") &&
                 (!singleProductTypeData.product_price ||
                     singleProductTypeData.product_price === "")
             ) {
                 errorss["product_price"] = getFormattedMessage(
                     "product.input.product-price.validate.label"
                 );
+            } else if (
+                productValue.product_type.value === 1 &&
+                isVisible("showroom_price") &&
+                isRequired("showroom_price") &&
+                (!singleProductTypeData.showroom_price ||
+                    singleProductTypeData.showroom_price === "")
+            ) {
+                errorss["showroom_price"] = "Please enter showroom price";
+            } else if (
+                productValue.product_type.value === 1 &&
+                isVisible("wholesale_price") &&
+                isRequired("wholesale_price") &&
+                (!singleProductTypeData.wholesale_price ||
+                    singleProductTypeData.wholesale_price === "")
+            ) {
+                errorss["wholesale_price"] = "Please enter wholesale price";
             } else if (
                 productValue.product_type.value === 1 &&
                 (!singleProductTypeData.tax_type ||
@@ -854,6 +1017,13 @@ const ProductForm = (props) => {
         addProductCategory(productValue, setProductValue);
     };
 
+    const isSingleProduct =
+        Number(
+            singleProduct?.[0]?.product_type ??
+                productValue.product_type?.value ??
+                productValue.product_type
+        ) === 1;
+
     const prepareFormData = () => {
         const formData = new FormData();
         formData.append("name", productValue.name);
@@ -864,38 +1034,52 @@ const ProductForm = (props) => {
         formData.append("product_type", productValue.product_type?.value);
         formData.append(
             "product_category_id",
-            productValue.product_category_id.value
+            productValue.product_category_id?.value ?? productValue.product_category_id ?? ""
         );
-        formData.append("brand_id", productValue.brand_id.value);
-        if (productValue.barcode_symbol[0]) {
-            formData.append(
-                "barcode_symbol",
-                productValue.barcode_symbol[0].value
-            );
+        if (productValue.brand_id && productValue.brand_id.value) {
+            formData.append("brand_id", productValue.brand_id.value);
+        } else if (productValue.brand_id && (typeof productValue.brand_id === 'string' || typeof productValue.brand_id === 'number')) {
+            formData.append("brand_id", productValue.brand_id);
         } else {
-            formData.append(
-                "barcode_symbol",
-                productValue.barcode_symbol.value
-            );
+            formData.append("brand_id", "");
+        }
+        if (productValue.barcode_symbol) {
+            if (productValue.barcode_symbol[0]) {
+                formData.append(
+                    "barcode_symbol",
+                    productValue.barcode_symbol[0].value
+                );
+            } else if (productValue.barcode_symbol.value) {
+                formData.append(
+                    "barcode_symbol",
+                    productValue.barcode_symbol.value
+                );
+            } else {
+                formData.append(
+                    "barcode_symbol",
+                    productValue.barcode_symbol
+                );
+            }
         }
         formData.append(
             "product_unit",
-            productValue.product_unit && productValue.product_unit[0]
-                ? productValue.product_unit[0].value
-                : productValue.product_unit.value
+            extractUnitId(productValue.product_unit) || ""
         );
         formData.append(
             "sale_unit",
-            productValue.sale_unit && productValue.sale_unit[0]
-                ? productValue.sale_unit[0].value
-                : productValue.sale_unit.value
+            extractUnitId(productValue.sale_unit) || ""
         );
         formData.append(
             "purchase_unit",
-            productValue.purchase_unit && productValue.purchase_unit[0]
-                ? productValue.purchase_unit[0].value
-                : productValue.purchase_unit.value
+            extractUnitId(productValue.purchase_unit) || ""
         );
+        if (isSingleProduct) {
+            formData.append("pack_size", productValue.pack_size ?? "");
+            formData.append(
+                "pack_size_unit",
+                productValue.pack_size ? (productValue.pack_size_unit || "g") : ""
+            );
+        }
         formData.append(
             "quantity_limit",
             productValue.sale_quantity_limit
@@ -922,14 +1106,30 @@ const ProductForm = (props) => {
 
             if (productValue.product_type.value === 1) {
                 formData.append("code", productValue.code);
-                formData.append(
-                    "product_cost",
-                    singleProductTypeData.product_cost
-                );
-                formData.append(
-                    "product_price",
-                    singleProductTypeData.product_price
-                );
+                if (showProductCost && isVisible("product_cost")) {
+                    formData.append(
+                        "product_cost",
+                        singleProductTypeData.product_cost
+                    );
+                }
+                if (isVisible("product_price")) {
+                    formData.append(
+                        "product_price",
+                        singleProductTypeData.product_price
+                    );
+                }
+                if (isVisible("showroom_price")) {
+                    formData.append(
+                        "showroom_price",
+                        singleProductTypeData.showroom_price ?? ""
+                    );
+                }
+                if (isVisible("wholesale_price")) {
+                    formData.append(
+                        "wholesale_price",
+                        singleProductTypeData.wholesale_price ?? ""
+                    );
+                }
                 formData.append(
                     "stock_alert",
                     singleProductTypeData.stock_alert
@@ -1090,45 +1290,53 @@ const ProductForm = (props) => {
                                             </Button>}
                                         </InputGroup>
                                     </div>
-                                    <div className="col-md-6 mb-3">
-                                        <InputGroup className="flex-nowrap dropdown-side-btn">
-                                            <ReactSelect
-                                                title={getFormattedMessage(
-                                                    "brand.title"
-                                                )}
-                                                placeholder={placeholderText(
-                                                    "product.input.brand.placeholder.label"
-                                                )}
-                                                defaultValue={selectedBrand}
-                                                errors={errors["brand_id"]}
-                                                data={brands}
-                                                onChange={onBrandChange}
-                                                value={productValue.brand_id}
-                                            />
+                                    {isVisible('brand_id') && (
+                                        <div className="col-md-6 mb-3">
+                                            <InputGroup className="flex-nowrap dropdown-side-btn">
+                                                <ReactSelect
+                                                    title={getLabel('brand_id', getFormattedMessage("brand.title"))}
+                                                    placeholder={placeholderText("product.input.brand.placeholder.label")}
+                                                    defaultValue={selectedBrand}
+                                                    errors={errors["brand_id"]}
+                                                    data={brands}
+                                                    onChange={onBrandChange}
+                                                    value={productValue.brand_id}
+                                                    isRequired={!isRequired('brand_id')}
+                                                />
 
-                                            {config?.includes("manage_brands") && <Button
-                                                onClick={() => setBrandModel(true)}
-                                                className="position-absolute model-dtn"
-                                            >
-                                                <FontAwesomeIcon icon={faPlus} />
-                                            </Button>}
-                                        </InputGroup>
-                                    </div>
-                                    <div className="col-md-6 mb-3">
-                                        <ReactSelect
-                                            title={getFormattedMessage(
-                                                "product.input.barcode-symbology.label"
+                                                {config?.includes("manage_brands") && <Button
+                                                    onClick={() => setBrandModel(true)}
+                                                    className="position-absolute model-dtn"
+                                                >
+                                                    <FontAwesomeIcon icon={faPlus} />
+                                                </Button>}
+                                            </InputGroup>
+                                            {getHelpText('brand_id') && (
+                                                <small className="text-muted d-block mt-1 fs-8">
+                                                    {getHelpText('brand_id')}
+                                                </small>
                                             )}
-                                            placeholder={placeholderText(
-                                                "product.input.barcode-symbology.placeholder.label"
+                                        </div>
+                                    )}
+                                    {isVisible('barcode_symbol') && (
+                                        <div className="col-md-6 mb-3">
+                                            <ReactSelect
+                                                title={getLabel('barcode_symbol', getFormattedMessage("product.input.barcode-symbology.label"))}
+                                                placeholder={placeholderText("product.input.barcode-symbology.placeholder.label")}
+                                                defaultValue={selectedBarcode}
+                                                errors={errors["barcode_symbol"]}
+                                                data={barcodes}
+                                                onChange={onBarcodeChange}
+                                                value={productValue.barcode_symbol}
+                                                isRequired={!isRequired('barcode_symbol')}
+                                            />
+                                            {getHelpText('barcode_symbol') && (
+                                                <small className="text-muted d-block mt-1 fs-8">
+                                                    {getHelpText('barcode_symbol')}
+                                                </small>
                                             )}
-                                            defaultValue={selectedBarcode}
-                                            errors={errors["barcode_symbol"]}
-                                            data={barcodes}
-                                            onChange={onBarcodeChange}
-                                            value={productValue.barcode_symbol}
-                                        />
-                                    </div>
+                                        </div>
+                                    )}
                                     <div className="col-md-6 mb-3">
                                         <InputGroup className="flex-nowrap dropdown-side-btn">
                                             <ReactSelect
@@ -1201,6 +1409,95 @@ const ProductForm = (props) => {
                                             onChange={handlePurchaseUnitChange}
                                         />
                                     </div>
+                                    {isSingleProduct && (
+                                        <div className="col-md-12 mb-3">
+                                            <div
+                                                className="p-3 rounded border"
+                                                style={{ backgroundColor: "#fffaf5", borderColor: "#fed7aa" }}
+                                                data-testid="single-product-pack-size-section"
+                                            >
+                                                <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                                                    <span className="fw-semibold text-gray-800">
+                                                        {t("product.pack-size.section.title", "Pack Size / Net Weight (Optional)")}
+                                                    </span>
+                                                    {formatPackSizeLabel(
+                                                        productValue.pack_size,
+                                                        productValue.pack_size_unit
+                                                    ) && (
+                                                        <span
+                                                            className="badge"
+                                                            style={{
+                                                                backgroundColor: "#fff7ed",
+                                                                color: "#c2410c",
+                                                                border: "1px solid #fed7aa",
+                                                            }}
+                                                            data-testid="pack-size-preview-label"
+                                                        >
+                                                            {t("product.pack-size.display.label", "Display Label")}:{" "}
+                                                            {formatPackSizeLabel(
+                                                                productValue.pack_size,
+                                                                productValue.pack_size_unit
+                                                            )}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                <div className="row g-3">
+                                                    <div className="col-md-4">
+                                                        <label
+                                                            htmlFor="product-pack-size-input"
+                                                            className="form-label small"
+                                                        >
+                                                            {t("product.pack-size.label", "Pack Size")}
+                                                        </label>
+                                                        <input
+                                                            id="product-pack-size-input"
+                                                            type="number"
+                                                            min="0"
+                                                            step="any"
+                                                            name="pack_size"
+                                                            className="form-control"
+                                                            placeholder={t("product.pack-size.placeholder", "e.g. 100, 250, 1000")}
+                                                            value={productValue.pack_size ?? ""}
+                                                            onChange={(e) => {
+                                                                const nextPackSize = e.target.value;
+                                                                setProductValue((prev) => ({
+                                                                    ...prev,
+                                                                    pack_size: nextPackSize,
+                                                                }));
+                                                            }}
+                                                        />
+                                                    </div>
+                                                    <div className="col-md-4">
+                                                        <label
+                                                            htmlFor="product-pack-size-unit"
+                                                            className="form-label small"
+                                                        >
+                                                            {t("product.pack-size.unit.label", "Pack Size Unit")}
+                                                        </label>
+                                                        <ThemedSelect
+                                                            inputId="product-pack-size-unit"
+                                                            value={productValue.pack_size_unit || "g"}
+                                                            options={PACK_SIZE_UNITS}
+                                                            isSearchable={false}
+                                                            isClearable={false}
+                                                            onChange={(val) => {
+                                                                const nextPackUnit = val || "g";
+                                                                setProductValue((prev) => ({
+                                                                    ...prev,
+                                                                    pack_size_unit: nextPackUnit,
+                                                                }));
+                                                            }}
+                                                        />
+                                                    </div>
+                                                    <div className="col-md-4 d-flex align-items-end">
+                                                        <small className="text-muted">
+                                                            {t("product.pack-size.helper", "Descriptive label shown on POS cards & search. Does not multiply stock quantities.")}
+                                                        </small>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    )}
                                     <div className="col-md-6 mb-3">
                                         <div className="col-md-12 mb-3">
                                             <label className="form-label">
@@ -1251,46 +1548,50 @@ const ProductForm = (props) => {
                                             </span>
                                         </div>
                                     </div>
-                                    <div className="col-md-6 mb-3">
-                                        <label className="form-label">
-                                            {getFormattedMessage(
-                                                "globally.input.note.label"
+                                    {isVisible('notes') && (
+                                        <div className="col-md-6 mb-3">
+                                            <label className="form-label">
+                                                {getLabel('notes', getFormattedMessage("globally.input.note.label"))}:{" "}
+                                            </label>
+                                            {isRequired('notes') && <span className='required' />}
+                                            <textarea
+                                                className="form-control product-notes"
+                                                name="notes"
+                                                rows={3}
+                                                placeholder={placeholderText(
+                                                    "globally.input.note.placeholder.label"
+                                                )}
+                                                onChange={(e) => onChangeInput(e)}
+                                                value={
+                                                    productValue.notes
+                                                        ? productValue.notes ===
+                                                            "null"
+                                                            ? ""
+                                                            : productValue.notes
+                                                        : ""
+                                                }
+                                            />
+                                            {getHelpText('notes') && (
+                                                <small className="text-muted d-block mt-1 fs-8">
+                                                    {getHelpText('notes')}
+                                                </small>
                                             )}
-                                            :{" "}
-                                        </label>
-                                        <textarea
-                                            className="form-control product-notes"
-                                            name="notes"
-                                            rows={3}
-                                            placeholder={placeholderText(
-                                                "globally.input.note.placeholder.label"
-                                            )}
-                                            onChange={(e) => onChangeInput(e)}
-                                            value={
-                                                productValue.notes
-                                                    ? productValue.notes ===
-                                                        "null"
-                                                        ? ""
-                                                        : productValue.notes
-                                                    : ""
-                                            }
-                                        />
-                                        <span className="text-danger d-block fw-400 fs-small mt-2">
-                                            {errors["notes"]
-                                                ? errors["notes"]
-                                                : null}
-                                        </span>
-                                    </div>
+                                            <span className="text-danger d-block fw-400 fs-small mt-2">
+                                                {errors["notes"]
+                                                    ? errors["notes"]
+                                                    : null}
+                                            </span>
+                                        </div>
+                                    )}
                                 </div>
                             </div>
                         </div>
                         <div className="col-xl-4">
-                            <div className="card">
-                                <label className="form-label">
+                            <div className="card sm-product-media-card p-4 mb-4">
+                                <label className="form-label fw-bold text-gray-900 mb-2">
                                     {getFormattedMessage(
                                         "product.input.multiple-image.label"
                                     )}
-                                    :{" "}
                                 </label>
                                 <MultipleImage
                                     product={singleProduct}
@@ -1301,14 +1602,13 @@ const ProductForm = (props) => {
                             {singleProduct ? (
                                 ""
                             ) : (
-                                <div>
+                                <div className="card sm-product-media-card p-4">
                                     <div className="col-md-12 mb-3">
-                                        <h1 className={"text-center"}>
+                                        <h5 className="fw-bold text-gray-900 mb-0">
                                             {getFormattedMessage(
                                                 "add-stock.title"
-                                            )}{" "}
-                                            :{" "}
-                                        </h1>
+                                            )}
+                                        </h5>
                                     </div>
                                     <div className="col-md-12 mb-3">
                                         <ReactSelect
@@ -1465,14 +1765,16 @@ const ProductForm = (props) => {
                             !singleProduct &&
                             productValue.product_type?.value === 1 ? (
                             <div className="row border-top pt-3">
+                                {showProductCost && isVisible("product_cost") && (
                                 <div className="col-md-3 mb-3">
                                     <label className="form-label">
-                                        {getFormattedMessage(
-                                            "product.input.product-cost.label"
+                                        {getLabel(
+                                            "product_cost",
+                                            getFormattedMessage("product.input.product-cost.label")
                                         )}
                                         :{" "}
                                     </label>
-                                    <span className="required" />
+                                    {isRequired("product_cost") && <span className="required" />}
                                     <InputGroup>
                                         <input
                                             type="text"
@@ -1504,14 +1806,17 @@ const ProductForm = (props) => {
                                             : null}
                                     </span>
                                 </div>
+                                )}
+                                {isVisible("product_price") && (
                                 <div className="col-md-3 mb-3">
                                     <label className="form-label">
-                                        {getFormattedMessage(
-                                            "product.input.product-price.label"
-                                        )}
-                                        :{" "}
+                                        {getLabel(
+                                            "product_price",
+                                            getFormattedMessage("product.input.product-price.label")
+                                        )}{" "}
+                                        (MRP):{" "}
                                     </label>
-                                    <span className="required" />
+                                    {isRequired("product_price") && <span className="required" />}
                                     <InputGroup>
                                         <input
                                             type="text"
@@ -1543,46 +1848,91 @@ const ProductForm = (props) => {
                                             : null}
                                     </span>
                                 </div>
+                                )}
+                                {isVisible("showroom_price") && (
                                 <div className="col-md-3 mb-3">
                                     <label className="form-label">
-                                        {getFormattedMessage(
-                                            "dashboard.stockAlert.title"
-                                        )}
-                                        :{" "}
+                                        {getLabel("showroom_price", "Showroom Price")}:{" "}
                                     </label>
-                                    <input
-                                        type="number"
-                                        name="stock_alert"
-                                        className="form-control"
-                                        placeholder={placeholderText(
-                                            "product.input.stock-alert.placeholder.label"
-                                        )}
-                                        onKeyPress={(event) =>
-                                            decimalValidate(event)
-                                        }
-                                        onChange={(e) =>
-                                            onSingleProductDataChange(e)
-                                        }
-                                        value={
-                                            singleProductTypeData.stock_alert
-                                        }
-                                        min={0}
-                                    />
-                                </div>
-                                <div className="col-md-3 mb-3">
-                                    <label className="form-label">
-                                        {getFormattedMessage(
-                                            "globally.detail.order.tax"
-                                        )}
-                                        :{" "}
-                                    </label>
+                                    {isRequired("showroom_price") && <span className="required" />}
                                     <InputGroup>
                                         <input
                                             type="text"
-                                            name="order_tax"
+                                            name="showroom_price"
+                                            min={0}
+                                            className="form-control"
+                                            placeholder="Enter Showroom Price"
+                                            onKeyPress={(event) =>
+                                                decimalValidate(event)
+                                            }
+                                            onChange={(e) =>
+                                                onSingleProductDataChange(e)
+                                            }
+                                            value={
+                                                singleProductTypeData.showroom_price
+                                            }
+                                        />
+                                        <InputGroup.Text>
+                                            {frontSetting.value &&
+                                                frontSetting.value
+                                                    .currency_symbol}
+                                        </InputGroup.Text>
+                                    </InputGroup>
+                                    <span className="text-danger d-block fw-400 fs-small mt-2">
+                                        {errors["showroom_price"]
+                                            ? errors["showroom_price"]
+                                            : null}
+                                    </span>
+                                </div>
+                                )}
+                                {isVisible("wholesale_price") && (
+                                <div className="col-md-3 mb-3">
+                                    <label className="form-label">
+                                        {getLabel("wholesale_price", "Wholesale Price")}:{" "}
+                                    </label>
+                                    {isRequired("wholesale_price") && <span className="required" />}
+                                    <InputGroup>
+                                        <input
+                                            type="text"
+                                            name="wholesale_price"
+                                            min={0}
+                                            className="form-control"
+                                            placeholder="Enter Wholesale Price"
+                                            onKeyPress={(event) =>
+                                                decimalValidate(event)
+                                            }
+                                            onChange={(e) =>
+                                                onSingleProductDataChange(e)
+                                            }
+                                            value={
+                                                singleProductTypeData.wholesale_price
+                                            }
+                                        />
+                                        <InputGroup.Text>
+                                            {frontSetting.value &&
+                                                frontSetting.value
+                                                    .currency_symbol}
+                                        </InputGroup.Text>
+                                    </InputGroup>
+                                    <span className="text-danger d-block fw-400 fs-small mt-2">
+                                        {errors["wholesale_price"]
+                                            ? errors["wholesale_price"]
+                                            : null}
+                                    </span>
+                                </div>
+                                )}
+                                {isVisible('stock_alert') && (
+                                    <div className="col-md-3 mb-3">
+                                        <label className="form-label">
+                                            {getLabel('stock_alert', getFormattedMessage("dashboard.stockAlert.title"))}:{" "}
+                                        </label>
+                                        {isRequired('stock_alert') && <span className='required' />}
+                                        <input
+                                            type="number"
+                                            name="stock_alert"
                                             className="form-control"
                                             placeholder={placeholderText(
-                                                "product.input.order-tax.placeholder.label"
+                                                "product.input.stock-alert.placeholder.label"
                                             )}
                                             onKeyPress={(event) =>
                                                 decimalValidate(event)
@@ -1590,39 +1940,83 @@ const ProductForm = (props) => {
                                             onChange={(e) =>
                                                 onSingleProductDataChange(e)
                                             }
-                                            min={0}
-                                            pattern="[0-9]*"
                                             value={
-                                                singleProductTypeData.order_tax
+                                                singleProductTypeData.stock_alert
                                             }
+                                            min={0}
                                         />
-                                        <InputGroup.Text>%</InputGroup.Text>
-                                    </InputGroup>
-                                    <span className="text-danger d-block fw-400 fs-small mt-2">
-                                        {errors["order_tax"]
-                                            ? errors["order_tax"]
-                                            : null}
-                                    </span>
-                                </div>
-                                <div className="col-md-3 mb-3">
-                                    <ReactSelect
-                                        title={getFormattedMessage(
-                                            "product.input.tax-type.label"
+                                        {getHelpText('stock_alert') && (
+                                            <small className="text-muted d-block mt-1 fs-8">
+                                                {getHelpText('stock_alert')}
+                                            </small>
                                         )}
-                                        multiLanguageOption={
-                                            taxTypeFilterOptions
-                                        }
-                                        value={singleProductTypeData.tax_type}
-                                        onChange={(data) =>
-                                            onTaxTypeChange(data)
-                                        }
-                                        errors={errors["tax_type"]}
-                                        defaultValue={defaultTaxType}
-                                        placeholder={placeholderText(
-                                            "product.input.tax-type.placeholder.label"
+                                    </div>
+                                )}
+                                {isVisible('order_tax') && (
+                                    <div className="col-md-3 mb-3">
+                                        <label className="form-label">
+                                            {getLabel('order_tax', getFormattedMessage("globally.detail.order.tax"))}:{" "}
+                                        </label>
+                                        {isRequired('order_tax') && <span className='required' />}
+                                        <InputGroup>
+                                            <input
+                                                type="text"
+                                                name="order_tax"
+                                                className="form-control"
+                                                placeholder={placeholderText(
+                                                    "product.input.order-tax.placeholder.label"
+                                                )}
+                                                onKeyPress={(event) =>
+                                                    decimalValidate(event)
+                                                }
+                                                onChange={(e) =>
+                                                    onSingleProductDataChange(e)
+                                                }
+                                                min={0}
+                                                pattern="[0-9]*"
+                                                value={
+                                                    singleProductTypeData.order_tax
+                                                }
+                                            />
+                                            <InputGroup.Text>%</InputGroup.Text>
+                                        </InputGroup>
+                                        {getHelpText('order_tax') && (
+                                            <small className="text-muted d-block mt-1 fs-8">
+                                                {getHelpText('order_tax')}
+                                            </small>
                                         )}
-                                    />
-                                </div>
+                                        <span className="text-danger d-block fw-400 fs-small mt-2">
+                                            {errors["order_tax"]
+                                                ? errors["order_tax"]
+                                                : null}
+                                        </span>
+                                    </div>
+                                )}
+                                {isVisible('tax_type') && (
+                                    <div className="col-md-3 mb-3">
+                                        <ReactSelect
+                                            title={getLabel('tax_type', getFormattedMessage("product.input.tax-type.label"))}
+                                            multiLanguageOption={
+                                                taxTypeFilterOptions
+                                            }
+                                            value={singleProductTypeData.tax_type}
+                                            onChange={(data) =>
+                                                onTaxTypeChange(data)
+                                            }
+                                            errors={errors["tax_type"]}
+                                            defaultValue={defaultTaxType}
+                                            placeholder={placeholderText(
+                                                "product.input.tax-type.placeholder.label"
+                                            )}
+                                            isRequired={!isRequired('tax_type')}
+                                        />
+                                        {getHelpText('tax_type') && (
+                                            <small className="text-muted d-block mt-1 fs-8">
+                                                {getHelpText('tax_type')}
+                                            </small>
+                                        )}
+                                    </div>
+                                )}
                                 {!singleProduct && (
                                     <div className="col-md-3 mb-3">
                                         <label className="form-label">
@@ -1683,14 +2077,16 @@ const ProductForm = (props) => {
                                             readOnly
                                         />
                                     </div>
+                                    {showProductCost && isVisible("product_cost") && (
                                     <div className="col-md-3 mb-3">
                                         <label className="form-label">
-                                            {getFormattedMessage(
-                                                "product.input.product-cost.label"
+                                            {getLabel(
+                                                "product_cost",
+                                                getFormattedMessage("product.input.product-cost.label")
                                             )}
                                             :{" "}
                                         </label>
-                                        <span className="required" />
+                                        {isRequired("product_cost") && <span className="required" />}
                                         <InputGroup>
                                             <input
                                                 type="text"
@@ -1727,6 +2123,7 @@ const ProductForm = (props) => {
                                                 : null}
                                         </span>
                                     </div>
+                                    )}
                                     <div className="col-md-3 mb-3">
                                         <label className="form-label">
                                             {getFormattedMessage("sku.barcode.title")}:{" "}
@@ -1768,14 +2165,16 @@ const ProductForm = (props) => {
                                                 : null}
                                         </span>
                                     </div>
+                                    {isVisible("product_price") && (
                                     <div className="col-md-3 mb-3">
                                         <label className="form-label">
-                                            {getFormattedMessage(
-                                                "product.input.product-price.label"
-                                            )}
-                                            :{" "}
+                                            {getLabel(
+                                                "product_price",
+                                                getFormattedMessage("product.input.product-price.label")
+                                            )}{" "}
+                                            (MRP):{" "}
                                         </label>
-                                        <span className="required" />
+                                        {isRequired("product_price") && <span className="required" />}
                                         <InputGroup>
                                             <input
                                                 type="text"
@@ -1812,47 +2211,93 @@ const ProductForm = (props) => {
                                                 : null}
                                         </span>
                                     </div>
+                                    )}
+                                    {isVisible("showroom_price") && (
                                     <div className="col-md-3 mb-3">
                                         <label className="form-label">
-                                            {getFormattedMessage(
-                                                "dashboard.stockAlert.title"
-                                            )}
-                                            :{" "}
+                                            {getLabel("showroom_price", "Showroom Price")}:{" "}
                                         </label>
-                                        <input
-                                            type="number"
-                                            name="stock_alert"
-                                            className="form-control"
-                                            placeholder={placeholderText(
-                                                "product.input.stock-alert.placeholder.label"
-                                            )}
-                                            onKeyPress={(event) =>
-                                                decimalValidate(event)
-                                            }
-                                            onChange={(e) =>
-                                                onChangeVariationTypesData(
-                                                    e,
-                                                    variation.variation_type_id
-                                                )
-                                            }
-                                            value={variation.stock_alert}
-                                            min={0}
-                                        />
-                                    </div>
-                                    <div className="col-md-3 mb-3">
-                                        <label className="form-label">
-                                            {getFormattedMessage(
-                                                "globally.detail.order.tax"
-                                            )}
-                                            :{" "}
-                                        </label>
+                                        {isRequired("showroom_price") && <span className="required" />}
                                         <InputGroup>
                                             <input
                                                 type="text"
-                                                name="order_tax"
+                                                name="showroom_price"
+                                                min={0}
+                                                className="form-control"
+                                                placeholder="Enter Showroom Price"
+                                                onKeyPress={(event) =>
+                                                    decimalValidate(event)
+                                                }
+                                                onChange={(e) =>
+                                                    onChangeVariationTypesData(
+                                                        e,
+                                                        variation.variation_type_id
+                                                    )
+                                                }
+                                                value={variation.showroom_price ?? ""}
+                                            />
+                                            <InputGroup.Text>
+                                                {frontSetting.value &&
+                                                    frontSetting.value
+                                                        .currency_symbol}
+                                            </InputGroup.Text>
+                                        </InputGroup>
+                                        <span className="text-danger d-block fw-400 fs-small mt-2">
+                                            {errors[`${variation.variation_type_id}_showroom_price`]
+                                                ? errors[`${variation.variation_type_id}_showroom_price`]
+                                                : null}
+                                        </span>
+                                    </div>
+                                    )}
+                                    {isVisible("wholesale_price") && (
+                                    <div className="col-md-3 mb-3">
+                                        <label className="form-label">
+                                            {getLabel("wholesale_price", "Wholesale Price")}:{" "}
+                                        </label>
+                                        {isRequired("wholesale_price") && <span className="required" />}
+                                        <InputGroup>
+                                            <input
+                                                type="text"
+                                                name="wholesale_price"
+                                                min={0}
+                                                className="form-control"
+                                                placeholder="Enter Wholesale Price"
+                                                onKeyPress={(event) =>
+                                                    decimalValidate(event)
+                                                }
+                                                onChange={(e) =>
+                                                    onChangeVariationTypesData(
+                                                        e,
+                                                        variation.variation_type_id
+                                                    )
+                                                }
+                                                value={variation.wholesale_price ?? ""}
+                                            />
+                                            <InputGroup.Text>
+                                                {frontSetting.value &&
+                                                    frontSetting.value
+                                                        .currency_symbol}
+                                            </InputGroup.Text>
+                                        </InputGroup>
+                                        <span className="text-danger d-block fw-400 fs-small mt-2">
+                                            {errors[`${variation.variation_type_id}_wholesale_price`]
+                                                ? errors[`${variation.variation_type_id}_wholesale_price`]
+                                                : null}
+                                        </span>
+                                    </div>
+                                    )}
+                                    {isVisible('stock_alert') && (
+                                        <div className="col-md-3 mb-3">
+                                            <label className="form-label">
+                                                {getLabel('stock_alert', getFormattedMessage("dashboard.stockAlert.title"))}:{" "}
+                                            </label>
+                                            {isRequired('stock_alert') && <span className='required' />}
+                                            <input
+                                                type="number"
+                                                name="stock_alert"
                                                 className="form-control"
                                                 placeholder={placeholderText(
-                                                    "product.input.order-tax.placeholder.label"
+                                                    "product.input.stock-alert.placeholder.label"
                                                 )}
                                                 onKeyPress={(event) =>
                                                     decimalValidate(event)
@@ -1863,48 +2308,78 @@ const ProductForm = (props) => {
                                                         variation.variation_type_id
                                                     )
                                                 }
+                                                value={variation.stock_alert}
                                                 min={0}
-                                                pattern="[0-9]*"
-                                                value={variation.order_tax}
                                             />
-                                            <InputGroup.Text>%</InputGroup.Text>
-                                        </InputGroup>
-                                        <span className="text-danger d-block fw-400 fs-small mt-2">
-                                            {errors[
-                                                `${variation.variation_type_id}_order_tax`
-                                            ]
-                                                ? errors[
-                                                `${variation.variation_type_id}_order_tax`
+                                        </div>
+                                    )}
+                                    {isVisible('order_tax') && (
+                                        <div className="col-md-3 mb-3">
+                                            <label className="form-label">
+                                                {getLabel('order_tax', getFormattedMessage("globally.detail.order.tax"))}:{" "}
+                                            </label>
+                                            {isRequired('order_tax') && <span className='required' />}
+                                            <InputGroup>
+                                                <input
+                                                    type="text"
+                                                    name="order_tax"
+                                                    className="form-control"
+                                                    placeholder={placeholderText(
+                                                        "product.input.order-tax.placeholder.label"
+                                                    )}
+                                                    onKeyPress={(event) =>
+                                                        decimalValidate(event)
+                                                    }
+                                                    onChange={(e) =>
+                                                        onChangeVariationTypesData(
+                                                            e,
+                                                            variation.variation_type_id
+                                                        )
+                                                    }
+                                                    min={0}
+                                                    pattern="[0-9]*"
+                                                    value={variation.order_tax}
+                                                />
+                                                <InputGroup.Text>%</InputGroup.Text>
+                                            </InputGroup>
+                                            <span className="text-danger d-block fw-400 fs-small mt-2">
+                                                {errors[
+                                                    `${variation.variation_type_id}_order_tax`
                                                 ]
-                                                : null}
-                                        </span>
-                                    </div>
-                                    <div className="col-md-3 mb-3">
-                                        <ReactSelect
-                                            title={getFormattedMessage(
-                                                "product.input.tax-type.label"
-                                            )}
-                                            multiLanguageOption={
-                                                taxTypeFilterOptions
-                                            }
-                                            value={variation.tax_type}
-                                            onChange={(data) =>
-                                                onTaxTypeChange(
-                                                    data,
-                                                    variation.variation_type_id
-                                                )
-                                            }
-                                            errors={
-                                                errors[
-                                                `${variation.variation_type_id}_tax_type`
-                                                ]
-                                            }
-                                            defaultValue={defaultTaxType}
-                                            placeholder={placeholderText(
-                                                "product.input.tax-type.placeholder.label"
-                                            )}
-                                        />
-                                    </div>
+                                                    ? errors[
+                                                    `${variation.variation_type_id}_order_tax`
+                                                    ]
+                                                    : null}
+                                            </span>
+                                        </div>
+                                    )}
+                                    {isVisible('tax_type') && (
+                                        <div className="col-md-3 mb-3">
+                                            <ReactSelect
+                                                title={getLabel('tax_type', getFormattedMessage("product.input.tax-type.label"))}
+                                                multiLanguageOption={
+                                                    taxTypeFilterOptions
+                                                }
+                                                value={variation.tax_type}
+                                                onChange={(data) =>
+                                                    onTaxTypeChange(
+                                                        data,
+                                                        variation.variation_type_id
+                                                    )
+                                                }
+                                                errors={
+                                                    errors[
+                                                    `${variation.variation_type_id}_tax_type`
+                                                    ]
+                                                }
+                                                defaultValue={defaultTaxType}
+                                                placeholder={placeholderText(
+                                                    "product.input.tax-type.placeholder.label"
+                                                )}
+                                                isRequired={!isRequired('tax_type')}
+                                            />
+                                        </div>
+                                    )}
                                     {!singleProduct && (
                                         <div className="col-md-3 mb-3">
                                             <label className="form-label">
@@ -1952,7 +2427,7 @@ const ProductForm = (props) => {
                             onEditRecord={singleProduct}
                             onSubmit={onSubmit}
                             editDisabled={disabled}
-                            link="/app/user/products"
+                            link="/user/products"
                             addDisabled={!productValue.name}
                         />
                     </div>

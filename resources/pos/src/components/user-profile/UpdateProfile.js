@@ -221,6 +221,8 @@ const UpdateProfile = () => {
                                 <div className="mb-4">
                                     <ImagePicker
                                         imageTitle={imageTitle}
+                                        outputProfile="square"
+                                        previewShape="circle"
                                         imagePreviewUrl={imagePreviewUrl}
                                         user={user}
                                         avtarName={avtarName}
@@ -365,8 +367,8 @@ const UpdateProfile = () => {
                                 <Link
                                     to={
                                         isAdmin
-                                            ? "/app/admin/dashboard"
-                                            : "/app/user/dashboard"
+                                            ? "/admin/dashboard"
+                                            : "/user/dashboard"
                                     }
                                     className="btn btn-secondary me-3"
                                 >

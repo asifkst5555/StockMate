@@ -45,6 +45,10 @@ class SubscriptionAndPaymentSecurityTest extends TestCase
     {
         parent::setUp();
 
+        if (DB::connection()->getDriverName() === 'sqlite') {
+            $this->createSqliteSchemaAndSeed();
+        }
+
         $this->token = Str::lower(Str::random(8));
         $this->tenantAId = 'sub_tA_' . $this->token;
         $this->tenantBId = 'sub_tB_' . $this->token;
@@ -176,6 +180,310 @@ class SubscriptionAndPaymentSecurityTest extends TestCase
         $user->assignRole(Role::ADMIN);
 
         return $user;
+    }
+
+    private function createSqliteSchemaAndSeed(): void
+    {
+        $schema = \Illuminate\Support\Facades\Schema::class;
+
+        if (! $schema::hasTable('tenants')) {
+            $schema::create('tenants', function ($t) {
+                $t->string('id')->primary();
+                $t->string('store_id')->nullable();
+                $t->text('data')->nullable();
+                $t->timestamps();
+            });
+        }
+        if (! $schema::hasTable('roles')) {
+            $schema::create('roles', function ($t) {
+                $t->id();
+                $t->string('name');
+                $t->string('guard_name')->default('web');
+                $t->string('display_name')->nullable();
+                $t->string('tenant_id')->nullable();
+                $t->timestamps();
+            });
+        }
+        if (! $schema::hasTable('permissions')) {
+            $schema::create('permissions', function ($t) {
+                $t->id();
+                $t->string('name');
+                $t->string('guard_name')->default('web');
+                $t->timestamps();
+            });
+        }
+        if (! $schema::hasTable('role_has_permissions')) {
+            $schema::create('role_has_permissions', function ($t) {
+                $t->unsignedBigInteger('permission_id');
+                $t->unsignedBigInteger('role_id');
+            });
+        }
+        if (! $schema::hasTable('model_has_roles')) {
+            $schema::create('model_has_roles', function ($t) {
+                $t->unsignedBigInteger('role_id');
+                $t->string('model_type');
+                $t->unsignedBigInteger('model_id');
+            });
+        }
+        if (! $schema::hasTable('model_has_permissions')) {
+            $schema::create('model_has_permissions', function ($t) {
+                $t->unsignedBigInteger('permission_id');
+                $t->string('model_type');
+                $t->unsignedBigInteger('model_id');
+            });
+        }
+        if (! $schema::hasTable('users')) {
+            $schema::create('users', function ($t) {
+                $t->id();
+                $t->string('first_name')->nullable();
+                $t->string('last_name')->nullable();
+                $t->string('email')->unique();
+                $t->string('phone')->nullable();
+                $t->string('password')->nullable();
+                $t->string('tenant_id')->nullable();
+                $t->unsignedBigInteger('role_id')->nullable();
+                $t->integer('store_limit_override')->nullable();
+                $t->boolean('status')->default(true);
+                $t->string('language')->default('en');
+                $t->timestamp('email_verified_at')->nullable();
+                $t->timestamps();
+            });
+        }
+        if (! $schema::hasTable('stores')) {
+            $schema::create('stores', function ($t) {
+                $t->id();
+                $t->string('name');
+                $t->string('tenant_id')->nullable();
+                $t->unsignedBigInteger('user_id')->nullable();
+                $t->boolean('status')->default(true);
+                $t->timestamps();
+            });
+        }
+        if (! $schema::hasTable('user_stores')) {
+            $schema::create('user_stores', function ($t) {
+                $t->id();
+                $t->unsignedBigInteger('user_id');
+                $t->unsignedBigInteger('store_id');
+                $t->timestamps();
+            });
+        }
+        if (! $schema::hasTable('currencies')) {
+            $schema::create('currencies', function ($t) {
+                $t->id();
+                $t->string('name');
+                $t->string('code');
+                $t->string('symbol');
+                $t->timestamps();
+            });
+        }
+        if (! $schema::hasTable('plans')) {
+            $schema::create('plans', function ($t) {
+                $t->id();
+                $t->string('name');
+                $t->double('price')->default(0);
+                $t->integer('frequency')->default(2);
+                $t->unsignedBigInteger('currency_id')->nullable();
+                $t->integer('no_of_stores')->default(1);
+                $t->integer('trial_days')->default(0);
+                $t->boolean('assign_while_register')->default(false);
+                $t->boolean('is_active')->default(true);
+                $t->boolean('is_public')->default(true);
+                $t->timestamps();
+            });
+        }
+        if (! $schema::hasTable('sadmin_settings')) {
+            $schema::create('sadmin_settings', function ($t) {
+                $t->id();
+                $t->string('key')->unique();
+                $t->text('value')->nullable();
+                $t->timestamps();
+            });
+        }
+        if (! $schema::hasTable('settings')) {
+            $schema::create('settings', function ($t) {
+                $t->id();
+                $t->string('key');
+                $t->text('value')->nullable();
+                $t->string('tenant_id')->nullable();
+                $t->timestamps();
+            });
+        }
+        if (! $schema::hasTable('transactions')) {
+            $schema::create('transactions', function ($t) {
+                $t->id();
+                $t->string('transaction_id')->nullable();
+                $t->string('provider_payment_intent_id')->nullable();
+                $t->double('amount')->default(0);
+                $t->integer('type')->nullable();
+                $t->unsignedBigInteger('user_id')->nullable();
+                $t->string('tenant_id')->nullable();
+                $t->integer('status')->default(1);
+                $t->unsignedBigInteger('payment_intent_id')->nullable();
+                $t->text('meta')->nullable();
+                $t->timestamps();
+            });
+        }
+        if (! $schema::hasTable('pos_register')) {
+            $schema::create('pos_register', function ($t) {
+                $t->id();
+                $t->unsignedBigInteger('user_id')->nullable();
+                $t->string('tenant_id')->nullable();
+                $t->timestamp('closed_at')->nullable();
+                $t->timestamps();
+            });
+        }
+        if (! $schema::hasTable('plan_features')) {
+            $schema::create('plan_features', function ($t) {
+                $t->id();
+                $t->unsignedBigInteger('plan_id');
+                $t->boolean('pos_management')->default(true);
+                $t->boolean('reports')->default(true);
+                $t->boolean('emails_support')->default(false);
+                $t->boolean('sms_support')->default(false);
+                $t->boolean('inventory_management')->default(true);
+                $t->boolean('adjustments')->default(true);
+                $t->boolean('roles_permission')->default(true);
+                $t->timestamps();
+            });
+        }
+        if (! $schema::hasTable('plan_limits')) {
+            $schema::create('plan_limits', function ($t) {
+                $t->id();
+                $t->unsignedBigInteger('plan_id')->unique();
+                $t->integer('max_stores')->default(1);
+                $t->integer('max_products')->default(-1);
+                $t->integer('max_customers')->default(-1);
+                $t->integer('max_suppliers')->default(-1);
+                $t->integer('max_monthly_sales')->default(-1);
+                $t->integer('max_users')->default(-1);
+                $t->integer('max_warehouses')->default(-1);
+                $t->timestamps();
+            });
+        }
+        if (! $schema::hasTable('payment_lifecycle_events')) {
+            $schema::create('payment_lifecycle_events', function ($t) {
+                $t->id();
+                $t->string('provider', 40)->nullable();
+                $t->string('event_type', 80)->nullable();
+                $t->string('provider_event_id', 191)->nullable();
+                $t->unsignedBigInteger('transaction_id')->nullable();
+                $t->unsignedBigInteger('payment_intent_id')->nullable();
+                $t->unsignedBigInteger('subscription_id')->nullable();
+                $t->string('status', 40)->nullable();
+                $t->text('payload')->nullable();
+                $t->timestamps();
+            });
+        }
+        if (! $schema::hasTable('subscriptions')) {
+            $schema::create('subscriptions', function ($t) {
+                $t->id();
+                $t->unsignedBigInteger('user_id');
+                $t->unsignedBigInteger('plan_id');
+                $t->unsignedBigInteger('transaction_id')->nullable();
+                $t->unsignedBigInteger('offer_id')->nullable();
+                $t->string('plan_name')->nullable();
+                $t->double('plan_amount')->default(0);
+                $t->double('payable_amount')->default(0);
+                $t->integer('plan_frequency')->default(2);
+                $t->dateTime('start_date')->nullable();
+                $t->dateTime('end_date')->nullable();
+                $t->dateTime('trial_ends_at')->nullable();
+                $t->dateTime('grace_period_ends_at')->nullable();
+                $t->integer('payment_type')->default(1);
+                $t->integer('status')->default(1);
+                $t->boolean('is_paid')->default(false);
+                $t->text('notes')->nullable();
+                $t->text('data')->nullable();
+                $t->timestamps();
+            });
+        }
+        if (! $schema::hasTable('payment_intents')) {
+            $schema::create('payment_intents', function ($t) {
+                $t->id();
+                $t->string('reference')->unique();
+                $t->unsignedBigInteger('user_id');
+                $t->string('tenant_id')->nullable();
+                $t->unsignedBigInteger('plan_id');
+                $t->integer('gateway');
+                $t->integer('amount_minor');
+                $t->double('amount_decimal');
+                $t->string('currency', 10);
+                $t->string('provider_reference')->nullable();
+                $t->string('provider_payment_intent_id')->nullable();
+                $t->string('status', 30);
+                $t->text('stores')->nullable();
+                $t->unsignedBigInteger('transaction_id')->nullable();
+                $t->unsignedBigInteger('subscription_id')->nullable();
+                $t->timestamp('expires_at')->nullable();
+                $t->timestamp('paid_at')->nullable();
+                $t->timestamp('settled_at')->nullable();
+                $t->text('meta')->nullable();
+                $t->timestamps();
+            });
+        }
+        if (! $schema::hasTable('subscription_audit_logs')) {
+            $schema::create('subscription_audit_logs', function ($t) {
+                $t->id();
+                $t->unsignedBigInteger('subscription_id')->nullable();
+                $t->unsignedBigInteger('user_id')->nullable();
+                $t->unsignedBigInteger('performed_by')->nullable();
+                $t->string('action_type');
+                $t->text('previous_state')->nullable();
+                $t->text('new_state')->nullable();
+                $t->text('reason')->nullable();
+                $t->string('ip_address')->nullable();
+                $t->text('user_agent')->nullable();
+                $t->text('meta')->nullable();
+                $t->timestamps();
+            });
+        }
+        if (! $schema::hasTable('media')) {
+            $schema::create('media', function ($t) {
+                $t->id();
+                $t->string('model_type');
+                $t->unsignedBigInteger('model_id');
+                $t->uuid('uuid')->nullable();
+                $t->string('collection_name');
+                $t->string('name');
+                $t->string('file_name');
+                $t->string('mime_type')->nullable();
+                $t->string('disk');
+                $t->string('conversions_disk')->nullable();
+                $t->unsignedBigInteger('size');
+                $t->text('manipulations')->nullable();
+                $t->text('custom_properties')->nullable();
+                $t->text('generated_conversions')->nullable();
+                $t->text('responsive_images')->nullable();
+                $t->unsignedInteger('order_column')->nullable();
+                $t->timestamps();
+            });
+        }
+        if (! $schema::hasTable('languages')) {
+            $schema::create('languages', function ($t) {
+                $t->id();
+                $t->string('name');
+                $t->string('iso_code');
+                $t->boolean('is_default')->default(false);
+                $t->timestamps();
+            });
+        }
+
+        Role::firstOrCreate(['name' => Role::SUPER_ADMIN], ['display_name' => 'Super Admin', 'guard_name' => 'web']);
+        Role::firstOrCreate(['name' => Role::ADMIN], ['display_name' => 'Admin', 'guard_name' => 'web']);
+        Currency::firstOrCreate(['code' => 'USD'], ['name' => 'US Dollar', 'symbol' => '$']);
+
+        if (! User::withoutGlobalScope('tenant')->whereHas('roles', fn ($q) => $q->where('name', Role::SUPER_ADMIN))->exists()) {
+            $sa = User::withoutGlobalScope('tenant')->create([
+                'first_name' => 'Super',
+                'last_name' => 'Admin',
+                'email' => 'superadmin.sqlite@stockmate.test',
+                'password' => Hash::make('TestPass123!'),
+                'status' => 1,
+                'email_verified_at' => now(),
+                'language' => 'en',
+            ]);
+            $sa->assignRole(Role::SUPER_ADMIN);
+        }
     }
 
     // -------------------------------------------------------------------------
@@ -343,7 +651,7 @@ class SubscriptionAndPaymentSecurityTest extends TestCase
             'metadata' => $validMeta,
         ]);
         $this->get('/stripe/payment-success?session_id=' . $validId)
-            ->assertRedirect('/app/user/payment-failed?status=false');
+            ->assertRedirect('/user/payment-failed?status=false');
         $this->assertCount(0, Subscription::where('user_id', $this->adminA->id)->get());
 
         // B. Tampered amount ($1 instead of $99) rejected
@@ -357,7 +665,7 @@ class SubscriptionAndPaymentSecurityTest extends TestCase
             'metadata' => $validMeta,
         ]);
         $this->get('/stripe/payment-success?session_id=' . $validId)
-            ->assertRedirect('/app/user/payment-failed?status=false');
+            ->assertRedirect('/user/payment-failed?status=false');
         $this->assertCount(0, Subscription::where('user_id', $this->adminA->id)->get());
 
         // C. Currency mismatch rejected
@@ -371,7 +679,7 @@ class SubscriptionAndPaymentSecurityTest extends TestCase
             'metadata' => $validMeta,
         ]);
         $this->get('/stripe/payment-success?session_id=' . $validId)
-            ->assertRedirect('/app/user/payment-failed?status=false');
+            ->assertRedirect('/user/payment-failed?status=false');
         $this->assertCount(0, Subscription::where('user_id', $this->adminA->id)->get());
 
         // D. Valid verified payment activates subscription
@@ -386,7 +694,7 @@ class SubscriptionAndPaymentSecurityTest extends TestCase
         ];
         $bindMock($validSession);
         $this->get('/stripe/payment-success?session_id=' . $validId)
-            ->assertRedirect('/app/user/payment-success?status=true');
+            ->assertRedirect('/user/payment-success?status=true');
 
         $this->assertCount(1, Subscription::where('user_id', $this->adminA->id)->where('status', Subscription::ACTIVE)->get());
         $this->assertCount(1, Transaction::withoutGlobalScope('tenant')->where('transaction_id', $validId)->get());
@@ -394,7 +702,7 @@ class SubscriptionAndPaymentSecurityTest extends TestCase
         // E. Replay of same successful callback is idempotent (no duplicate subscription or transaction)
         $bindMock($validSession);
         $this->get('/stripe/payment-success?session_id=' . $validId)
-            ->assertRedirect('/app/user/payment-success?status=true');
+            ->assertRedirect('/user/payment-success?status=true');
         $this->assertCount(1, Subscription::where('user_id', $this->adminA->id)->get());
         $this->assertCount(1, Transaction::withoutGlobalScope('tenant')->where('transaction_id', $validId)->get());
 
@@ -413,11 +721,11 @@ class SubscriptionAndPaymentSecurityTest extends TestCase
             ],
         ]);
         $this->get('/stripe/payment-success?session_id=' . $validId)
-            ->assertRedirect('/app/user/payment-failed?status=false');
+            ->assertRedirect('/user/payment-failed?status=false');
         $this->assertCount(0, Subscription::where('user_id', $this->adminB->id)->get());
 
         // G. Failed/cancelled callback never activates
-        $this->get('/stripe/failed/')->assertRedirect('/app/user/payment-failed?status=false');
+        $this->get('/stripe/failed/')->assertRedirect('/user/payment-failed?status=false');
     }
 
     public function test_razorpay_callback_rejects_invalid_signature_and_accepts_valid_hmac(): void
@@ -476,7 +784,7 @@ class SubscriptionAndPaymentSecurityTest extends TestCase
             'razorpay_order_id' => $orderId,
             'razorpay_payment_id' => $paymentId,
             'razorpay_signature' => 'invalid_signature',
-        ])->assertRedirect('/app/user/payment-failed?status=false');
+        ])->assertRedirect('/user/payment-failed?status=false');
         $this->assertCount(0, Subscription::where('user_id', $this->adminA->id)->get());
 
         // B. Valid HMAC signature + captured verified payment activates subscription
@@ -485,7 +793,7 @@ class SubscriptionAndPaymentSecurityTest extends TestCase
             'razorpay_order_id' => $orderId,
             'razorpay_payment_id' => $paymentId,
             'razorpay_signature' => $validSig,
-        ])->assertRedirect('/app/user/payment-success?status=true');
+        ])->assertRedirect('/user/payment-success?status=true');
 
         $this->assertCount(1, Subscription::where('user_id', $this->adminA->id)->where('status', Subscription::ACTIVE)->get());
     }
@@ -505,7 +813,7 @@ class SubscriptionAndPaymentSecurityTest extends TestCase
         $this->app->instance(PaypalPaymentController::class, $ppMock);
 
         $this->get('/paypal/paypal-success?token=tok_' . $this->token)
-            ->assertRedirect('/app/user/payment-failed?status=false');
+            ->assertRedirect('/user/payment-failed?status=false');
         $this->assertCount(0, Subscription::where('user_id', $this->adminA->id)->get());
 
         // Paystack failed status rejected
@@ -521,7 +829,7 @@ class SubscriptionAndPaymentSecurityTest extends TestCase
         $this->app->instance(PaystackPaymentController::class, $psMock);
 
         $this->get('/paystack/payment-success?reference=ref_' . $this->token)
-            ->assertRedirect('/app/user/payment-failed?status=false');
+            ->assertRedirect('/user/payment-failed?status=false');
         $this->assertCount(0, Subscription::where('user_id', $this->adminA->id)->get());
     }
 

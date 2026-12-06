@@ -11,6 +11,7 @@ import { editDualScreenSetting, fetchDualScreenSetting } from '../../store/actio
 import { addToast } from '../../store/action/toastAction'
 import { toastType } from '../../constants'
 import { OverlayTrigger, Tooltip } from 'react-bootstrap'
+import ImageCropUpload from '../../shared/image-upload/ImageCropUpload'
 
 const DualScreenSetting = () => {
     const dispatch = useDispatch();
@@ -181,13 +182,15 @@ const DualScreenSetting = () => {
                                     </span>
                                 </OverlayTrigger>
                             </label>
-                            <input
-                                type="file"
-                                accept="image/*"
-                                multiple
-                                onChange={handleMultipleImageChange}
-                                className="form-control"
+                            <ImageCropUpload
+                                label=""
+                                outputProfile="landscape"
+                                multiple={true}
                                 disabled={imagePreviewUrls?.length >= 5}
+                                helperText="Drag & drop dual-screen images (up to 5, JPEG/PNG/WebP/BMP)"
+                                onCropComplete={({ file }) => {
+                                    handleMultipleImageChange({ target: { files: [file] } });
+                                }}
                             />
                         </div>
 

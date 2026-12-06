@@ -1,23 +1,49 @@
-import React from 'react';
-import {connect} from 'react-redux';
-import DeleteModel from '../../shared/action-buttons/DeleteModel';
-import {deleteSale} from '../../store/action/salesAction';
-import {getFormattedMessage} from '../../shared/sharedMethod';
+import { useEffect, useRef } from 'react';
+import { connect } from 'react-redux';
+import { deleteSale } from '../../store/action/salesAction';
+import { useInteraction } from '../../shared/interaction/InteractionProvider';
 
-const DeleteSale = (props) => {
-    const {deleteSale, onDelete, deleteModel, onClickDeleteModel} = props;
+/**
+ * Legacy wrapper delegating Sale deletion confirmation to centralized InteractionProvider.
+ */
+const DeleteSale = ({ deleteSale, onDelete, deleteModel, onClickDeleteModel }) => {
+    const { confirmAction } = useInteraction();
+    const activeSaleIdRef = useRef(null);
 
-    const deleteSaleClick = () => {
-        deleteSale(onDelete.id);
-        onClickDeleteModel(false);
-    };
+    useEffect(() => {
+        if (!deleteModel || !onDelete?.id) {
+            activeSaleIdRef.current = null;
+            return;
+        }
+        if (activeSaleIdRef.current === onDelete.id) {
+            return;
+        }
+        activeSaleIdRef.current = onDelete.id;
 
-    return (
-        <div>
-            {deleteModel && <DeleteModel onClickDeleteModel={onClickDeleteModel} deleteModel={deleteModel}
-                                         deleteClick={deleteSaleClick} name={getFormattedMessage('sale.title')}/>}
-        </div>
-    )
+        confirmAction({
+            title: 'Confirm Sale Deletion',
+            details: onDelete.reference_code ? `Reference: ${onDelete.reference_code}` : null,
+            message:
+                'Are you sure you want to delete this sale? This action may affect inventory and financial records and may not be reversible.',
+            variant: 'danger',
+            confirmText: 'Yes, Delete Sale',
+            cancelText: 'No, Keep Sale',
+            onConfirm: async () => {
+                let apiError = null;
+                const ok = await deleteSale(onDelete.id, (msg) => {
+                    apiError = msg;
+                });
+                if (ok !== true) {
+                    throw new Error(apiError || 'Failed to delete sale. Please try again.');
+                }
+            },
+        }).finally(() => {
+            activeSaleIdRef.current = null;
+            onClickDeleteModel?.(false);
+        });
+    }, [deleteModel, onDelete, deleteSale, confirmAction, onClickDeleteModel]);
+
+    return null;
 };
 
-export default connect(null, {deleteSale})(DeleteSale);
+export default connect(null, { deleteSale })(DeleteSale);

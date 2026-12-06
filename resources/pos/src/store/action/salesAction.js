@@ -105,7 +105,7 @@ export const addSale = (sale, navigate) => async (dispatch) => {
                 })
             );
             dispatch(addInToTotalRecord(1));
-            navigate("/app/user/sales");
+            navigate("/user/sales");
             dispatch(setSavingButton(false));
         })
         .catch(({ response }) => {
@@ -126,7 +126,7 @@ export const editSale = (saleId, sale, navigate) => async (dispatch) => {
                     text: getFormattedMessage("sale.success.edit.message"),
                 })
             );
-            navigate("/app/user/sales");
+            navigate("/user/sales");
             dispatch(setSavingButton(false));
         })
         .catch(({ response }) => {
@@ -137,7 +137,8 @@ export const editSale = (saleId, sale, navigate) => async (dispatch) => {
         });
 };
 
-export const deleteSale = (userId) => async (dispatch) => {
+export const deleteSale = (userId, onError) => async (dispatch) => {
+    let success = false;
     await apiConfig
         .delete(apiBaseURL.SALES + "/" + userId)
         .then(() => {
@@ -149,14 +150,22 @@ export const deleteSale = (userId) => async (dispatch) => {
                     text: getFormattedMessage("sale.success.delete.message"),
                 })
             );
+            success = true;
         })
-        .catch(({ response }) => {
-            response &&
-                dispatch(
-                    addToast({
-                        text: response?.data?.message,
-                        type: toastType.ERROR,
-                    })
-                );
+        .catch((error) => {
+            const message =
+                error?.response?.data?.message ||
+                error?.message ||
+                "Failed to delete sale. Please try again.";
+            dispatch(
+                addToast({
+                    text: message,
+                    type: toastType.ERROR,
+                })
+            );
+            if (typeof onError === "function") {
+                onError(message);
+            }
         });
+    return success;
 };

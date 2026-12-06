@@ -153,7 +153,7 @@ class PaypalPaymentController extends AppBaseController
         $rawToken = (string) ($request->query('token') ?? $request->input('token', ''));
         $token = Str::after($rawToken, 'token=');
         if (empty($token)) {
-            return redirect('/app/user/payment-failed?status=false');
+            return redirect('/user/payment-failed?status=false');
         }
 
         $this->configurePayPal();
@@ -168,19 +168,19 @@ class PaypalPaymentController extends AppBaseController
 
             // Strictly require COMPLETED order AND an explicit COMPLETED capture resource with ID
             if ($orderId === '' || $orderStatus !== 'COMPLETED' || ! is_array($capture)) {
-                return redirect('/app/user/payment-failed?status=false');
+                return redirect('/user/payment-failed?status=false');
             }
 
             $captureId = (string) ($capture['id'] ?? '');
             $captureStatus = strtoupper((string) ($capture['status'] ?? ''));
             if ($captureId === '' || $captureStatus !== 'COMPLETED') {
-                return redirect('/app/user/payment-failed?status=false');
+                return redirect('/user/payment-failed?status=false');
             }
 
             $actualCurrency = strtoupper((string) ($capture['amount']['currency_code'] ?? ''));
             $rawValue = $capture['amount']['value'] ?? null;
             if ($actualCurrency === '' || ! is_numeric($rawValue)) {
-                return redirect('/app/user/payment-failed?status=false');
+                return redirect('/user/payment-failed?status=false');
             }
 
             $actualAmountMinor = CurrencyMinorUnit::parseDecimalToMinorUnits($rawValue, $actualCurrency, 'paypal');
@@ -195,7 +195,7 @@ class PaypalPaymentController extends AppBaseController
             if (! $intent) {
                 Log::warning('PayPal callback rejected: no matching server PaymentIntent.', ['order_id' => $orderId]);
 
-                return redirect('/app/user/payment-failed?status=false');
+                return redirect('/user/payment-failed?status=false');
             }
 
             $this->paymentIntentService->settleIntent(
@@ -209,14 +209,14 @@ class PaypalPaymentController extends AppBaseController
                 'paypal'
             );
 
-            return redirect('/app/user/payment-success?status=true');
+            return redirect('/user/payment-success?status=true');
         } catch (\Throwable $e) {
             Log::warning('PayPal callback verification failed.', [
                 'token' => $token,
                 'error' => $e->getMessage(),
             ]);
 
-            return redirect('/app/user/payment-failed?status=false');
+            return redirect('/user/payment-failed?status=false');
         }
     }
 
@@ -235,6 +235,6 @@ class PaypalPaymentController extends AppBaseController
     {
         // V-06: Public GET failure redirect is strictly read-only (never mutates PaymentIntent state).
         // Authoritative transitions happen via signed webhooks and PaymentIntent TTL expiration.
-        return redirect('/app/user/payment-failed?status=false');
+        return redirect('/user/payment-failed?status=false');
     }
 }

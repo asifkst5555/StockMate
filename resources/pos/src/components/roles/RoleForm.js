@@ -195,27 +195,48 @@ const RoleForm = (props) => {
                         </div>
 
                         <Form.Group className='mb-5 form-group'>
-                            <div className='d-flex col-md-12 flex-wrap align-items-center'>
-                                <Form.Label className='form-label fs-6 fw-bolder text-gray-700 mb-0'>
-                                    {getFormattedMessage("role.input.permission.label")}:
-                                </Form.Label>
-                                <span className='required' />
-                                <div className='d-flex col-md-6 flex-wrap ps-5'>
-                                    <label className='form-check form-check-custom form-check-solid form-check-inline d-flex align-items-center my-3 cursor-pointer custom-label'>
+                            <div className='d-flex col-md-12 flex-wrap align-items-center justify-content-between gap-2 mb-3'>
+                                <div className='d-flex align-items-center flex-wrap gap-3'>
+                                    <div>
+                                        <Form.Label className='form-label fs-6 fw-bolder text-gray-700 mb-0'>
+                                            {getFormattedMessage("role.input.permission.label")}:
+                                        </Form.Label>
+                                        <span className='required' />
+                                    </div>
+                                    <span
+                                        className='badge'
+                                        style={{
+                                            backgroundColor: '#FFF7ED',
+                                            color: '#C2410C',
+                                            border: '1px solid #FED7AA',
+                                            fontWeight: 600,
+                                            fontSize: '12px',
+                                            padding: '6px 10px',
+                                            borderRadius: '8px',
+                                        }}
+                                        data-testid='role-selected-permissions-count'
+                                    >
+                                        {saveButtonEnable.length} selected
+                                    </span>
+                                </div>
+                                <div className='d-flex flex-wrap'>
+                                    <label className='form-check form-check-custom form-check-solid form-check-inline d-flex align-items-center my-1 cursor-pointer custom-label'>
                                         <input
                                             type='checkbox'
                                             checked={allChecked}
                                             name='all_check'
                                             onChange={handleChanged}
-                                            className='me-3 form-check-input cursor-pointer'
+                                            className='me-2 form-check-input cursor-pointer'
                                         />
                                         <div className='control__indicator' />
-                                        {getFormattedMessage("role.select.all-permission.label")}
+                                        <span className='fw-semibold text-dark'>
+                                            {getFormattedMessage("role.select.all-permission.label")}
+                                        </span>
                                     </label>
                                 </div>
                             </div>
 
-                            <Table responsive>
+                            <Table responsive hover className='align-middle sm-role-matrix-table mb-2'>
                                 <thead>
                                     <tr>
                                         <th>{getFormattedMessage("role.input.permission.label")}</th>
@@ -228,7 +249,12 @@ const RoleForm = (props) => {
                                 </thead>
                                 <tbody>
                                     {rolesValue.permissions
-                                        .sort((a, b) => a.attributes.display_name.localeCompare(b.attributes.display_name))
+                                        .slice()
+                                        .sort((a, b) =>
+                                            (a?.attributes?.display_name || a?.attributes?.name || "").localeCompare(
+                                                b?.attributes?.display_name || b?.attributes?.name || ""
+                                            )
+                                        )
                                         .map((permission) => {
                                         const childPermissionsMap = {};
                                         permission.attributes.child_permissions.forEach((child) => {
@@ -249,7 +275,7 @@ const RoleForm = (props) => {
 
                                         return (
                                             <tr key={permission.id}>
-                                                <td>{permission.attributes.display_name}</td>
+                                                <td>{permission.attributes.display_name || permission.attributes.name}</td>
 
                                                 <td className='text-center'>
                                                     <input
@@ -340,8 +366,8 @@ const RoleForm = (props) => {
                                 </div>
                             )}
                             <Link
-                                to='/app/user/roles'
-                                className='btn btn-light btn-active-light-primary me-3'
+                                to='/user/roles'
+                                className='btn btn-light border text-dark me-3'
                             >
                                 {getFormattedMessage("globally.cancel-btn")}
                             </Link>

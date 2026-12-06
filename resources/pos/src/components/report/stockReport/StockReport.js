@@ -8,12 +8,13 @@ import {
 } from "../../../shared/sharedMethod";
 import ReactDataTable from "../../../shared/table/ReactDataTable";
 import { connect } from "react-redux";
-import ReactSelect from "../../../shared/select/reactSelect";
 import { fetchAllWarehouses } from "../../../store/action/warehouseAction";
 import { stockReportAction } from "../../../store/action/stockReportAction";
 import { totalStockReportExcel } from "../../../store/action/totalStockReportExcel";
 import TopProgressBar from "../../../shared/components/loaders/TopProgressBar";
 import { useNavigate } from "react-router";
+import useSelectedWarehouse from "../../../utils/useSelectedWarehouse";
+import ReportCustomizationPanel from "../../../shared/reports/ReportCustomizationPanel";
 
 const StockReport = (props) => {
     const {
@@ -28,29 +29,20 @@ const StockReport = (props) => {
         allConfigData,
     } = props;
     const navigate = useNavigate();
-    const [warehouseValue, setWarehouseValue] = useState({
-        label: "All",
-        value: frontSetting?.value?.default_warehouse,
-    });
+    const { selectedWarehouseId } = useSelectedWarehouse();
     const [isWarehouseValue, setIsWarehouseValue] = useState(false);
     const currencySymbol =
         frontSetting &&
         frontSetting.value &&
         frontSetting.value.currency_symbol;
-    const array = warehouses && warehouses;
-    const selectWarehouseArray =
-        frontSetting &&
-        array.filter(
-            (item) => item.id === Number(frontSetting?.value?.default_warehouse)
-        );
 
     useEffect(() => {
-        stockReportAction(
-            warehouseValue.value
-                ? warehouseValue.value
-                : frontSetting?.value?.default_warehouse
-        );
-    }, [frontSetting, warehouseValue]);
+        const wid =
+            selectedWarehouseId && selectedWarehouseId !== "all"
+                ? selectedWarehouseId
+                : frontSetting?.value?.default_warehouse;
+        stockReportAction(wid);
+    }, [frontSetting, selectedWarehouseId]);
 
     useEffect(() => {
         fetchAllWarehouses();
@@ -58,15 +50,14 @@ const StockReport = (props) => {
 
     useEffect(() => {
         if (isWarehouseValue === true) {
-            totalStockReportExcel(
-                warehouseValue.value
-                    ? warehouseValue.value
-                    : frontSetting?.value?.default_warehouse,
-                setIsWarehouseValue
-            );
+            const wid =
+                selectedWarehouseId && selectedWarehouseId !== "all"
+                    ? selectedWarehouseId
+                    : frontSetting?.value?.default_warehouse;
+            totalStockReportExcel(wid, setIsWarehouseValue);
             setIsWarehouseValue(false);
         }
-    }, [isWarehouseValue]);
+    }, [isWarehouseValue, selectedWarehouseId]);
 
     const itemsValue =
         currencySymbol &&
@@ -84,16 +75,11 @@ const StockReport = (props) => {
         }));
 
     const onChange = (filter) => {
-        stockReportAction(
-            warehouseValue.value
-                ? warehouseValue.value
-                : frontSetting?.value?.default_warehouse,
-            filter
-        );
-    };
-
-    const onWarehouseChange = (obj) => {
-        setWarehouseValue(obj);
+        const wid =
+            selectedWarehouseId && selectedWarehouseId !== "all"
+                ? selectedWarehouseId
+                : frontSetting?.value?.default_warehouse;
+        stockReportAction(wid, filter);
     };
 
     const onExcelClick = () => {
@@ -102,7 +88,7 @@ const StockReport = (props) => {
 
     const onReportsClick = (item) => {
         const id = item.id;
-        navigate("/app/user/report/report-detail-stock/" + id);
+        navigate("/user/report/report-detail-stock/" + id);
     };
 
     const columns = [
@@ -193,30 +179,7 @@ const StockReport = (props) => {
         <MasterLayout>
             <TopProgressBar />
             <TabTitle title={placeholderText("stock.reports.title")} />
-            <div className="mx-auto mb-md-5 col-12 col-md-4">
-                {selectWarehouseArray[0] ? (
-                    <ReactSelect
-                        data={array}
-                        onChange={onWarehouseChange}
-                        defaultValue={
-                            selectWarehouseArray[0]
-                                ? {
-                                      label: selectWarehouseArray[0].attributes
-                                          .name,
-                                      value: selectWarehouseArray[0].id,
-                                  }
-                                : ""
-                        }
-                        title={getFormattedMessage("warehouse.title")}
-                        errors={""}
-                        isRequired
-                        placeholder={placeholderText(
-                            "product.input.warehouse.placeholder.label"
-                        )}
-                    />
-                ) : null}
-            </div>
-            <div className="pt-md-7">
+            <div className="pt-2">
                 <ReactDataTable
                     columns={columns}
                     items={itemsValue}
@@ -225,6 +188,25 @@ const StockReport = (props) => {
                     totalRows={totalRecord}
                     isEXCEL={itemsValue && itemsValue.length > 0}
                     onExcelClick={onExcelClick}
+                />
+                <ReportCustomizationPanel
+                    module="stock"
+                    title="STOCK REPORT"
+                    currencySymbol={frontSetting?.value?.currency_symbol || "৳"}
+                    columns={[
+                        { key: "code", label: "Code", type: "string" },
+                        { key: "product_name", label: "Product", type: "string" },
+                        { key: "warehouse_name", label: "Warehouse", type: "string" },
+                        { key: "quantity", label: "Quantity", type: "number", align: "right" },
+                        { key: "product_price", label: "Price", type: "currency", align: "right" },
+                    ]}
+                    rows={(stockReports || []).map((item) => ({
+                        code: item.attributes?.code || item.code || "",
+                        product_name: item.attributes?.name || item.name || "",
+                        warehouse_name: item.attributes?.warehouse_name || "",
+                        quantity: Number(item.attributes?.stock?.quantity ?? item.current_stock ?? 0),
+                        product_price: Number(item.attributes?.product_price ?? 0),
+                    }))}
                 />
             </div>
         </MasterLayout>

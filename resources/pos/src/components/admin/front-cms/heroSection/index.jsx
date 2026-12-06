@@ -204,6 +204,7 @@ const HeroSection = () => {
                 <div className=" col-lg-4 mb-3">
                   <ImagePicker
                     imageTitle={placeholderText("front-cms.hero.image.title")}
+                    outputProfile="landscape"
                     imagePreviewUrl={logoPreview}
                     handleImageChange={(e) => handleImageChange(e, "hero_image")}
                   />

@@ -1,10 +1,10 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import { constants, Filters } from "../../constants";
 import { Button, Col } from "react-bootstrap-v5";
 import { useDispatch } from "react-redux";
 import PropTypes from "prop-types";
 import DataTable from "react-data-table-component";
-import FilterComponent from "../components/FilterComponent";
+import SearchInput from "../components/SearchInput";
 import { renderSortIcons } from "../../config/sortConfig";
 import TableButton from "../action-buttons/TableButton";
 import EmptyComponent from "../../components/empty-component/EmptyComponent";
@@ -14,10 +14,24 @@ import FilterDropdown from "../filterMenu/FilterDropdown";
 import { setProductUnitId } from "../../store/action/productUnitIdAction";
 import { callFetchDataApi } from "../../store/action/updateBrand";
 import { callImportProductApi } from "../../store/action/importProductApiAction";
+import { useTableScrollDetection } from "./useTableScrollDetection";
+import {
+    TableScrollHint,
+    TableEdgeIndicators,
+    TableScrollProgress,
+} from "./TableScrollGuidance";
+import TableColumnVisibility, {
+    useColumnVisibility,
+} from "./TableColumnVisibility";
+import "./TableScrollGuidance.css";
 
 const ReactDataTable = (props) => {
     const {
-        columns,
+        columns = [],
+        tableKey,
+        isScrollGuidance = true,
+        isColumnVisibility = true,
+        protectedColumns = [],
         AddButton,
         items,
         buttonValue,
@@ -60,10 +74,18 @@ const ReactDataTable = (props) => {
         brandFilterTitle,
         productCategoryFilterTitle,
         callAPIAfterImport,
-        pagination=true,
-        selectableRows=false
+        pagination = true,
+        selectableRows = false,
+        toolbarVariant = "default",
+        searchPlaceholder = "",
     } = props;
     const [perPage, setPerPages] = useState(defaultLimit);
+    const [productsSearchValue, setProductsSearchValue] = useState("");
+    const productsSearchTimerRef = useRef(null);
+    const defaultSearchPlaceholder =
+        searchPlaceholder ||
+        placeholderText("dataTable.searchBar.placeholder.label") ||
+        "Search...";
     const [pageSize, setPageSize] = useState(Filters.OBJ.pageSize);
     const [adminName, setAdminName] = useState(Filters.OBJ.adminName);
     const [created_at] = useState(Filters.OBJ.created_at);
@@ -79,12 +101,79 @@ const ReactDataTable = (props) => {
     const [transferStatus, setTransferStatus] = useState();
     const [productUnit, setProductUnit] = useState();
     const [brand, setBrand] = useState();
-    const [productCategory, setProductCategory] = useState();
+    const [productCategory, setProductCategory] = useState(() => {
+        try {
+            const params = new URLSearchParams(window.location.search);
+            const catId = params.get("category_id");
+            return catId ? { value: catId, label: "" } : undefined;
+        } catch (e) {
+            return undefined;
+        }
+    });
 
     const [show, setShow] = useState(false);
     const dispatch = useDispatch();
 
-    const tableColumns = useMemo(() => columns, [items]);
+    const tableWrapperRef = useRef(null);
+
+    // Column Visibility Hook
+    const {
+        visibleKeys,
+        visibleColumns,
+        toggleColumn,
+        showAllColumns,
+        resetToDefaults,
+        isColumnProtected: checkProtected,
+    } = useColumnVisibility(tableKey || title, columns, protectedColumns);
+
+    const isActionColumn = (c) => {
+        if (!c) return false;
+        if (c.className?.includes("sticky")) return true;
+        if (c.id === "action" || c.id === "actions") return true;
+        if (typeof c.name === "string" && c.name.toLowerCase().includes("action")) {
+            return true;
+        }
+        if (
+            c.name?.props?.id &&
+            String(c.name.props.id).toLowerCase().includes("action.column.label")
+        ) {
+            return true;
+        }
+        if (c.right === true && c.button === true && c.ignoreRowClick === true) {
+            return true;
+        }
+        return false;
+    };
+
+    const activeColumns = isColumnVisibility ? visibleColumns : columns;
+
+    // Normalize Action columns without an explicit width so header & body share 132px
+    // instead of falling back to react-data-table-component's narrow 100px button default.
+    const tableColumns = useMemo(
+        () =>
+            activeColumns.map((c, idx) => {
+                if (
+                    idx === activeColumns.length - 1 &&
+                    isActionColumn(c) &&
+                    !c.width &&
+                    !c.minWidth
+                ) {
+                    return { ...c, width: "132px" };
+                }
+                return c;
+            }),
+        [activeColumns]
+    );
+
+    // Horizontal Scroll Detection Hook
+    const { canScroll, scrollPercent, hasLeft, hasRight } =
+        useTableScrollDetection(tableWrapperRef, [activeColumns, items]);
+
+    // Detect if table's last visible column is an Action column (never make data columns sticky)
+    const hasStickyAction = useMemo(() => {
+        if (!activeColumns.length) return false;
+        return isActionColumn(activeColumns[activeColumns.length - 1]);
+    }, [activeColumns]);
 
 
     useEffect(() => {
@@ -129,6 +218,41 @@ const ReactDataTable = (props) => {
         setSearchText(searchText);
     };
 
+    const handleProductsSearchChange = (e) => {
+        const nextValue = e.target.value;
+        setProductsSearchValue(nextValue);
+        if (productsSearchTimerRef.current) {
+            clearTimeout(productsSearchTimerRef.current);
+        }
+        productsSearchTimerRef.current = setTimeout(() => {
+            handleSearch(nextValue);
+        }, 500);
+    };
+
+    const handleProductsSearchClear = () => {
+        if (productsSearchTimerRef.current) {
+            clearTimeout(productsSearchTimerRef.current);
+        }
+        setProductsSearchValue("");
+        handleSearch("");
+    };
+
+    const handleProductsSearchSubmit = (e) => {
+        if (e) e.preventDefault();
+        if (productsSearchTimerRef.current) {
+            clearTimeout(productsSearchTimerRef.current);
+        }
+        handleSearch(productsSearchValue);
+    };
+
+    useEffect(() => {
+        return () => {
+            if (productsSearchTimerRef.current) {
+                clearTimeout(productsSearchTimerRef.current);
+            }
+        };
+    }, []);
+
     const onDateSelector = (date) => {
         setSelectDate(date.params);
         dispatch({ type: constants.DATE_ACTION, payload: date.params });
@@ -158,18 +282,52 @@ const ReactDataTable = (props) => {
     };
 
     const subHeaderComponentMemo = React.useMemo(() => {
-        return (
-            <>
-                {isShowSearch ? (
-                    ""
-                ) : (
-                    <FilterComponent handleSearch={handleSearch} />
-                )}
+        const hasActions = Boolean(
+            isShowFilterField ||
+                (isColumnVisibility && columns && columns.length > 1) ||
+                AddButton ||
+                isPdf ||
+                isReportPdf ||
+                isEXCEL ||
+                isExport ||
+                isShowDateRangeField ||
+                buttonImport ||
+                buttonValue
+        );
 
-                <Col
-                    xxl={isShowSearch ? 12 : 8}
-                    className="d-flex flex-wrap align-items-start justify-content-end gap-2 col-12 col-md-9 col-lg-8"
-                >
+        if (isShowSearch && !hasActions) {
+            return null;
+        }
+
+        return (
+            <div
+                className="sm-products-toolbar sm-table-toolbar"
+                data-testid={
+                    toolbarVariant === "products-orange"
+                        ? "products-search-toolbar"
+                        : "datatable-toolbar"
+                }
+            >
+                {!isShowSearch ? (
+                    <div className="sm-products-toolbar__search">
+                        <SearchInput
+                            id={
+                                toolbarVariant === "products-orange"
+                                    ? "products-search-input"
+                                    : undefined
+                            }
+                            value={productsSearchValue}
+                            onChange={handleProductsSearchChange}
+                            onClear={handleProductsSearchClear}
+                            onSubmit={handleProductsSearchSubmit}
+                            placeholder={defaultSearchPlaceholder}
+                            ariaLabel={defaultSearchPlaceholder}
+                        />
+                    </div>
+                ) : null}
+
+                <div className="sm-products-toolbar__actions">
+                    {isScrollGuidance && <TableScrollHint canScroll={canScroll} />}
                     {isShowFilterField ? (
                         <FilterDropdown
                             show={show}
@@ -205,70 +363,68 @@ const ReactDataTable = (props) => {
                             isBrandFilter={isBrandFilter}
                             productCategory={productCategory}
                             brandFilterTitle={brandFilterTitle}
-                            productCategoryFilterTitle={
-                                productCategoryFilterTitle
-                            }
+                            productCategoryFilterTitle={productCategoryFilterTitle}
+                        />
+                    ) : null}
+                    {isColumnVisibility && columns && columns.length > 1 ? (
+                        <TableColumnVisibility
+                            columns={columns}
+                            visibleKeys={visibleKeys}
+                            toggleColumn={toggleColumn}
+                            showAllColumns={showAllColumns}
+                            resetToDefaults={resetToDefaults}
+                            isColumnProtected={checkProtected}
                         />
                     ) : null}
                     {AddButton}
                     {isPdf ? (
-                        <div className="text-end mb-2 ">
+                        <div className="text-end">
                             <Button
                                 type="button"
                                 variant="primary"
                                 href={to}
-                                className="me-3 btn-light-primary"
+                                className="btn-light-primary sm-toolbar-secondary-btn"
                             >
                                 {getFormattedMessage("pdf.btn.label")}
                             </Button>
                         </div>
-                    ) : (
-                        ""
-                    )}
+                    ) : null}
                     {isReportPdf ? (
-                        <div className="text-end mb-2 ">
+                        <div className="text-end">
                             <Button
                                 type="button"
                                 variant="primary"
                                 onClick={() => onReportPdfClick()}
-                                className="me-3 btn-light-primary"
+                                className="btn-light-primary sm-toolbar-secondary-btn"
                             >
                                 {getFormattedMessage("pdf.btn.label")}
                             </Button>
                         </div>
-                    ) : (
-                        ""
-                    )}
+                    ) : null}
                     {isEXCEL ? (
-                        <div className="text-end mb-2 ">
+                        <div className="text-end">
                             <Button
                                 type="button"
                                 variant="primary"
                                 onClick={() => onExcelClick()}
-                                className="me-3 btn-light-primary"
+                                className="btn-light-primary sm-toolbar-secondary-btn"
                             >
-                                {" "}
                                 {getFormattedMessage("excel.btn.label")}
                             </Button>
                         </div>
-                    ) : (
-                        ""
-                    )}
+                    ) : null}
                     {isExport ? (
-                        <div className="text-end mb-2">
+                        <div className="text-end">
                             <Button
                                 type="button"
                                 variant="primary"
                                 onClick={() => onExcelClick()}
-                                className="me-3 me-md-0 btn-light-primary"
+                                className="btn-light-primary sm-toolbar-secondary-btn"
                             >
-                                {" "}
                                 {getFormattedMessage("product.export.title")}
                             </Button>
                         </div>
-                    ) : (
-                        ""
-                    )}
+                    ) : null}
                     {isShowDateRangeField ? (
                         <DateRangePicker
                             onDateSelector={onDateSelector}
@@ -276,29 +432,57 @@ const ReactDataTable = (props) => {
                         />
                     ) : null}
                     {buttonImport ? (
-                        <div className="text-end mb-2  order-2">
+                        <div className="text-end order-2">
                             <Button
                                 variant="primary"
-                                className="mx-md-1 me-0 me-md-3 btn-light-primary table-button"
+                                className="btn-light-primary table-button sm-toolbar-secondary-btn"
                                 onClick={goToImport}
                             >
                                 {importBtnTitle
                                     ? getFormattedMessage(importBtnTitle)
-                                    : getFormattedMessage(
-                                          "product.import.title"
-                                      )}
+                                    : getFormattedMessage("product.import.title")}
                             </Button>
                         </div>
-                    ) : (
-                        ""
-                    )}
+                    ) : null}
                     {buttonValue ? (
                         <TableButton buttonValue={buttonValue} to={to} />
                     ) : null}
-                </Col>
-            </>
+                </div>
+            </div>
         );
-    }, [items]);
+    }, [
+        items,
+        columns,
+        visibleKeys,
+        canScroll,
+        isShowSearch,
+        toolbarVariant,
+        productsSearchValue,
+        defaultSearchPlaceholder,
+        isShowFilterField,
+        show,
+        productUnit,
+        brand,
+        productCategory,
+        status,
+        transferStatus,
+        paymentStatus,
+        paymentType,
+        tableWarehouseValue,
+        selectDate,
+        isPdf,
+        isReportPdf,
+        isEXCEL,
+        isExport,
+        isShowDateRangeField,
+        buttonImport,
+        importBtnTitle,
+        buttonValue,
+        AddButton,
+        to,
+        isColumnVisibility,
+        isScrollGuidance,
+    ]);
 
     const onChangeDidMount = () => {
         const filters = {
@@ -367,26 +551,45 @@ const ReactDataTable = (props) => {
     };
 
     return (
-        <div className="data-table pt-0">
-            <DataTable
-                columns={tableColumns}
-                noDataComponent={<EmptyComponent {...emptyStateProps} />}
-                data={items}
-                paginationRowsPerPageOptions={paginationRowsPerPageOptions}
-                pagination={pagination}
-                onChangePage={handlePageChange}
-                paginationServer={true}
-                paginationComponentOptions={paginationComponentOptions}
-                subHeader={subHeader}
-                onSort={customSort}
-                sortServer
-                paginationTotalRows={totalRows}
-                subHeaderComponent={subHeaderComponentMemo}
-                onChangeRowsPerPage={handlePerRowsChange}
-                sortIcon={renderSortIcons(direction)}
-                persistTableHead={false}
-                selectableRows={selectableRows}
-            />
+        <div
+            className={`data-table pt-0 ${hasStickyAction ? "sm-has-sticky-action" : ""}`}
+            ref={tableWrapperRef}
+        >
+            <div className="table-edge-wrapper">
+                {isScrollGuidance && (
+                    <TableEdgeIndicators
+                        canScroll={canScroll}
+                        hasLeft={hasLeft}
+                        hasRight={hasRight}
+                        hasStickyAction={hasStickyAction}
+                    />
+                )}
+                <DataTable
+                    columns={tableColumns}
+                    noDataComponent={<EmptyComponent {...emptyStateProps} />}
+                    data={items}
+                    paginationRowsPerPageOptions={paginationRowsPerPageOptions}
+                    pagination={pagination}
+                    onChangePage={handlePageChange}
+                    paginationServer={true}
+                    paginationComponentOptions={paginationComponentOptions}
+                    subHeader={subHeader}
+                    onSort={customSort}
+                    sortServer
+                    paginationTotalRows={totalRows}
+                    subHeaderComponent={subHeaderComponentMemo}
+                    onChangeRowsPerPage={handlePerRowsChange}
+                    sortIcon={renderSortIcons(direction)}
+                    persistTableHead={false}
+                    selectableRows={selectableRows}
+                />
+            </div>
+            {isScrollGuidance && (
+                <TableScrollProgress
+                    canScroll={canScroll}
+                    scrollPercent={scrollPercent}
+                />
+            )}
         </div>
     );
 };

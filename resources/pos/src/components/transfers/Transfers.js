@@ -46,7 +46,7 @@ const Transfers = (props) => {
     //onClick edit function
     const goToEdit = (item) => {
         const id = item.id;
-        navigate("/app/user/transfers/" + id);
+        navigate("/user/transfers/" + id);
     };
 
     const onChange = (filter) => {
@@ -200,12 +200,13 @@ const Transfers = (props) => {
             <ReactDataTable
                 columns={columns}
                 items={itemsValue}
+                searchPlaceholder="Search transfers by reference or warehouse..."
                 onChange={onChange}
                 isLoading={isLoading}
                 totalRows={totalRecord}
                 {...(getPermission(allConfigData?.permissions, Permissions.CREATE_TRANSFERS) &&
                 {
-                    to: "/app/user/transfers/create",
+                    to: "/user/transfers/create",
                     buttonValue: getFormattedMessage("transfer.create.title")
                 }
                 )}

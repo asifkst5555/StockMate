@@ -66,17 +66,24 @@ class Customer extends BaseModel
         'dob',
     ];
 
-    public static function rules(): array
+    public static function rules(?int $storeId = null): array
     {
-        return [
-            'name' => 'required',
-            'email' => 'required|email|unique:customers,email,NULL,id,tenant_id,' . Auth::user()->tenant_id,
-            'phone' => 'required|numeric',
-            'country' => 'required',
-            'city' => 'required',
-            'address' => 'required',
-            'dob' => 'nullable|date',
-        ];
+        try {
+            /** @var \App\Services\DynamicForm\DynamicFormValidationService $validationService */
+            $validationService = app(\App\Services\DynamicForm\DynamicFormValidationService::class);
+            return $validationService->getRules('customer', $storeId);
+        } catch (\Throwable $e) {
+            $tenantId = Auth::user()?->tenant_id;
+            return [
+                'name' => 'required',
+                'email' => 'required|email|unique:customers,email,NULL,id,tenant_id,' . ($tenantId ?: '0'),
+                'phone' => 'required|numeric',
+                'country' => 'required',
+                'city' => 'required',
+                'address' => 'required',
+                'dob' => 'nullable|date',
+            ];
+        }
     }
 
     public function prepareLinks(): array

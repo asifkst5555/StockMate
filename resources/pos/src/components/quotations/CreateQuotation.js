@@ -24,7 +24,7 @@ const CreateQuotation = (props) => {
 
     return (
         <MasterLayout>
-            <HeaderTitle title={getFormattedMessage("create-quotation.title")} to='/app/user/quotations'/>
+            <HeaderTitle title={getFormattedMessage("create-quotation.title")} to='/user/quotations'/>
             <QuotationForm addQuoationData={addQuoationData} customers={customers} warehouses={warehouses}/>
         </MasterLayout>
     )

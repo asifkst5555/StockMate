@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Models\Product;
+use App\Services\DynamicForm\DynamicFormValidationService;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
@@ -43,17 +44,24 @@ class UpdateMainProductRequest extends FormRequest
             $productCodeRule->whereNotIn('id', $ignoreProductIds);
         }
 
+        $storeId = $this->input('store_id') ? (int) $this->input('store_id') : null;
+        /** @var DynamicFormValidationService $validationService */
+        $validationService = app(DynamicFormValidationService::class);
+        $dynamicRules = $validationService->getRules('product', $storeId, ['tenant_id' => $tenantId]);
+
         return [
             'name' => 'required',
             'product_code' => ['required', $productCodeRule],
             'product_category_id' => ['required', 'integer', new \App\Rules\TenantExists('product_categories')],
-            'brand_id' => ['required', 'integer', new \App\Rules\TenantExists('brands')],
-            'product_unit' => ['required', 'integer', new \App\Rules\TenantExists('units')],
+            'brand_id' => $dynamicRules['brand_id'] ?? ['nullable', 'integer', new \App\Rules\TenantExists('brands')],
+            'product_unit' => ['required', 'integer', new \App\Rules\TenantUnitOrBaseUnit()],
             'sale_unit' => ['nullable', 'integer', new \App\Rules\TenantExists('units')],
             'purchase_unit' => ['nullable', 'integer', new \App\Rules\TenantExists('units')],
+            'pack_size' => 'nullable|numeric|min:0',
+            'pack_size_unit' => 'nullable|string|max:32',
             'quantity_limit' => 'nullable',
-            'notes' => 'nullable',
-            'barcode_symbol' => 'required',
+            'notes' => $dynamicRules['notes'] ?? 'nullable',
+            'barcode_symbol' => $dynamicRules['barcode_symbol'] ?? 'required',
             'images.*' => 'file|image|mimes:jpg,jpeg,png,webp,gif|mimetypes:image/jpeg,image/png,image/webp,image/gif|max:2048',
         ];
     }

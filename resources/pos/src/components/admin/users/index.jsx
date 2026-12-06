@@ -100,7 +100,7 @@ const Users = ({ fetchAdminUsers, adminUsers, totalRecord, isLoading, allConfigD
 
     const goToEditProduct = (item) => {
         const id = item.id;
-        navigate(`/app/admin/users/edit/${id}`);
+        navigate(`/admin/users/edit/${id}`);
     };
     const [localItemsValue, setLocalItemsValue] = useState([]);
 
@@ -162,7 +162,7 @@ const Users = ({ fetchAdminUsers, adminUsers, totalRecord, isLoading, allConfigD
                 const lastName = row.last_name ? row.last_name : '';
                 return <div className='d-flex align-items-center'>
                     <div className='me-2'>
-                        <Link to={`/app/admin/users/detail/${row.id}`}>
+                        <Link to={`/admin/users/detail/${row.id}`}>
                             {imageUrl ?
                                 <img src={imageUrl} height='50' width='50' alt='User Image'
                                     className='image image-circle image-mini' /> :
@@ -173,7 +173,7 @@ const Users = ({ fetchAdminUsers, adminUsers, totalRecord, isLoading, allConfigD
                         </Link>
                     </div>
                     <div className='d-flex flex-column'>
-                        <Link to={`/app/admin/users/detail/${row.id}`} className='text-decoration-none'>{row.first_name + ' ' + lastName}</Link>
+                        <Link to={`/admin/users/detail/${row.id}`} className='text-decoration-none'>{row.first_name + ' ' + lastName}</Link>
                         <span>{row.email}</span>
                     </div>
                 </div>
@@ -274,7 +274,7 @@ const Users = ({ fetchAdminUsers, adminUsers, totalRecord, isLoading, allConfigD
             </div>
             <ReactDataTable
                 buttonValue={getFormattedMessage('user.create.title')}
-                to='/app/admin/users/create'
+                to='/admin/users/create'
                 columns={columns}
                 items={localItemsValue}
                 onChange={onChange}

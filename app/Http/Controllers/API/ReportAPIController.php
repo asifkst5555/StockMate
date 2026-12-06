@@ -517,9 +517,24 @@ class ReportAPIController extends AppBaseController
             ->get();
 
 
+        $actualProductCost = 0.0;
+        $estimatedProductCost = 0.0;
+        $actualCostItemCount = 0;
+        $estimatedCostItemCount = 0;
+
         foreach ($sales as $sale) {
             foreach ($sale->saleItems as $saleItem) {
-                $productCost = $productCost + ($saleItem->product->product_cost * $saleItem->quantity);
+                $qty = (float) $saleItem->quantity;
+                if ($saleItem->product_cost !== null) {
+                    $lineCost = ((float) $saleItem->product_cost) * $qty;
+                    $actualProductCost += $lineCost;
+                    $actualCostItemCount++;
+                } else {
+                    $lineCost = ((float) ($saleItem->product->product_cost ?? 0)) * $qty;
+                    $estimatedProductCost += $lineCost;
+                    $estimatedCostItemCount++;
+                }
+                $productCost += $lineCost;
             }
         }
 
@@ -528,6 +543,13 @@ class ReportAPIController extends AppBaseController
         }
 
         $data['product_cost'] = $productCost - $productItemCost;
+        $data['actual_product_cost'] = $actualProductCost;
+        $data['estimated_product_cost'] = $estimatedProductCost;
+        $data['actual_cost_item_count'] = $actualCostItemCount;
+        $data['estimated_cost_item_count'] = $estimatedCostItemCount;
+        $data['cost_source'] = ($actualCostItemCount > 0 && $estimatedCostItemCount > 0)
+            ? 'mixed'
+            : ($actualCostItemCount > 0 ? 'actual' : ($estimatedCostItemCount > 0 ? 'estimated' : 'none'));
 
         $data['gross_profit'] = $data['sales'] - $data['product_cost'] - $data['sale_returns'];
 

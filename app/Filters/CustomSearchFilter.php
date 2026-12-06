@@ -73,7 +73,16 @@ class CustomSearchFilter implements Filter
         return $query->where(function (Builder $nestedQuery) use ($searchValues) {
             foreach ($this->searchableFields as $searchableField) {
                 foreach ($searchValues as $string) {
-                    $nestedQuery->orWhere($searchableField, 'LIKE', '%'.$string.'%');
+                    if (str_contains($searchableField, '.')) {
+                        $parts = explode('.', $searchableField);
+                        $column = array_pop($parts);
+                        $relation = implode('.', $parts);
+                        $nestedQuery->orWhereHas($relation, function (Builder $relQuery) use ($column, $string) {
+                            $relQuery->where($column, 'LIKE', '%'.$string.'%');
+                        });
+                    } else {
+                        $nestedQuery->orWhere($searchableField, 'LIKE', '%'.$string.'%');
+                    }
                 }
             }
         });
@@ -91,7 +100,7 @@ class CustomSearchFilter implements Filter
                 continue;
             }
             $field = trim($field);
-            if ($field !== '' && preg_match('/^[a-zA-Z0-9_]+(\.[a-zA-Z0-9_]+)?$/', $field) === 1) {
+            if ($field !== '' && preg_match('/^[a-zA-Z0-9_]+(\.[a-zA-Z0-9_]+)*$/', $field) === 1) {
                 $normalized[] = $field;
             }
         }

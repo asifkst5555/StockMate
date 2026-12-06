@@ -62,7 +62,7 @@ const User = (props) => {
 
     const goToEdit = (item) => {
         const id = item.id;
-        navigate("/app/user/users/edit/" + id);
+        navigate("/user/users/edit/" + id);
     };
 
     const handleStatusChange = (id, status) => {
@@ -120,7 +120,7 @@ const User = (props) => {
                 return (
                     <div className="d-flex align-items-center">
                         <div className="me-2">
-                            <Link to={getPermission(allConfigData?.permissions, Permissions.VIEW_USERS) && `/app/user/users/detail/${row.id}`}>
+                            <Link to={getPermission(allConfigData?.permissions, Permissions.VIEW_USERS) && `/user/users/detail/${row.id}`}>
                                 {imageUrl ? (
                                     <img
                                         src={imageUrl}
@@ -140,7 +140,7 @@ const User = (props) => {
                         </div>
                         <div className="d-flex flex-column">
                             <Link
-                                to={getPermission(allConfigData?.permissions, Permissions.VIEW_USERS) && `/app/user/users/detail/${row.id}`}
+                                to={getPermission(allConfigData?.permissions, Permissions.VIEW_USERS) && `/user/users/detail/${row.id}`}
                                 className="text-decoration-none"
                             >
                                 {row.first_name + " " + lastName}
@@ -259,7 +259,7 @@ const User = (props) => {
                 onChange={onChange}
                 {...(getPermission(allConfigData?.permissions, Permissions.CREATE_USERS) &&
                 {
-                    to: "/app/user/users/create",
+                    to: "/user/users/create",
                     buttonValue: getFormattedMessage("user.create.title")
                 }
                 )}

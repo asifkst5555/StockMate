@@ -101,7 +101,7 @@ class ManageStock extends BaseModel implements JsonResourceful
             'quantity' => $this->quantity,
             'product' => $this->product,
             'warehouse' => $this->warehouse,
-            'product_category_name' => $this->product->productCategory->name,
+            'product_category_name' => $this->product?->productCategory?->name ?? '',
         ];
     }
 
@@ -142,14 +142,14 @@ class ManageStock extends BaseModel implements JsonResourceful
             return '';
         }
 
-        $productUnit = Unit::whereId($this->product->product_unit)->first();
+        $productUnit = Unit::findCachedArray($this->product->product_unit);
         if ($productUnit) {
-            return $productUnit->name;
+            return $productUnit['name'] ?? '';
         }
 
-        $baseUnit = BaseUnit::whereId($this->product->product_unit)->first();
+        $baseUnit = BaseUnit::findCachedArray($this->product->product_unit);
         if ($baseUnit) {
-            return $baseUnit->name;
+            return $baseUnit['name'] ?? '';
         }
 
         return '';

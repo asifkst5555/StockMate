@@ -492,18 +492,7 @@
     min-width: 200px !important;
 }
 
-.store-dropdown .dropdown-menu {
-    transform: none !important;
-    top: 60px !important;
-    right: auto !important;
-    min-width: 220px !important;
-    border: 1px solid #eeeeee !important;
-    border-radius: 5px !important;
-    padding: 10px 0 !important;
-    box-shadow: rgba(0, 0, 0, 0.1) 0px 4px 12px !important;
-    max-height: 200px;
-    overflow: auto;
-}
+// Legacy .store-dropdown overrides replaced by .sm-sidebar-store-* in ActiveStoreIndicator.css
 
 .margin-top {
     margin-top: 70px !important;
@@ -521,19 +510,7 @@
     }
 }
 
-.store-dropdown .btn {
-    padding: 0.563rem 0 !important;
-    width: 175px !important;
-    height: 60px !important;
-    overflow: hidden !important;
-    text-overflow: ellipsis !important;
-}
-
-.store-name {
-    width: 110px !important;
-    overflow: hidden !important;
-    text-overflow: ellipsis !important;
-}
+// Legacy .store-dropdown .btn and .store-name fixed-width overrides removed
 
 .pro-sidebar>.pro-sidebar-inner>.pro-sidebar-layout {
     overflow: visible !important;

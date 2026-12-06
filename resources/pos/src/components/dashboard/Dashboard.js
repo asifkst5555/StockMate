@@ -8,7 +8,7 @@ import TopSellingProduct from './TopSellingProduct';
 import { getPermission, placeholderText } from '../../shared/sharedMethod';
 import ThisWeekSalePurchaseChart from "./ThisWeekSalePurchaseChart";
 import StockAlert from "./StockAlert";
-import FreshMartPromoBanners from "./FreshMartPromoBanners";
+import DynamicDashboardCategories from "./DynamicDashboardCategories";
 import TopProgressBar from "../../shared/components/loaders/TopProgressBar";
 import { Permissions } from '../../constants';
 
@@ -20,7 +20,7 @@ const Dashboard = () => {
             <TopProgressBar />
             <TabTitle title={placeholderText( 'dashboard.title' )} />
             <TodaySalePurchaseCount frontSetting={frontSetting} />
-            <FreshMartPromoBanners />
+            <DynamicDashboardCategories />
             <ThisWeekSalePurchaseChart frontSetting={frontSetting} />
             <TopSellingProduct frontSetting={frontSetting} />
             {getPermission(allConfigData?.permissions, Permissions.MANAGE_SALE) && <RecentSale frontSetting={frontSetting} />}

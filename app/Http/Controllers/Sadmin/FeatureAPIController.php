@@ -55,8 +55,14 @@ class FeatureAPIController extends AppBaseController
             ]);
 
             if (isset($validated['image']) && !empty($validated['image'])) {
-                $feature->clearMediaCollection(Feature::IMAGE);
-                $feature->addMedia($validated['image'])->toMediaCollection(Feature::IMAGE, config('app.media_disc'));
+                app(\App\Services\Media\ImageProcessingService::class)->attachToMediaCollection(
+                    $feature,
+                    $validated['image'],
+                    Feature::IMAGE,
+                    config('app.media_disc'),
+                    null,
+                    true
+                );
             }
 
             DB::commit();

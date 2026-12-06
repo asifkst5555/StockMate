@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
-import { connect } from "react-redux";
+import { connect, useDispatch, useSelector } from "react-redux";
 import { Button, Image, Table } from "react-bootstrap-v5";
-import { useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import Carousel from "react-elastic-carousel";
 import MasterLayout from "../MasterLayout";
 import TabTitle from "../../shared/tab-title/TabTitle";
@@ -24,15 +24,26 @@ import EditSubProductModal from "./EditSubProductModal";
 import DeleteProduct from "./DeleteProduct";
 import CreateSubProductModal from "./CreateSubProductModal";
 import { Permissions } from "../../constants";
+import { canViewProductCost, formatOptionalPrice } from "./productPriceHelpers";
+import WarehouseStockBreakdownDrawer from "./WarehouseStockBreakdownDrawer";
+import { fetchAllWarehouses } from "../../store/action/warehouseAction";
+import {
+    buildWarehouseBreakdownRows,
+    extractWarehouseList,
+} from "./productWarehouseStockHelpers";
 
 const ProductDetail = (props) => {
     const { products, fetchMainProduct, isLoading, frontSetting, allConfigData } =
         props;
+    const dispatch = useDispatch();
+    const warehouses = useSelector((state) => state.warehouses);
+    const showProductCost = canViewProductCost(allConfigData?.permissions);
+    const currencySymbol = frontSetting?.value?.currency_symbol || "";
     const { id } = useParams();
-    const result =
-        products &&
-        products.reduce((obj, cur) => ({ ...obj, [cur.type]: cur }), {});
-    const product = result.products;
+    const navigate = useNavigate();
+    const product = Array.isArray(products)
+        ? products.find((item) => String(item?.id) === String(id)) || null
+        : null;
 
     const [showWarehouseModal, setShowWarehouseModal] = useState(false);
     const [showEditSubProductModal, setShowEditSubProductModal] = useState(false);
@@ -41,34 +52,60 @@ const ProductDetail = (props) => {
     const [deleteModel, setDeleteModel] = useState(false);
     const [isDelete, setIsDelete] = useState(null);
     const [activeImgIdx, setActiveImgIdx] = useState(0);
+    const [loadError, setLoadError] = useState(null);
+    const [breakdownTarget, setBreakdownTarget] = useState(null);
 
     useEffect(() => {
-        fetchMainProduct(id);
-    }, []);
+        let active = true;
+        setLoadError(null);
+        Promise.resolve(fetchMainProduct(id)).catch((err) => {
+            if (active) {
+                setLoadError(
+                    err?.data?.message ||
+                        "Product not found, deleted, or you do not have permission to view it."
+                );
+            }
+        });
+        return () => {
+            active = false;
+        };
+    }, [id, fetchMainProduct]);
 
-    const sliderImage =
-        product &&
-        product.attributes &&
-        product.attributes.images.imageUrls &&
-        product.attributes.images.imageUrls.map((img) => img);
-    const allProducts = product && product.attributes && product.attributes.products && product.attributes.products.map((item) => item);
+    useEffect(() => {
+        if (!Array.isArray(warehouses) || warehouses.length === 0) {
+            dispatch(fetchAllWarehouses());
+        }
+    }, [dispatch, warehouses]);
+
+    const sliderImage = product?.attributes?.images?.imageUrls || [];
+    const allProducts = product?.attributes?.products || [];
+    const warehouseColumns = extractWarehouseList(warehouses, allProducts);
 
     const commonDataForNewProduct = {
-        name: allProducts && allProducts[0].name,
-        product_code: allProducts && allProducts[0].product_code,
-        product_type: allProducts && product.attributes.product_type,
-        barcode_symbol: allProducts && allProducts[0].barcode_symbol,
-        product_category_id: allProducts && allProducts[0].product_category_id,
-        brand_id: allProducts && allProducts[0].brand_id,
-        product_unit: allProducts && allProducts[0].product_unit,
-        sale_unit: allProducts && allProducts[0].sale_unit,
-        purchase_unit: allProducts && allProducts[0].purchase_unit,
-        quantity_limit: allProducts && allProducts[0].quantity_limit,
-        notes: allProducts && allProducts[0].notes,
-        main_product_id: product && product.id,
-        variation: product && product?.attributes?.variation,
-        variationTypes: product && product?.attributes?.variation?.variation_types.filter(variationType => !product?.attributes?.variation_types.some(productVariationType => variationType.id === productVariationType.id && variationType.name === productVariationType.name)),
-    }
+        name: allProducts[0]?.name || "",
+        product_code: allProducts[0]?.product_code || "",
+        product_type: product?.attributes?.product_type,
+        barcode_symbol: allProducts[0]?.barcode_symbol,
+        product_category_id: allProducts[0]?.product_category_id,
+        brand_id: allProducts[0]?.brand_id,
+        product_unit: allProducts[0]?.product_unit,
+        sale_unit: allProducts[0]?.sale_unit,
+        purchase_unit: allProducts[0]?.purchase_unit,
+        quantity_limit: allProducts[0]?.quantity_limit,
+        notes: allProducts[0]?.notes,
+        main_product_id: product?.id,
+        variation: product?.attributes?.variation,
+        variationTypes: Array.isArray(product?.attributes?.variation?.variation_types)
+            ? product.attributes.variation.variation_types.filter(
+                  (variationType) =>
+                      !(product?.attributes?.variation_types || []).some(
+                          (productVariationType) =>
+                              variationType.id === productVariationType.id &&
+                              variationType.name === productVariationType.name
+                      )
+              )
+            : [],
+    };
 
     const openWareHouseDetailModal = (data) => {
         setShowWarehouseModal(true);
@@ -95,15 +132,34 @@ const ProductDetail = (props) => {
             <TopProgressBar />
             <HeaderTitle
                 title={getFormattedMessage("product.product-details.title")}
-                to="/app/user/products"
+                to="/user/products"
             />
             <TabTitle
                 title={placeholderText("product.product-details.title")}
             />
             <div className="card card-body">
                 <div className="row">
-                    {isLoading ? (
+                    {isLoading && !product ? (
                         <Spinner />
+                    ) : loadError || !product ? (
+                        <div className="col-12 py-4">
+                            <div className="alert alert-danger d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3 mb-0" role="alert">
+                                <div>
+                                    <h5 className="alert-heading mb-1">Unable to load product</h5>
+                                    <p className="mb-0">
+                                        {loadError || "The requested product does not exist or could not be loaded."}
+                                    </p>
+                                </div>
+                                <Button
+                                    type="button"
+                                    variant="primary"
+                                    size="sm"
+                                    onClick={() => navigate("/user/products")}
+                                >
+                                    Back to Products
+                                </Button>
+                            </div>
+                        </div>
                     ) : (
                         <>
 
@@ -153,7 +209,7 @@ const ProductDetail = (props) => {
                                                 )}
                                             </th>
                                             <td className="py-4">
-                                                {allProducts && allProducts[0].product_category_name}
+                                                {allProducts[0]?.product_category_name || "N/A"}
                                             </td>
                                         </tr>
                                         <tr>
@@ -163,7 +219,7 @@ const ProductDetail = (props) => {
                                                 )}
                                             </th>
                                             <td className="py-4">
-                                                {allProducts && allProducts[0].brand_name}
+                                                {allProducts[0]?.brand_name || "N/A"}
                                             </td>
                                         </tr>
                                         <tr>
@@ -173,24 +229,23 @@ const ProductDetail = (props) => {
                                                 )}
                                             </th>
                                             <td className="py-4">
-                                                {allProducts && allProducts[0].product_unit_name && (
+                                                {(allProducts[0]?.product_unit_name?.name ||
+                                                    product?.attributes?.product_unit?.name) && (
                                                     <span className="badge bg-light-success">
                                                         <span>
-                                                            {
-                                                                allProducts && allProducts[0].product_unit_name
-                                                                    ?.name
-                                                            }
+                                                            {allProducts[0]?.product_unit_name?.name ||
+                                                                product?.attributes?.product_unit?.name}
                                                         </span>
                                                     </span>
                                                 )}
                                             </td>
                                         </tr>
-                                        {allProducts && allProducts[0].expiry_date && <tr>
+                                        {allProducts[0]?.expiry_date && <tr>
                                             <th>
                                                 {getFormattedMessage("expiry.date.title")}
                                             </th>
                                             <td className="py-4">
-                                                {allProducts && getFormattedDate(allProducts[0].expiry_date, allConfigData)}
+                                                {getFormattedDate(allProducts[0].expiry_date, allConfigData)}
                                             </td>
                                         </tr>}
 
@@ -261,25 +316,28 @@ const ProductDetail = (props) => {
                                         )}
                                     </th>
                                 }
-                                <th>
-                                    {getFormattedMessage(
-                                        "product.product-details.cost.label"
-                                    )}
-                                </th>
+                                {showProductCost && (
+                                    <th>
+                                        {getFormattedMessage(
+                                            "product.product-details.cost.label"
+                                        )}
+                                    </th>
+                                )}
                                 <th>
                                     {getFormattedMessage(
                                         "price.title"
-                                    )}
+                                    )}{" "}
+                                    (MRP)
                                 </th>
+                                <th>Showroom Price</th>
+                                <th>Wholesale Price</th>
 
                                 <th>
                                     {getFormattedMessage(
                                         "globally.detail.tax"
                                     )}
                                 </th>
-                                <th>
-                                    {getFormattedMessage("product.product-in-stock.label")}
-                                </th>
+                                <th>Total Stock</th>
                                 <th>
                                     {getFormattedMessage(
                                         "dashboard.stockAlert.title"
@@ -296,28 +354,48 @@ const ProductDetail = (props) => {
                             {allProducts && allProducts.map((data, index) =>
 
                                 <tr key={index}>
-                                    {product.attributes.product_type == 2 &&
+                                    {product?.attributes?.product_type == 2 &&
                                         <td className="py-4">
-                                            {`${data.variation_product.variation_name}(${data.variation_product.variation_type_name})`}
+                                            <div className="fw-semibold">
+                                                {product?.attributes?.name ? `${product.attributes.name} — ` : ""}
+                                                {data?.variation_product
+                                                    ? `${data.variation_product.variation_name}(${data.variation_product.variation_type_name})`
+                                                    : data?.name || data?.code || "N/A"}
+                                            </div>
+                                            {data?.code && (
+                                                <div className="text-muted small">SKU: {data.code}</div>
+                                            )}
                                         </td>
                                     }
+                                    {showProductCost && (
+                                        <td className="py-4">
+                                            {formatOptionalPrice(
+                                                data.product_cost,
+                                                allConfigData,
+                                                currencySymbol
+                                            ) ?? <span className="text-muted fst-italic">Not Set</span>}
+                                        </td>
+                                    )}
                                     <td className="py-4">
                                         {currencySymbolHandling(
                                             allConfigData,
-                                            frontSetting.value &&
-                                            frontSetting.value
-                                                .currency_symbol,
-                                            data.product_cost
+                                            currencySymbol,
+                                            data.product_price
                                         )}
                                     </td>
                                     <td className="py-4">
-                                        {currencySymbolHandling(
+                                        {formatOptionalPrice(
+                                            data.showroom_price,
                                             allConfigData,
-                                            frontSetting.value &&
-                                            frontSetting.value
-                                                .currency_symbol,
-                                            data.product_price
-                                        )}
+                                            currencySymbol
+                                        ) ?? <span className="badge bg-light-secondary text-muted">Not Set</span>}
+                                    </td>
+                                    <td className="py-4">
+                                        {formatOptionalPrice(
+                                            data.wholesale_price,
+                                            allConfigData,
+                                            currencySymbol
+                                        ) ?? <span className="badge bg-light-secondary text-muted">Not Set</span>}
                                     </td>
 
                                     <td className="py-4">
@@ -327,7 +405,32 @@ const ProductDetail = (props) => {
                                         %
                                     </td>
                                     <td className="py-4">
-                                        {data.in_stock ? data.in_stock :  0}
+                                        <div className="sm-stock-cell">
+                                            <span
+                                                className={`sm-stock-cell__qty ${
+                                                    Number(data.in_stock ?? 0) <= 0
+                                                        ? "sm-stock-cell__qty--zero"
+                                                        : ""
+                                                }`}
+                                            >
+                                                {data.in_stock ? data.in_stock : 0}
+                                            </span>
+                                            <button
+                                                type="button"
+                                                className="sm-stock-breakdown-btn"
+                                                aria-label={`View stock breakdown for ${
+                                                    product?.attributes?.name
+                                                        ? `${product.attributes.name}${data?.variation_product?.variation_type_name ? ` — ${data.variation_product.variation_type_name}` : ""}`
+                                                        : data?.code || "variation"
+                                                }`}
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    setBreakdownTarget(data);
+                                                }}
+                                            >
+                                                Breakdown
+                                            </button>
+                                        </div>
                                     </td>
                                     <td className="py-4">
                                         {data.stock_alert && data.stock_alert !== 'null' ? data.stock_alert :  0}
@@ -377,6 +480,24 @@ const ProductDetail = (props) => {
                     <CreateSubProductModal show={showCreateSubProductModal} setShow={setShowCreateSubProductModal} commonData={commonDataForNewProduct} />
                     <EditSubProductModal show={showEditSubProductModal} setShow={setShowEditSubProductModal} productData={productData} />
                     <WareHouseDetailsModal show={showWarehouseModal} productData={productData} setShow={setShowWarehouseModal} />
+                    <WarehouseStockBreakdownDrawer
+                        show={Boolean(breakdownTarget)}
+                        onHide={() => setBreakdownTarget(null)}
+                        title={
+                            breakdownTarget?.variation_product
+                                ? `${product?.attributes?.name || ""} — ${breakdownTarget.variation_product.variation_name} (${breakdownTarget.variation_product.variation_type_name})`
+                                : product?.attributes?.name
+                        }
+                        code={breakdownTarget?.code}
+                        totalStock={breakdownTarget?.in_stock ?? 0}
+                        warehouseRows={
+                            breakdownTarget
+                                ? buildWarehouseBreakdownRows(warehouseColumns, [
+                                      breakdownTarget,
+                                  ])
+                                : []
+                        }
+                    />
                 </div>
             </div>}
         </MasterLayout>

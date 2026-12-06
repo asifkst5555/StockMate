@@ -1,0 +1,250 @@
+/**
+ * Form Field Settings Management Interface Styles
+ * StockMate POS
+ */
+
+.ffs-container {
+    padding: 0.5rem 0 2rem 0;
+}
+
+.ffs-header {
+    background: #ffffff;
+    border-radius: 12px;
+    padding: 1.25rem 1.5rem;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+    border: 1px solid #e2e8f0;
+    margin-bottom: 1.5rem;
+}
+
+.ffs-store-badge {
+    background: #ffedd5;
+    color: #ea580c;
+    border: 1px solid #fdba74;
+    padding: 0.35rem 0.85rem;
+    border-radius: 8px;
+    font-size: 0.875rem;
+    font-weight: 600;
+}
+
+.ffs-nav-tabs {
+    display: flex;
+    gap: 0.75rem;
+    border-bottom: 2px solid #e2e8f0;
+    margin-bottom: 1.5rem;
+    overflow-x: auto;
+}
+
+.ffs-tab-btn {
+    padding: 0.75rem 1.25rem;
+    font-weight: 600;
+    font-size: 0.95rem;
+    color: #64748b;
+    background: transparent;
+    border: none;
+    border-bottom: 3px solid transparent;
+    margin-bottom: -2px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    white-space: nowrap;
+}
+
+.ffs-tab-btn:hover {
+    color: #ea580c;
+}
+
+.ffs-tab-btn.active {
+    color: #ea580c;
+    border-bottom-color: #ea580c;
+}
+
+.ffs-tab-btn.disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.ffs-card {
+    background: #ffffff;
+    border-radius: 12px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+    border: 1px solid #e2e8f0;
+    overflow: hidden;
+}
+
+.ffs-card-header {
+    padding: 1rem 1.5rem;
+    background: #f8fafc;
+    border-bottom: 1px solid #e2e8f0;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.ffs-card-body {
+    padding: 1.5rem;
+}
+
+/* Custom Table Styles */
+.ffs-table th {
+    font-size: 0.8rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #64748b;
+    background: #f8fafc;
+    padding: 0.75rem 1rem;
+    border-bottom: 1px solid #e2e8f0;
+}
+
+.ffs-table td {
+    padding: 1rem;
+    vertical-align: middle;
+    border-bottom: 1px solid #f1f5f9;
+}
+
+.ffs-table tr:hover td {
+    background-color: #fafbfd;
+}
+
+/* Switches & Badges */
+.ffs-toggle-switch {
+    position: relative;
+    display: inline-block;
+    width: 44px;
+    height: 24px;
+}
+
+.ffs-toggle-switch input {
+    opacity: 0;
+    width: 0;
+    height: 0;
+}
+
+.ffs-slider {
+    position: absolute;
+    cursor: pointer;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background-color: #cbd5e1;
+    transition: 0.3s;
+    border-radius: 24px;
+}
+
+.ffs-slider:before {
+    position: absolute;
+    content: "";
+    height: 18px;
+    width: 18px;
+    left: 3px;
+    bottom: 3px;
+    background-color: white;
+    transition: 0.3s;
+    border-radius: 50%;
+}
+
+input:checked + .ffs-slider {
+    background-color: #FF7900;
+}
+
+input:focus + .ffs-slider {
+    box-shadow: 0 0 1px #FF7900;
+}
+
+input:checked + .ffs-slider:before {
+    transform: translateX(20px);
+}
+
+.ffs-toggle-switch.disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.ffs-toggle-switch.disabled .ffs-slider {
+    cursor: not-allowed;
+}
+
+.ffs-badge-protected {
+    background: #fee2e2;
+    color: #dc2626;
+    font-size: 0.75rem;
+    font-weight: 600;
+    padding: 0.2rem 0.5rem;
+    border-radius: 6px;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+}
+
+.ffs-badge-type {
+    background: #e0f2fe;
+    color: #0369a1;
+    font-size: 0.75rem;
+    font-weight: 600;
+    padding: 0.2rem 0.5rem;
+    border-radius: 6px;
+}
+
+/* Live Preview Panel */
+.ffs-preview-box {
+    background: #f8fafc;
+    border: 1px dashed #cbd5e1;
+    border-radius: 12px;
+    padding: 1.25rem;
+}
+
+.ffs-preview-mockup {
+    background: #ffffff;
+    border-radius: 10px;
+    border: 1px solid #e2e8f0;
+    padding: 1.25rem;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+}
+
+.ffs-preview-field-hidden {
+    opacity: 0.4;
+    position: relative;
+    pointer-events: none;
+}
+
+.ffs-preview-field-hidden::after {
+    content: "Hidden in this store";
+    position: absolute;
+    right: 8px;
+    top: 6px;
+    background: #64748b;
+    color: #ffffff;
+    font-size: 0.65rem;
+    padding: 2px 6px;
+    border-radius: 4px;
+}
+
+/* Action Buttons */
+.ffs-btn-primary {
+    background: #FF7900 !important;
+    border-color: #FF7900 !important;
+    color: #ffffff !important;
+    font-weight: 600;
+    box-shadow: 0 2px 6px rgba(255, 121, 0, 0.25);
+    transition: all 0.2s ease;
+}
+
+.ffs-btn-primary:hover {
+    background: #E96800 !important;
+    border-color: #E96800 !important;
+    color: #ffffff !important;
+}
+
+.ffs-btn-outline {
+    border-color: #cbd5e1 !important;
+    color: #475569 !important;
+    font-weight: 600;
+}
+
+.ffs-btn-outline:hover {
+    background: #f1f5f9 !important;
+    color: #1e293b !important;
+}

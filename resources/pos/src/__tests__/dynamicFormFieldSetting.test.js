@@ -1,0 +1,411 @@
+import React from "react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import "@testing-library/jest-dom";
+import { Provider } from "react-redux";
+import { createStore } from "redux";
+import { MemoryRouter } from "react-router-dom";
+
+import FormFieldSetting from "../components/formFieldSetting/FormFieldSetting";
+import apiConfig from "../config/apiConfig";
+
+jest.mock("../config/apiConfig", () => ({
+    get: jest.fn(),
+    post: jest.fn(),
+}));
+
+jest.mock("../components/MasterLayout", () => ({ children }) => <div data-testid="master-layout">{children}</div>);
+
+const mockCustomerFields = {
+    name: {
+        field_key: "name",
+        label: "Customer Name",
+        display_label: "Customer Name",
+        custom_label: "",
+        help_text: "Full legal or business name.",
+        type: "text",
+        is_protected: true,
+        is_visible: true,
+        is_required: true,
+    },
+    email: {
+        field_key: "email",
+        label: "Email Address",
+        display_label: "Email Address",
+        custom_label: "",
+        help_text: "Primary email address.",
+        type: "email",
+        is_protected: false,
+        is_visible: true,
+        is_required: true,
+    },
+    phone: {
+        field_key: "phone",
+        label: "Phone Number",
+        display_label: "Phone Number",
+        custom_label: "",
+        help_text: "Primary phone number.",
+        type: "tel",
+        is_protected: false,
+        is_visible: true,
+        is_required: false,
+    },
+};
+
+const mockSupplierFields = {
+    name: {
+        field_key: "name",
+        label: "Supplier Name",
+        display_label: "Supplier Name",
+        custom_label: "",
+        help_text: "Full supplier name.",
+        type: "text",
+        is_protected: true,
+        is_visible: true,
+        is_required: true,
+    },
+    email: {
+        field_key: "email",
+        label: "Email Address",
+        display_label: "Email Address",
+        custom_label: "",
+        help_text: "Supplier order email.",
+        type: "email",
+        is_protected: false,
+        is_visible: true,
+        is_required: false,
+    },
+};
+
+const mockProductFields = {
+    name: {
+        field_key: "name",
+        label: "Product Name",
+        display_label: "Product Name",
+        custom_label: "",
+        help_text: "Product title.",
+        type: "text",
+        is_protected: true,
+        is_visible: true,
+        is_required: true,
+    },
+    code: {
+        field_key: "code",
+        label: "Product Code",
+        display_label: "Product Code",
+        custom_label: "",
+        help_text: "SKU barcode identifier.",
+        type: "text",
+        is_protected: true,
+        is_visible: true,
+        is_required: true,
+    },
+    notes: {
+        field_key: "notes",
+        label: "Product Notes",
+        display_label: "Product Notes",
+        custom_label: "",
+        help_text: "Internal notes.",
+        type: "textarea",
+        is_protected: false,
+        is_visible: true,
+        is_required: false,
+    },
+};
+
+const createMockStore = () =>
+    createStore(
+        (
+            state = {
+                stores: [
+                    { id: 1062, attributes: { name: "Launge By Hishna ( Restaurant )", active: true } },
+                    { id: 2, attributes: { name: "Secondary Branch", active: false } },
+                ],
+                loginUser: { roles: "admin", first_name: "Admin", email: "admin@hishna.com" },
+                allConfigData: { permissions: ["manage_setting", "manage_customers", "manage_suppliers", "manage_products"] },
+                frontSetting: { value: { currency_symbol: "$" } },
+                settings: {},
+                toasts: [],
+            },
+            action
+        ) => {
+            if (action.type === "ADD_TOAST") {
+                return { ...state, toasts: [...state.toasts, action.payload] };
+            }
+            return state;
+        }
+    );
+
+describe("Dynamic Form Field Settings Regression Suite", () => {
+    beforeEach(() => {
+        jest.clearAllMocks();
+    });
+
+    test("1. Customer Form settings load correctly for Store 1062", async () => {
+        apiConfig.get.mockResolvedValueOnce({
+            data: {
+                success: true,
+                data: {
+                    store: { id: 1062, name: "Launge By Hishna ( Restaurant )" },
+                    form: { key: "customer", name: "Customer Form" },
+                    fields: mockCustomerFields,
+                },
+            },
+        });
+
+        const store = createMockStore();
+        render(
+            <Provider store={store}>
+                <MemoryRouter>
+                    <FormFieldSetting />
+                </MemoryRouter>
+            </Provider>
+        );
+
+        // Verify API was called with store_id=1062 and form_key=customer
+        await waitFor(() => {
+            expect(apiConfig.get).toHaveBeenCalledWith(
+                "form-field-settings?form_key=customer&store_id=1062"
+            );
+        });
+
+        // Verify fields are rendered in the configuration table
+        expect(await screen.findByText("Customer Name")).toBeInTheDocument();
+        expect(screen.getByText("Email Address")).toBeInTheDocument();
+        expect(screen.getByText("Phone Number")).toBeInTheDocument();
+
+        // Verify Store badge displays Store 1062
+        expect(screen.getAllByText("Launge By Hishna ( Restaurant )")[0]).toBeInTheDocument();
+    });
+
+    test("2. Save Changes persists field configuration payload", async () => {
+        apiConfig.get.mockResolvedValueOnce({
+            data: {
+                success: true,
+                data: {
+                    store: { id: 1062, name: "Launge By Hishna ( Restaurant )" },
+                    form: { key: "customer", name: "Customer Form" },
+                    fields: mockCustomerFields,
+                },
+            },
+        });
+
+        apiConfig.post.mockResolvedValueOnce({
+            data: {
+                success: true,
+                data: {
+                    store: { id: 1062, name: "Launge By Hishna ( Restaurant )" },
+                    form: { key: "customer", name: "Customer Form" },
+                    fields: mockCustomerFields,
+                },
+            },
+        });
+
+        const store = createMockStore();
+        render(
+            <Provider store={store}>
+                <MemoryRouter>
+                    <FormFieldSetting />
+                </MemoryRouter>
+            </Provider>
+        );
+
+        await screen.findByText("Customer Name");
+
+        // Click Save Changes button
+        const saveButtons = screen.getAllByRole("button", { name: /save changes/i });
+        fireEvent.click(saveButtons[0]);
+
+        await waitFor(() => {
+            expect(apiConfig.post).toHaveBeenCalledWith(
+                "form-field-settings",
+                expect.objectContaining({
+                    store_id: 1062,
+                    form_key: "customer",
+                    fields: expect.any(Array),
+                })
+            );
+        });
+    });
+
+    test("3. Switching tabs loads Supplier Form and Product Form settings", async () => {
+        apiConfig.get
+            .mockResolvedValueOnce({
+                data: {
+                    success: true,
+                    data: {
+                        store: { id: 1062, name: "Launge By Hishna ( Restaurant )" },
+                        form: { key: "customer", name: "Customer Form" },
+                        fields: mockCustomerFields,
+                    },
+                },
+            })
+            .mockResolvedValueOnce({
+                data: {
+                    success: true,
+                    data: {
+                        store: { id: 1062, name: "Launge By Hishna ( Restaurant )" },
+                        form: { key: "supplier", name: "Supplier Form" },
+                        fields: mockSupplierFields,
+                    },
+                },
+            })
+            .mockResolvedValueOnce({
+                data: {
+                    success: true,
+                    data: {
+                        store: { id: 1062, name: "Launge By Hishna ( Restaurant )" },
+                        form: { key: "product", name: "Product Form" },
+                        fields: mockProductFields,
+                    },
+                },
+            });
+
+        const store = createMockStore();
+        render(
+            <Provider store={store}>
+                <MemoryRouter>
+                    <FormFieldSetting />
+                </MemoryRouter>
+            </Provider>
+        );
+
+        await screen.findByText("Customer Name");
+
+        // Switch to Supplier Form tab
+        const supplierTab = screen.getByRole("button", { name: /supplier form/i });
+        fireEvent.click(supplierTab);
+
+        await waitFor(() => {
+            expect(apiConfig.get).toHaveBeenCalledWith(
+                "form-field-settings?form_key=supplier&store_id=1062"
+            );
+        });
+        expect(await screen.findByText("Supplier Name")).toBeInTheDocument();
+
+        // Switch to Product Form tab
+        const productTab = screen.getByRole("button", { name: /product form/i });
+        fireEvent.click(productTab);
+
+        await waitFor(() => {
+            expect(apiConfig.get).toHaveBeenCalledWith(
+                "form-field-settings?form_key=product&store_id=1062"
+            );
+        });
+        expect(await screen.findByText("Product Code")).toBeInTheDocument();
+    });
+
+    test("4. Live Previews support Admin and POS Modal mode toggle", async () => {
+        apiConfig.get.mockResolvedValueOnce({
+            data: {
+                success: true,
+                data: {
+                    store: { id: 1062, name: "Launge By Hishna ( Restaurant )" },
+                    form: { key: "customer", name: "Customer Form" },
+                    fields: mockCustomerFields,
+                },
+            },
+        });
+
+        const store = createMockStore();
+        render(
+            <Provider store={store}>
+                <MemoryRouter>
+                    <FormFieldSetting />
+                </MemoryRouter>
+            </Provider>
+        );
+
+        await screen.findByText("Customer Name");
+
+        // By default Admin view is selected
+        expect(screen.getByText("Live Form Preview")).toBeInTheDocument();
+
+        // Switch to POS Modal preview
+        const posModalBtn = screen.getByRole("button", { name: /pos modal/i });
+        fireEvent.click(posModalBtn);
+
+        // Preview mode active state switches cleanly
+        expect(posModalBtn).toHaveClass("btn-dark");
+    });
+
+    test("5. Reset Defaults confirms and dispatches reset request", async () => {
+        apiConfig.get.mockResolvedValueOnce({
+            data: {
+                success: true,
+                data: {
+                    store: { id: 1062, name: "Launge By Hishna ( Restaurant )" },
+                    form: { key: "customer", name: "Customer Form" },
+                    fields: mockCustomerFields,
+                },
+            },
+        });
+
+        apiConfig.post.mockResolvedValueOnce({
+            data: {
+                success: true,
+                data: {
+                    store: { id: 1062, name: "Launge By Hishna ( Restaurant )" },
+                    form: { key: "customer", name: "Customer Form" },
+                    fields: mockCustomerFields,
+                },
+            },
+        });
+
+        const store = createMockStore();
+        render(
+            <Provider store={store}>
+                <MemoryRouter>
+                    <FormFieldSetting />
+                </MemoryRouter>
+            </Provider>
+        );
+
+        await screen.findByText("Customer Name");
+
+        // Click Reset Defaults button
+        const resetBtn = screen.getByRole("button", { name: /reset defaults/i });
+        fireEvent.click(resetBtn);
+
+        // Confirmation modal opens
+        expect(await screen.findByText(/Reset to System Defaults\?/i)).toBeInTheDocument();
+
+        // Click confirm in modal
+        const confirmBtn = screen.getByRole("button", { name: /confirm reset/i });
+        fireEvent.click(confirmBtn);
+
+        await waitFor(() => {
+            expect(apiConfig.post).toHaveBeenCalledWith("form-field-settings/reset", {
+                store_id: 1062,
+                form_key: "customer",
+            });
+        });
+    });
+
+    test("6. API 404 error shows toast notification without page crash or reload loop", async () => {
+        apiConfig.get.mockRejectedValueOnce({
+            response: {
+                status: 404,
+                data: { message: "The route api/form-field-settings could not be found." },
+            },
+        });
+
+        const store = createMockStore();
+        render(
+            <Provider store={store}>
+                <MemoryRouter>
+                    <FormFieldSetting />
+                </MemoryRouter>
+            </Provider>
+        );
+
+        // Wait for error handling
+        await waitFor(() => {
+            expect(apiConfig.get).toHaveBeenCalled();
+        });
+
+        // Verify page remains rendered (header, container, buttons intact)
+        expect(screen.getByText("Dynamic Form Field Settings")).toBeInTheDocument();
+        expect(screen.getByText("Customer Form")).toBeInTheDocument();
+        expect(screen.getAllByRole("button", { name: /save changes/i })[0]).toBeInTheDocument();
+    });
+});

@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Models\Customer;
+use App\Services\DynamicForm\DynamicFormValidationService;
 use Illuminate\Foundation\Http\FormRequest;
 
 /**
@@ -23,7 +24,11 @@ class CreateCustomerRequest extends FormRequest
      */
     public function rules(): array
     {
-        return Customer::rules();
+        /** @var DynamicFormValidationService $validationService */
+        $validationService = app(DynamicFormValidationService::class);
+        $storeId = $this->input('store_id') ? (int) $this->input('store_id') : null;
+
+        return $validationService->getRules('customer', $storeId);
     }
 
     public function messages(): array

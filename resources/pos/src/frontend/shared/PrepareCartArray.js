@@ -1,3 +1,6 @@
+import { PRICE_TYPES, normalizeOptionalPrice } from "./PosMultiPriceHelpers";
+import { resolveForcedSaleUnitShortName } from "../../shared/hishnaPiecesUnitHelper";
+
 export const prepareCartArray = products => {
     let cartProductRowArray = [];
     products.forEach(product => {
@@ -19,9 +22,15 @@ export const prepareCartArray = products => {
         cartProductRowArray.push({
             name: product.attributes.name,
             code: product.attributes.code,
+            variation_name: product?.attributes?.variation_product?.variation_type_name || "",
+            variation_product: product?.attributes?.variation_product || null,
             stock_alert: product.attributes.stock_alert,
             product_id: product.id,
             product_cost: product.attributes.product_cost,
+            price_type: PRICE_TYPES.MRP,
+            mrp_price: normalizeOptionalPrice(product.attributes.product_price),
+            showroom_price: normalizeOptionalPrice(product.attributes.showroom_price),
+            wholesale_price: normalizeOptionalPrice(product.attributes.wholesale_price),
             net_unit_cost: product.attributes.product_price,
             tax_type: product.attributes.tax_type.value ? Number(product.attributes.tax_type.value) : product.attributes.tax_type,
             product_price: product.attributes.product_price,
@@ -31,7 +40,7 @@ export const prepareCartArray = products => {
             discount_amount: 0,
             product_unit: product.attributes.product_unit,
             sale_unit: product.attributes.sale_unit,
-            sale_unit_name: product.attributes?.sale_unit_name?.short_name,
+            sale_unit_name: resolveForcedSaleUnitShortName(product.attributes?.sale_unit_name?.short_name),
             quantity: product?.attributes?.stock?.quantity > 1 ? 1 : product?.attributes?.stock?.quantity,
             sub_total: 0,
             id: product.id,

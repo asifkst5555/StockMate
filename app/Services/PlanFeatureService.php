@@ -6,6 +6,7 @@ use App\Models\Role;
 use App\Models\Store;
 use App\Models\Subscription;
 use App\Models\User;
+use App\Services\Saas\EntitlementResolverService;
 
 /**
  * Authoritative server-side SaaS PlanFeature resolution & enforcement (Phase C1.3).
@@ -103,21 +104,19 @@ class PlanFeatureService
             return false;
         }
 
-        $planFeature = $subscription->plan->planFeature;
-        if (! $planFeature) {
-            // Backward compatibility for plans created without an explicit plan_features row
-            return true;
-        }
+        $ownerId = $this->resolveSubscriptionOwnerId($user);
 
-        if (! array_key_exists($feature, self::FEATURE_PERMISSION_MAP)) {
-            return false;
-        }
-
-        return (bool) $planFeature->{$feature};
+        return app(EntitlementResolverService::class)->resolveFeature(
+            $user,
+            $feature,
+            $subscription,
+            $ownerId
+        );
     }
 
     /**
-     * Return permission names restricted by the user's governing subscription plan features.
+     * Return permission names restricted by the user's governing subscription plan features,
+     * dynamic module/feature registry, tenant entitlement overrides, and feature dependencies.
      *
      * @return string[]
      */
@@ -133,21 +132,53 @@ class PlanFeatureService
             return array_values(array_unique(array_merge(...array_values(self::FEATURE_PERMISSION_MAP))));
         }
 
-        $planFeature = $subscription->plan->planFeature;
-        if (! $planFeature) {
-            // Legacy/test plans without a plan_features row preserve backward-compatible access
-            return [];
-        }
-
+        $ownerId = $this->resolveSubscriptionOwnerId($user);
+        $resolver = app(EntitlementResolverService::class);
         $restricted = [];
 
         foreach (self::FEATURE_PERMISSION_MAP as $featureFlag => $permissions) {
-            if (! (bool) $planFeature->{$featureFlag}) {
+            if (! $resolver->resolveFeature($user, $featureFlag, $subscription, $ownerId)) {
                 $restricted = array_merge($restricted, $permissions);
             }
         }
 
         return array_values(array_unique($restricted));
+    }
+
+    /**
+     * Resolve effective boolean entitlement map for all registered SaaS features
+     * (including legacy FEATURE_PERMISSION_MAP keys) for the given user.
+     *
+     * @return array<string, bool>
+     */
+    public function getEffectiveEntitlements(User $user): array
+    {
+        $featureKeys = array_keys(self::FEATURE_PERMISSION_MAP);
+        if (\Illuminate\Support\Facades\Schema::hasTable('saas_features')) {
+            $featureKeys = array_values(array_unique(array_merge(
+                $featureKeys,
+                \App\Models\SaasFeature::pluck('key')->all()
+            )));
+        }
+
+        if ($user->hasRole(Role::SUPER_ADMIN)) {
+            return array_fill_keys($featureKeys, true);
+        }
+
+        $subscription = $this->resolveActiveSubscription($user);
+        if (! $subscription || ! $subscription->plan) {
+            return array_fill_keys($featureKeys, false);
+        }
+
+        $ownerId = $this->resolveSubscriptionOwnerId($user);
+        $resolver = app(EntitlementResolverService::class);
+        $entitlements = [];
+
+        foreach ($featureKeys as $key) {
+            $entitlements[$key] = $resolver->resolveFeature($user, $key, $subscription, $ownerId);
+        }
+
+        return $entitlements;
     }
 
     private function resolveSubscriptionOwnerId(User $user): ?int

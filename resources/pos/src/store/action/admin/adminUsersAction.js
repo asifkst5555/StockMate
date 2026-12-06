@@ -141,7 +141,7 @@ export const createUser = (data, navigate) => async (dispatch) => {
                     text: getFormattedMessage("user.success.create.message"),
                 })
             );
-            navigate("/app/admin/users");
+            navigate("/admin/users");
             dispatch(addInToTotalRecord(1));
             dispatch(setSavingButton(false));
         })
@@ -163,7 +163,7 @@ export const editUser = (id, data, navigate) => async (dispatch) => {
                     text: getFormattedMessage("user.success.edit.message"),
                 })
             );
-            navigate("/app/admin/users");
+            navigate("/admin/users");
             dispatch(setSavingButton(false));
         })
         .catch(({ response }) => {

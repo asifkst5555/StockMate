@@ -20,6 +20,7 @@ import {
 } from "../../shared/sharedMethod";
 import { fetchSaleReturnDetails } from "../../store/action/salesReturnDetailAction";
 import TopProgressBar from "../../shared/components/loaders/TopProgressBar";
+import DocumentActionMenu from "../../shared/documents/DocumentActionMenu";
 
 const SaleReturnDetails = (props) => {
     const {
@@ -39,15 +40,15 @@ const SaleReturnDetails = (props) => {
             <TopProgressBar />
             <HeaderTitle
                 title={getFormattedMessage("sale-return.details.title")}
-                to="/app/user/sale-return"
+                to="/user/sale-return"
             />
             <TabTitle title={placeholderText("sale-return.details.title")} />
             <div className="card">
                 <div className="card-body">
                     <Form>
                         <div className="row">
-                            <div className="col-12">
-                                <h4 className="font-weight-bold text-center mb-5">
+                            <div className="col-12 d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
+                                <h4 className="font-weight-bold mb-0">
                                     {getFormattedMessage(
                                         "sale-return.details.title"
                                     )}{" "}
@@ -55,6 +56,46 @@ const SaleReturnDetails = (props) => {
                                     {saleReturnDetails &&
                                         saleReturnDetails.reference_code}
                                 </h4>
+                                <DocumentActionMenu
+                                    documentType="sale_return"
+                                    documentId={Number(id)}
+                                    currencySymbol={frontSetting?.value?.currency_symbol || "৳"}
+                                    documentData={{
+                                        title: "SALES RETURN",
+                                        reference: saleReturnDetails?.reference_code || "",
+                                        date: saleReturnDetails?.date || "",
+                                        store: {
+                                            name: frontSetting?.value?.company_name || frontSetting?.value?.store_name || "",
+                                            address: frontSetting?.value?.address || "",
+                                            phone: frontSetting?.value?.phone || "",
+                                            email: frontSetting?.value?.email || "",
+                                        },
+                                        party: saleReturnDetails?.customer
+                                            ? {
+                                                  label: "Customer",
+                                                  name: saleReturnDetails.customer.name,
+                                                  phone: saleReturnDetails.customer.phone,
+                                              }
+                                            : null,
+                                        items: (saleReturnDetails?.sale_return_items || []).map((item) => ({
+                                            id: item.id,
+                                            name: item.product?.name || "Item",
+                                            sku: item.product?.code || "",
+                                            quantity: item.quantity,
+                                            unit_price: item.product_price,
+                                            discount: item.discount_amount || 0,
+                                            tax: item.tax_amount || 0,
+                                            subtotal: item.sub_total,
+                                        })),
+                                        summary: {
+                                            discount: saleReturnDetails?.discount || 0,
+                                            tax: saleReturnDetails?.tax_amount || 0,
+                                            shipping: saleReturnDetails?.shipping || 0,
+                                            grandTotal: saleReturnDetails?.grand_total || 0,
+                                        },
+                                        notes: saleReturnDetails?.note || "",
+                                    }}
+                                />
                             </div>
                         </div>
                         <Row className="custom-line-height">

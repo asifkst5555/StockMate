@@ -47,7 +47,17 @@ class SupplierAPIController extends AppBaseController
      */
     public function store(CreateSupplierRequest $request): SupplierResource
     {
-        $input = $request->all();
+        if (auth()->user()) {
+            app(\App\Services\Subscription\SubscriptionQuotaService::class)->assertCanCreate(
+                auth()->user(),
+                \App\Services\Subscription\SubscriptionQuotaService::RESOURCE_SUPPLIERS
+            );
+        }
+
+        $input = $request->except(['tenant_id', 'id']);
+        if (auth()->user()?->tenant_id) {
+            $input['tenant_id'] = auth()->user()->tenant_id;
+        }
         $supplier = $this->supplierRepository->create($input);
 
         return new SupplierResource($supplier);
@@ -65,7 +75,18 @@ class SupplierAPIController extends AppBaseController
      */
     public function update(UpdateSupplierRequest $request, $id): SupplierResource
     {
-        $input = $request->all();
+        $input = $request->except(['tenant_id', 'id']);
+
+        // Preserve hidden field values when editing existing supplier
+        /** @var \App\Services\DynamicForm\DynamicFormConfigurationService $configService */
+        $configService = app(\App\Services\DynamicForm\DynamicFormConfigurationService::class);
+        $input = $configService->preserveHiddenFields(
+            'supplier',
+            $input,
+            Supplier::find($id),
+            $request->filled('store_id') ? (int) $request->input('store_id') : null
+        );
+
         $supplier = $this->supplierRepository->update($input, $id);
 
         return new SupplierResource($supplier);
@@ -114,9 +135,7 @@ class SupplierAPIController extends AppBaseController
 
         $data = [];
 
-        $companyLogo = getStoreLogo();
-
-        $companyLogo = (string) Image::make($companyLogo)->encode('data-url');
+        $companyLogo = encodeStoreLogoDataUrl();
 
         $pdfViewPath = getLoginUserLanguage() == 'ar' ? 'pdf.ar.suppliers-report-pdf' : 'pdf.suppliers-report-pdf';
         $pdfContent = generatePDF($pdfViewPath, compact('supplier', 'companyLogo', 'purchasesData'));

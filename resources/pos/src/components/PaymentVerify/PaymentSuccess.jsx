@@ -15,7 +15,7 @@ const PaymentSuccess = () => {
 
     useEffect(() => {
         if (status === null || status === "" || JSON.parse(status) !== true) {
-            navigate("/app/user/dashboard");
+            navigate("/user/dashboard");
         }
     }, []);
 
@@ -32,7 +32,7 @@ const PaymentSuccess = () => {
         } else {
             redirectInterval && clearInterval(redirectInterval);
             localStorage.removeItem("redirectSeconds");
-            navigate("/app/user/dashboard");
+            navigate("/user/dashboard");
         }
 
         return () => redirectInterval && clearInterval(redirectInterval);
@@ -57,7 +57,7 @@ const PaymentSuccess = () => {
                                         )}
                                     </h1>
                                     <Link
-                                        to={"/app/user/dashboard"}
+                                        to={"/user/dashboard"}
                                         onClick={() =>
                                             localStorage.removeItem(
                                                 "redirectSeconds"

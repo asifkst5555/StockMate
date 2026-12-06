@@ -18,7 +18,7 @@ const CreateCustomer = (props) => {
 
     return (
         <MasterLayout>
-            <HeaderTitle title={getFormattedMessage('customer.create.title')} to='/app/user/customers'/>
+            <HeaderTitle title={getFormattedMessage('customer.create.title')} to='/user/customers'/>
             <CustomerForm addCustomerData={addCustomerData}/>
         </MasterLayout>
     )

@@ -20,7 +20,7 @@ const SmsTemplates = ( props ) => {
 
     const goToEditProduct = ( item ) => {
         const id = item.id
-        navigate( `/app/user/sms-templates/${id}` )
+        navigate( `/user/sms-templates/${id}` )
     };
 
     const itemsValue = smsTemplates.length >= 0 && smsTemplates.map( smsTemplate => ( {
@@ -86,7 +86,7 @@ const SmsTemplates = ( props ) => {
             <TopProgressBar />
             <TabTitle title={placeholderText( 'sms-template.title' )} />
             <ReactDataTable columns={columns} items={itemsValue} onChange={onChange} isLoading={isLoading} totalRows={totalRecord}
-                to='/app/user/sms-templates/create' />
+                to='/user/sms-templates/create' />
         </MasterLayout>
     )
 };

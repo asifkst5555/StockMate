@@ -49,7 +49,12 @@ class BusinessInformationAPIController extends AppBaseController
                 'title' => $validated['title'],
                 'description' => $validated['description'],
             ]);
-            $businessInformation->addMedia($validated['image'])->toMediaCollection(BusinessInformation::IMAGE, config('app.media_disc'));
+            app(\App\Services\Media\ImageProcessingService::class)->attachToMediaCollection(
+                $businessInformation,
+                $validated['image'],
+                BusinessInformation::IMAGE,
+                config('app.media_disc')
+            );
 
             DB::commit();
 
@@ -87,9 +92,15 @@ class BusinessInformationAPIController extends AppBaseController
                 'description' => $validated['description'],
             ]);
 
-            if (isset($validated['image']) && !empty($validated['image'])) {
-                $businessInformation->clearMediaCollection(BusinessInformation::IMAGE);
-                $businessInformation->addMedia($validated['image'])->toMediaCollection(BusinessInformation::IMAGE, config('app.media_disc'));
+            if (isset($validated['image']) && ! empty($validated['image'])) {
+                app(\App\Services\Media\ImageProcessingService::class)->attachToMediaCollection(
+                    $businessInformation,
+                    $validated['image'],
+                    BusinessInformation::IMAGE,
+                    config('app.media_disc'),
+                    null,
+                    true
+                );
             }
 
             DB::commit();

@@ -15,6 +15,7 @@ import QuotationsTeb from './customer-tab/QuotationsTeb';
 import SaleReturnTabs from './customer-tab/SaleReturnTabs';
 import SalePayment from './customer-tab/SalePayment';
 import { fetchCustomerReportWidget } from '../../../store/action/customerReportWidgetAction';
+import DocumentActionMenu from '../../../shared/documents/DocumentActionMenu';
 
 const CustomerReportDetails = (props) => {
     const [key, setKey] = useState('sale');
@@ -30,8 +31,39 @@ const CustomerReportDetails = (props) => {
     return (
         <MasterLayout>
             <TopProgressBar/>
-            <HeaderTitle title={getFormattedMessage('customer.report.details.title')} to='/app/user/report/customers'/>
+            <HeaderTitle title={getFormattedMessage('customer.report.details.title')} to='/user/report/customers'/>
             <TabTitle title={placeholderText('customer.report.details.title')}/>
+            <div className="d-flex justify-content-end mb-3">
+                <DocumentActionMenu
+                    documentType="report"
+                    allowThermal={false}
+                    currencySymbol={currencySymbol || '৳'}
+                    label="Print / PDF Ledger"
+                    documentData={{
+                        title: 'CUSTOMER LEDGER SUMMARY',
+                        reference: `CUST-${id || ''}`,
+                        date: new Date().toISOString().slice(0, 10),
+                        store: {
+                            name: frontSetting?.value?.company_name || frontSetting?.value?.store_name || "",
+                            address: frontSetting?.value?.address || '',
+                            phone: frontSetting?.value?.phone || '',
+                        },
+                        columns: [
+                            { key: 'metric', label: 'Ledger Summary' },
+                            { key: 'value', label: 'Amount / Count', align: 'right' },
+                        ],
+                        rows: [
+                            { metric: 'Total Sales Count', value: customerReportWidgetData?.totalSale ?? '0' },
+                            { metric: 'Total Sales Amount', value: `${currencySymbol || '৳'}${parseFloat(customerReportWidgetData?.totalAmount || 0).toFixed(2)}` },
+                            { metric: 'Total Paid (Credit)', value: `${currencySymbol || '৳'}${parseFloat(customerReportWidgetData?.totalPaid || 0).toFixed(2)}` },
+                            { metric: 'Current Balance / Due', value: `${currencySymbol || '৳'}${parseFloat(customerReportWidgetData?.totalSalesDue || 0).toFixed(2)}` },
+                        ],
+                        summary: {
+                            grandTotal: parseFloat(customerReportWidgetData?.totalSalesDue || 0),
+                        },
+                    }}
+                />
+            </div>
             <Row className='g-4 justify-content-center'>
                 <Widget title={getFormattedMessage('sale.title')}
                         className='bg-success' iconClass='bg-green-300'

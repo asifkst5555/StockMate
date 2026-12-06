@@ -55,6 +55,260 @@ class SubscriptionRepository extends BaseRepository
     }
 
     /**
+     * Server-side Super Admin subscription search, multi-filter, sorting, and status counts.
+     *
+     * @return array{paginator: \Illuminate\Contracts\Pagination\LengthAwarePaginator, status_counts: array<string, int>, plans: array<int, array<string, mixed>>}
+     */
+    public function searchAdminSubscriptions(array $filters, int $perPage = 10): array
+    {
+        $tz = config('app.timezone', 'UTC') ?: 'UTC';
+        $nowSql = Carbon::now($tz)->format('Y-m-d H:i:s');
+
+        $baseQuery = $this->buildAdminSubscriptionQuery($filters, false, $nowSql);
+        $statusCounts = $this->computeAdminStatusCounts(clone $baseQuery, $nowSql);
+
+        $filteredQuery = $this->buildAdminSubscriptionQuery($filters, true, $nowSql)
+            ->with([
+                'plan.currency',
+                'transaction',
+                'user' => fn ($q) => $q->withoutGlobalScopes()->select('id', 'first_name', 'last_name', 'email', 'phone'),
+            ]);
+
+        $allowedSorts = ['id', 'created_at', 'start_date', 'end_date', 'payable_amount', 'status'];
+        $sortBy = in_array($filters['sort_by'] ?? '', $allowedSorts, true) ? $filters['sort_by'] : 'created_at';
+        $sortDir = strtolower((string) ($filters['sort_dir'] ?? 'desc')) === 'asc' ? 'asc' : 'desc';
+
+        $paginator = $filteredQuery
+            ->orderBy("subscriptions.{$sortBy}", $sortDir)
+            ->orderByDesc('subscriptions.id')
+            ->paginate($perPage);
+
+        $plans = Plan::query()
+            ->select('id', 'name')
+            ->orderBy('name')
+            ->get()
+            ->map(fn ($p) => ['id' => $p->id, 'name' => $p->name])
+            ->all();
+
+        return [
+            'paginator' => $paginator,
+            'status_counts' => $statusCounts,
+            'plans' => $plans,
+        ];
+    }
+
+    private function buildAdminSubscriptionQuery(array $filters, bool $includeStatusFilter, string $nowSql)
+    {
+        $query = Subscription::query();
+
+        $search = trim((string) ($filters['search'] ?? ''));
+        if ($search !== '') {
+            $like = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $search) . '%';
+            $lowerSearch = mb_strtolower($search);
+
+            $matchingPaymentTypes = [];
+            foreach (Subscription::PAYMENT_TYPES as $typeCode => $typeLabel) {
+                if (str_contains(mb_strtolower($typeLabel), $lowerSearch)) {
+                    $matchingPaymentTypes[] = $typeCode;
+                }
+            }
+
+            $matchingEffectiveStatuses = [];
+            foreach ([
+                'ACTIVE' => ['active'],
+                'TRIAL' => ['trial', 'free trial'],
+                'GRACE_PERIOD' => ['grace', 'grace period'],
+                'EXPIRED' => ['expired'],
+                'SUSPENDED' => ['suspended', 'inactive'],
+                'CANCELLED' => ['cancelled', 'canceled', 'revoked', 'rejected'],
+                'PENDING_PAYMENT' => ['pending', 'pending payment'],
+            ] as $stateKey => $keywords) {
+                foreach ($keywords as $kw) {
+                    if (str_contains($kw, $lowerSearch)) {
+                        $matchingEffectiveStatuses[] = $stateKey;
+                        break;
+                    }
+                }
+            }
+
+            $query->where(function ($q) use ($like, $search, $matchingPaymentTypes, $matchingEffectiveStatuses, $nowSql) {
+                $q->whereRaw('CAST(subscriptions.id AS CHAR) LIKE ?', [$like])
+                    ->orWhereRaw('CAST(subscriptions.user_id AS CHAR) LIKE ?', [$like])
+                    ->orWhereRaw('CAST(subscriptions.plan_id AS CHAR) LIKE ?', [$like])
+                    ->orWhereRaw('CAST(subscriptions.transaction_id AS CHAR) LIKE ?', [$like])
+                    ->orWhere('subscriptions.notes', 'like', $like)
+                    ->orWhereHas('user', function ($uq) use ($like) {
+                        $uq->withoutGlobalScopes()
+                            ->where(function ($uInner) use ($like) {
+                                $uInner->where('first_name', 'like', $like)
+                                    ->orWhere('last_name', 'like', $like)
+                                    ->orWhereRaw("CONCAT(COALESCE(first_name, ''), ' ', COALESCE(last_name, '')) LIKE ?", [$like])
+                                    ->orWhere('email', 'like', $like)
+                                    ->orWhere('phone', 'like', $like);
+                            });
+                    })
+                    ->orWhereHas('plan', function ($pq) use ($like) {
+                        $pq->where('name', 'like', $like);
+                    })
+                    ->orWhereHas('transaction', function ($tq) use ($like) {
+                        $tq->where('transaction_id', 'like', $like)
+                            ->orWhere('provider_payment_intent_id', 'like', $like);
+                    });
+
+                if (ctype_digit($search)) {
+                    $num = (int) $search;
+                    $q->orWhere('subscriptions.id', $num)
+                        ->orWhere('subscriptions.user_id', $num)
+                        ->orWhere('subscriptions.plan_id', $num);
+                }
+
+                if (! empty($matchingPaymentTypes)) {
+                    $q->orWhereIn('subscriptions.payment_type', $matchingPaymentTypes);
+                }
+
+                foreach ($matchingEffectiveStatuses as $stateKey) {
+                    $q->orWhereRaw('(' . $this->effectiveStatusConditionSql($stateKey, $nowSql) . ')');
+                }
+            });
+        }
+
+        if ($includeStatusFilter && ! empty($filters['effective_status']) && $filters['effective_status'] !== 'ALL') {
+            $sql = $this->effectiveStatusConditionSql((string) $filters['effective_status'], $nowSql);
+            $query->whereRaw("({$sql})");
+        }
+
+        if (! empty($filters['plan_id'])) {
+            $query->where('subscriptions.plan_id', (int) $filters['plan_id']);
+        }
+
+        if (isset($filters['payment_type']) && $filters['payment_type'] !== '' && $filters['payment_type'] !== null) {
+            $query->where('subscriptions.payment_type', (int) $filters['payment_type']);
+        }
+
+        if (! empty($filters['start_date_from'])) {
+            $query->whereDate('subscriptions.start_date', '>=', $filters['start_date_from']);
+        }
+        if (! empty($filters['start_date_to'])) {
+            $query->whereDate('subscriptions.start_date', '<=', $filters['start_date_to']);
+        }
+
+        if (! empty($filters['end_date_from'])) {
+            $query->whereDate('subscriptions.end_date', '>=', $filters['end_date_from']);
+        }
+        if (! empty($filters['end_date_to'])) {
+            $query->whereDate('subscriptions.end_date', '<=', $filters['end_date_to']);
+        }
+
+        if (! empty($filters['created_from'])) {
+            $query->whereDate('subscriptions.created_at', '>=', $filters['created_from']);
+        }
+        if (! empty($filters['created_to'])) {
+            $query->whereDate('subscriptions.created_at', '<=', $filters['created_to']);
+        }
+
+        if (isset($filters['min_amount']) && $filters['min_amount'] !== '' && $filters['min_amount'] !== null) {
+            $query->where('subscriptions.payable_amount', '>=', (float) $filters['min_amount']);
+        }
+        if (isset($filters['max_amount']) && $filters['max_amount'] !== '' && $filters['max_amount'] !== null) {
+            $query->where('subscriptions.payable_amount', '<=', (float) $filters['max_amount']);
+        }
+
+        if (($filters['billing_type'] ?? '') === 'free') {
+            $query->where(function ($q) {
+                $q->where('subscriptions.payable_amount', '<=', 0)
+                    ->orWhere('subscriptions.payment_type', Subscription::TYPE_FREE);
+            });
+        } elseif (($filters['billing_type'] ?? '') === 'paid') {
+            $query->where('subscriptions.payable_amount', '>', 0)
+                ->where('subscriptions.payment_type', '!=', Subscription::TYPE_FREE);
+        }
+
+        if (($filters['trial_filter'] ?? '') === 'trial') {
+            $query->whereNotNull('subscriptions.trial_ends_at');
+        } elseif (($filters['trial_filter'] ?? '') === 'non_trial') {
+            $query->whereNull('subscriptions.trial_ends_at');
+        }
+
+        if (($filters['grace_filter'] ?? '') === 'in_grace') {
+            $query->whereRaw('(' . $this->effectiveStatusConditionSql('GRACE_PERIOD', $nowSql) . ')');
+        } elseif (($filters['grace_filter'] ?? '') === 'has_grace') {
+            $query->whereNotNull('subscriptions.grace_period_ends_at');
+        }
+
+        if (! empty($filters['user_id'])) {
+            $query->where('subscriptions.user_id', (int) $filters['user_id']);
+        }
+
+        if (! empty($filters['store_id'])) {
+            $storeId = (int) $filters['store_id'];
+            $query->where(function ($q) use ($storeId) {
+                $q->whereIn('subscriptions.user_id', Store::where('id', $storeId)->select('user_id'))
+                    ->orWhereIn('subscriptions.user_id', UserStore::where('store_id', $storeId)->select('user_id'));
+            });
+        }
+
+        return $query;
+    }
+
+    private function computeAdminStatusCounts($baseQuery, string $nowSql): array
+    {
+        $states = [
+            'ACTIVE',
+            'TRIAL',
+            'GRACE_PERIOD',
+            'EXPIRED',
+            'SUSPENDED',
+            'CANCELLED',
+            'PENDING_PAYMENT',
+        ];
+
+        $selectParts = ['COUNT(*) AS ALL_COUNT'];
+        foreach ($states as $state) {
+            $cond = $this->effectiveStatusConditionSql($state, $nowSql);
+            $selectParts[] = "SUM(CASE WHEN ({$cond}) THEN 1 ELSE 0 END) AS {$state}_COUNT";
+        }
+
+        $row = $baseQuery->selectRaw(implode(', ', $selectParts))->first();
+
+        $counts = ['ALL' => (int) ($row->ALL_COUNT ?? 0)];
+        foreach ($states as $state) {
+            $prop = "{$state}_COUNT";
+            $counts[$state] = (int) ($row->{$prop} ?? 0);
+        }
+
+        return $counts;
+    }
+
+    private function effectiveBoundarySql(string $column): string
+    {
+        return "CASE WHEN TIME({$column}) = '00:00:00' THEN CONCAT(DATE({$column}), ' 23:59:59') ELSE {$column} END";
+    }
+
+    private function effectiveStatusConditionSql(string $state, string $nowSql): string
+    {
+        $quotedNow = DB::getPdo()->quote($nowSql);
+        $endBound = $this->effectiveBoundarySql('subscriptions.end_date');
+        $trialBound = $this->effectiveBoundarySql('subscriptions.trial_ends_at');
+        $graceBound = $this->effectiveBoundarySql('subscriptions.grace_period_ends_at');
+
+        $activeStatus = Subscription::ACTIVE;
+        $inactiveStatus = Subscription::INACTIVE;
+        $pendingStatus = Subscription::PENDING;
+        $rejectedStatus = Subscription::REJECTED;
+
+        return match ($state) {
+            'CANCELLED' => "subscriptions.status = {$rejectedStatus}",
+            'PENDING_PAYMENT' => "subscriptions.status = {$pendingStatus}",
+            'SUSPENDED' => "subscriptions.status = {$inactiveStatus} AND (subscriptions.end_date IS NULL OR {$quotedNow} <= ({$endBound}))",
+            'TRIAL' => "subscriptions.status = {$activeStatus} AND subscriptions.is_paid = 0 AND subscriptions.trial_ends_at IS NOT NULL AND {$quotedNow} <= ({$trialBound})",
+            'ACTIVE' => "subscriptions.status = {$activeStatus} AND NOT (subscriptions.is_paid = 0 AND subscriptions.trial_ends_at IS NOT NULL AND {$quotedNow} <= ({$trialBound})) AND subscriptions.end_date IS NOT NULL AND {$quotedNow} <= ({$endBound})",
+            'GRACE_PERIOD' => "subscriptions.status = {$activeStatus} AND NOT (subscriptions.is_paid = 0 AND subscriptions.trial_ends_at IS NOT NULL AND {$quotedNow} <= ({$trialBound})) AND (subscriptions.end_date IS NULL OR {$quotedNow} > ({$endBound})) AND subscriptions.grace_period_ends_at IS NOT NULL AND {$quotedNow} <= ({$graceBound})",
+            'EXPIRED' => "(subscriptions.status = {$activeStatus} AND NOT (subscriptions.is_paid = 0 AND subscriptions.trial_ends_at IS NOT NULL AND {$quotedNow} <= ({$trialBound})) AND (subscriptions.end_date IS NULL OR {$quotedNow} > ({$endBound})) AND (subscriptions.grace_period_ends_at IS NULL OR {$quotedNow} > ({$graceBound}))) OR (subscriptions.status = {$inactiveStatus} AND subscriptions.end_date IS NOT NULL AND {$quotedNow} > ({$endBound}))",
+            default => '1 = 0',
+        };
+    }
+
+    /**
      * @return \Illuminate\Contracts\Pagination\LengthAwarePaginator|\Illuminate\Support\Collection|mixed
      */
     public function getManualSubscriptions($perPage)
@@ -128,6 +382,8 @@ class SubscriptionRepository extends BaseRepository
             $paymentType = isset($data['payment_type']) ? (int) $data['payment_type'] : null;
             $transactionId = $data['transaction_id'] ?? null;
             $storeIds = $data['stores'] ?? null;
+            $offerId = isset($data['offer_id']) ? (int) $data['offer_id'] : null;
+            $offerPayableAmount = isset($data['offer_payable_amount']) ? (float) $data['offer_payable_amount'] : null;
             $isTrustedGateway = (bool) ($data['verified_gateway_payment'] ?? false);
             $isAdminAssigned = (bool) ($data['admin_assigned'] ?? false);
 
@@ -145,8 +401,9 @@ class SubscriptionRepository extends BaseRepository
                 ->first();
 
             // SEC-A3: Free plan eligibility & duplicate Free activation handling
+            $effectiveFreePrice = ($offerId !== null && $offerPayableAmount !== null) ? $offerPayableAmount : (float) $plan->price;
             if ($paymentType === Subscription::TYPE_FREE && ! $isAdminAssigned) {
-                if ((float) $plan->price > 0) {
+                if ($effectiveFreePrice > 0) {
                     throw new UnprocessableEntityHttpException('Paid plans cannot be activated as free subscriptions.');
                 }
                 if ($currentSubscription
@@ -201,7 +458,7 @@ class SubscriptionRepository extends BaseRepository
             }
 
             $pricing = self::calculatePayableAmount($plan, $user_id);
-            $payableAmount = $pricing['payable_amount'];
+            $payableAmount = ($offerId !== null && $offerPayableAmount !== null) ? max(0.0, $offerPayableAmount) : $pricing['payable_amount'];
 
             // SEC-A3: Server-controlled status & payment state machine (never trust client status/is_paid)
             $status = Subscription::PENDING;
@@ -226,6 +483,7 @@ class SubscriptionRepository extends BaseRepository
             $subscriptionData = [
                 'user_id' => $user_id,
                 'plan_id' => $plan->id,
+                'offer_id' => $offerId,
                 'transaction_id' => $transactionId,
                 'payment_type' => $paymentType,
                 'plan_amount' => $pricing['plan_price'],
@@ -269,9 +527,24 @@ class SubscriptionRepository extends BaseRepository
                 }
             }
 
-            // Add Attachment
+            // Add Attachment on private non-public disk: raster images via ImageProcessingService, PDFs untouched
             if ($attachment != null && ! empty($attachment)) {
-                $subscription->addMedia($attachment)->toMediaCollection(Subscription::ATTACHMENT);
+                $imageService = app(\App\Services\Media\ImageProcessingService::class);
+                $mime = strtolower((string) ($attachment->getMimeType() ?: ''));
+                if ($imageService->isRasterImageMime($mime)) {
+                    $imageService->attachToMediaCollection(
+                        $subscription,
+                        $attachment,
+                        Subscription::ATTACHMENT,
+                        'local_protected'
+                    );
+                } else {
+                    $safeExt = strtolower((string) ($attachment->guessExtension() ?: $attachment->extension() ?: 'bin'));
+                    $safeFileName = \Illuminate\Support\Str::uuid()->toString() . '.' . preg_replace('/[^a-z0-9]/', '', $safeExt);
+                    $subscription->addMedia($attachment)
+                        ->usingFileName($safeFileName)
+                        ->toMediaCollection(Subscription::ATTACHMENT, 'local_protected');
+                }
             }
 
             DB::commit();

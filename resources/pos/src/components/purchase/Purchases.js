@@ -60,11 +60,11 @@ const Product = (props) => {
 
     const goToEditProduct = (item) => {
         const id = item.id;
-        navigate("/app/user/purchases/edit/" + id);
+        navigate("/user/purchases/edit/" + id);
     };
 
     const goToDetailScreen = (ProductId) => {
-        navigate("/app/user/purchases/detail/" + ProductId);
+        navigate("/user/purchases/detail/" + ProductId);
     };
 
     const onShowPaymentClick = () => {
@@ -172,8 +172,8 @@ const Product = (props) => {
         const id = item.id;
         navigate(
             item.is_return === 1
-                ? "/app/user/purchases/return/edit/" + id
-                : "/app/user/purchases/return/" + id
+                ? "/user/purchases/return/edit/" + id
+                : "/user/purchases/return/" + id
         );
     };
 
@@ -428,13 +428,14 @@ const Product = (props) => {
                 <ReactDataTable
                     columns={columns}
                     items={tableArray}
+                    searchPlaceholder="Search purchases by reference, supplier, or warehouse..."
                     onChange={onChange}
                     isLoading={isLoading}
                     isShowDateRangeField
                     totalRows={totalRecord}
                     {...(getPermission(allConfigData?.permissions, Permissions.CREATE_PURCHASES) &&
                     {
-                        to: "/app/user/purchases/create",
+                        to: "/user/purchases/create",
                         buttonValue: getFormattedMessage("purchase.create.title")
                     }
                     )}

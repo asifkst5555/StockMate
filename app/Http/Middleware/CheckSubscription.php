@@ -5,6 +5,7 @@ namespace App\Http\Middleware;
 use App\Models\Role;
 use App\Models\Store;
 use App\Models\Subscription;
+use App\Services\Subscription\SubscriptionAccessService;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -13,10 +14,16 @@ use Symfony\Component\HttpFoundation\Response;
 
 class CheckSubscription
 {
+    protected SubscriptionAccessService $accessService;
+
+    public function __construct(?SubscriptionAccessService $accessService = null)
+    {
+        $this->accessService = $accessService ?? app(SubscriptionAccessService::class);
+    }
+
     /**
-     * Explicit, minimal GET allowlist for expired/missing subscriptions so the SPA
+     * Explicit, minimal GET allowlist for expired/missing/restricted subscriptions so the SPA
      * can render account context, language, and subscription renewal without redirect loops.
-     * All business data GET and all write endpoints require an active unexpired subscription.
      */
     protected array $expiredAllowedGetRoutes = [
         'api/config',
@@ -25,6 +32,26 @@ class CheckSubscription
         'api/edit-profile',
         'api/languages',
         'api/languages/*',
+    ];
+
+    /**
+     * Renewal, portal, auth, and payment recovery routes that must never be blocked
+     * by lifecycle enforcement (prevents self-lockout in READ_ONLY or RESTRICTED states).
+     */
+    protected array $renewalAndRecoveryRoutes = [
+        'api/logout',
+        'api/account/subscription',
+        'api/account/subscription/*',
+        'api/subscriptions',
+        'api/plans',
+        'api/current-plan',
+        'api/compare/*',
+        'api/subscription',
+        'api/subscription/payment-methods',
+        'api/stripe/*',
+        'api/paypal/*',
+        'api/razorpay/*',
+        'api/paystack/*',
     ];
 
     public function handle(Request $request, Closure $next): Response
@@ -42,10 +69,66 @@ class CheckSubscription
             return $next($request);
         }
 
-        if ($request->isMethod('GET') && $this->matchesAllowedExpiredRoute($request)) {
+        if ($request->isMethod('GET') && $this->matchesRouteList($request, $this->expiredAllowedGetRoutes)) {
             return $next($request);
         }
 
+        // Phase 5A feature flag: preserve exact legacy behavior when disabled
+        if (! config('subscription.enforce_lifecycle_access', false)) {
+            return $this->handleLegacy($request, $next, $user);
+        }
+
+        // Always allow subscription portal, renewal, logout, and payment recovery routes
+        if ($this->matchesRouteList($request, $this->renewalAndRecoveryRoutes)) {
+            return $next($request);
+        }
+
+        $summary = $this->accessService->getAccessSummary($user);
+        $accessMode = $summary['access_mode'];
+        $lifecycleState = $summary['lifecycle']['lifecycle_state'] ?? 'EXPIRED';
+
+        // TRIAL / ACTIVE -> FULL_ACCESS, GRACE_PERIOD -> GRACE_ACCESS
+        if (in_array($accessMode, [
+            SubscriptionAccessService::MODE_FULL_ACCESS,
+            SubscriptionAccessService::MODE_GRACE_ACCESS,
+        ], true)) {
+            $response = $next($request);
+
+            return $this->attachLifecycleHeaders($response, $accessMode, $lifecycleState);
+        }
+
+        // EXPIRED / PAST_DUE -> READ_ONLY (GET/HEAD/OPTIONS allowed; writes blocked)
+        if ($accessMode === SubscriptionAccessService::MODE_READ_ONLY) {
+            if ($request->isMethodSafe()) {
+                $response = $next($request);
+
+                return $this->attachLifecycleHeaders($response, $accessMode, $lifecycleState);
+            }
+
+            return response()->json([
+                'error'           => true,
+                'error_code'      => 'SUBSCRIPTION_READ_ONLY',
+                'access_mode'     => $accessMode,
+                'lifecycle_state' => $lifecycleState,
+                'message'         => 'Your subscription has expired. Account is in read-only mode. Please renew your subscription to make changes.',
+            ], 403);
+        }
+
+        // SUSPENDED / CANCELLED / PENDING_PAYMENT -> RESTRICTED (non-exempt business routes blocked)
+        return response()->json([
+            'error'           => true,
+            'error_code'      => 'SUBSCRIPTION_RESTRICTED',
+            'access_mode'     => $accessMode,
+            'lifecycle_state' => $lifecycleState,
+            'message'         => 'Your subscription access is currently restricted. Please contact support or renew your subscription.',
+        ], 403);
+    }
+
+    /**
+     * Legacy binary check preserved when config('subscription.enforce_lifecycle_access') is false.
+     */
+    private function handleLegacy(Request $request, Closure $next, $user): Response
+    {
         if ($user->hasRole(Role::ADMIN) && $user->subscriptions->count() > 0) {
             if ($this->hasActiveSubscription($user->id)) {
                 return $next($request);
@@ -73,14 +156,22 @@ class CheckSubscription
         return ! empty($activeSubscription);
     }
 
-    private function matchesAllowedExpiredRoute(Request $request): bool
+    private function matchesRouteList(Request $request, array $patterns): bool
     {
-        foreach ($this->expiredAllowedGetRoutes as $pattern) {
+        foreach ($patterns as $pattern) {
             if (Str::is($pattern, $request->path())) {
                 return true;
             }
         }
 
         return false;
+    }
+
+    private function attachLifecycleHeaders(Response $response, string $accessMode, string $lifecycleState): Response
+    {
+        $response->headers->set('X-Subscription-Access-Mode', $accessMode);
+        $response->headers->set('X-Subscription-Lifecycle-State', $lifecycleState);
+
+        return $response;
     }
 }

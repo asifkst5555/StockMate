@@ -22,6 +22,8 @@ export const apiBaseURL = {
     MAIN_PRODUCTS: "/main-products",
     PRODUCTS: "/products",
     IMPORT_PRODUCT: "/import-products",
+    IMPORT_PRODUCT_ACTIVE: "/import-products/active",
+    IMPORT_PRODUCT_HISTORY: "/import-products/history",
     IMPORT_SUPPLIER: "/import-suppliers",
     IMPORT_CUSTOMERS: "/import-customers",
     PURCHASES: "/purchases",
@@ -109,6 +111,16 @@ export const apiBaseURL = {
     SUBSCRIPTIONS: "subscriptions",
     COMPARE: "compare",
     CREATE_SUBSCRIPTION: "subscription",
+    // Phase 4 — Customer Subscription Portal
+    ACCOUNT_SUBSCRIPTION: "account/subscription",
+    ACCOUNT_SUBSCRIPTION_USAGE: "account/subscription/usage",
+    ACCOUNT_SUBSCRIPTION_PLANS: "account/subscription/plans",
+    ACCOUNT_SUBSCRIPTION_VALIDATE_OFFER: "account/subscription/validate-offer",
+    ACCOUNT_SUBSCRIPTION_REDEEM_OFFER: "account/subscription/redeem-offer",
+    ACCOUNT_SUBSCRIPTION_HISTORY: "account/subscription/history",
+    ACCOUNT_SUBSCRIPTION_PAYMENTS: "account/subscription/payments",
+    ACCOUNT_SUBSCRIPTION_TRIAL_OPTIONS: "account/subscription/trial-options",
+    ACCOUNT_SUBSCRIPTION_START_TRIAL: "account/subscription/start-trial",
     STRIPE_PAYMENT: "stripe/generate-session",
     PAYPAL_PAYMENT: "paypal/generate-session",
     RAZORPAY_PAYMENT: "razorpay/generate-session",
@@ -141,6 +153,7 @@ export const adminApiBaseURL = {
     SUBSCRIPTIONS: "sadmin/subscriptions",
     CASH_PAYMENTS: "sadmin/cash-payments",
     PAYMENT_SETTINGS: "sadmin/payment-settings",
+    TRIAL_SETTINGS: "sadmin/trial-settings",
     SETTINGS: "sadmin/settings",
     FRONT_CMS_HERO_SECTION: "sadmin/hero-section",
     FRONT_CMS_SERVICES_SECTION: "sadmin/services",
@@ -155,8 +168,20 @@ export const adminApiBaseURL = {
     CHANGE_USER_PLAN: "sadmin/change-user-plan",
     SEND_TEST_EMAIL: "sadmin/send-test-email",
     CLEAR_CACHE: "sadmin/cache-clear",
-    CHANGE_USER_PASSWORD: "sadmin/admin-users/change-password"
+    CHANGE_USER_PASSWORD: "sadmin/admin-users/change-password",
+    PLANS_DASHBOARD: "sadmin/plans/dashboard",
+    PRIVATE_OFFERS: "sadmin/private-offers",
+    SUBSCRIPTION_AUDIT_LOGS: "sadmin/subscription-audit-logs",
 };
+
+export const PLAN_TIERS = [
+    { id: "free", name: "Free" },
+    { id: "starter", name: "Starter" },
+    { id: "professional", name: "Professional" },
+    { id: "business", name: "Business" },
+    { id: "enterprise", name: "Enterprise" },
+    { id: "custom", name: "Custom" },
+];
 
 export const authActionType = {
     REGISTER_USER: "REGISTER_USER",
@@ -534,6 +559,24 @@ export const plansActionType = {
     COMPARE_PLANS: "COMPARE_PLANS",
 };
 
+// Phase 4 — Customer Subscription Portal action types
+export const portalActionType = {
+    FETCH_PORTAL_SUBSCRIPTION: "FETCH_PORTAL_SUBSCRIPTION",
+    FETCH_PORTAL_USAGE: "FETCH_PORTAL_USAGE",
+    FETCH_PORTAL_PLANS: "FETCH_PORTAL_PLANS",
+    FETCH_PORTAL_HISTORY: "FETCH_PORTAL_HISTORY",
+    FETCH_PORTAL_PAYMENTS: "FETCH_PORTAL_PAYMENTS",
+    SET_OFFER_VALIDATION: "SET_OFFER_VALIDATION",
+    CLEAR_OFFER_VALIDATION: "CLEAR_OFFER_VALIDATION",
+    SET_PORTAL_LOADING: "SET_PORTAL_LOADING",
+    SET_PORTAL_ERROR: "SET_PORTAL_ERROR",
+    SET_RUNTIME_SUBSCRIPTION_STATUS: "SET_RUNTIME_SUBSCRIPTION_STATUS",
+    SET_QUOTA_EXCEEDED_ALERT: "SET_QUOTA_EXCEEDED_ALERT",
+    CLEAR_QUOTA_EXCEEDED_ALERT: "CLEAR_QUOTA_EXCEEDED_ALERT",
+    DISMISS_SUBSCRIPTION_BANNER: "DISMISS_SUBSCRIPTION_BANNER",
+    RESET_SUBSCRIPTION_PORTAL_STATE: "RESET_SUBSCRIPTION_PORTAL_STATE",
+};
+
 export const saleReturnActionType = {
     FETCH_SALES_RETURN: "FETCH_SALES_RETURN",
     FETCH_SALE_RETURN: "FETCH_SALE_RETURN",
@@ -631,6 +674,11 @@ export const constants = {
     SET_SAVING: "SET_SAVING",
     SET_DEFAULT_COUNTRY: "SET_DEFAULT_COUNTRY",
     SET_TOTAL_PRODUCT: "SET_TOTAL_PRODUCT",
+    SET_ACTIVE_PRODUCT_IMPORT: "SET_ACTIVE_PRODUCT_IMPORT",
+    SET_PRODUCT_IMPORT_STATUS: "SET_PRODUCT_IMPORT_STATUS",
+    SET_PRODUCT_IMPORT_HISTORY: "SET_PRODUCT_IMPORT_HISTORY",
+    SET_PRODUCT_IMPORT_ERRORS: "SET_PRODUCT_IMPORT_ERRORS",
+    SET_PRODUCT_IMPORT_POLLING: "SET_PRODUCT_IMPORT_POLLING",
 };
 
 export const dateLabelSelector = {
@@ -653,7 +701,10 @@ export const dateFormat = {
 export const toastType = {
     ADD_TOAST: "ADD_TOAST",
     REMOVE_TOAST: "REMOVE_TOAST",
+    SUCCESS: "success",
     ERROR: "error",
+    WARNING: "warning",
+    INFO: "info",
 };
 
 export const Tokens = {
@@ -1072,41 +1123,41 @@ export const planFeatures = [
 ];
 
 export const permissionMappings = {
-    manage_dashboard: "/app/user/dashboard",
-    manage_roles: "/app/user/roles",
-    manage_brands: "/app/user/brands",
-    manage_warehouses: "/app/user/warehouses",
-    manage_units: "/app/user/units",
-    manage_product_categories: "/app/user/product-categories",
-    manage_products: "/app/user/products",
-    manage_suppliers: "/app/user/suppliers",
-    manage_customers: "/app/user/customers",
-    manage_users: "/app/user/users",
-    manage_purchase: "/app/user/purchases",
-    manage_pos_screen: "/app/user/pos",
-    manage_sale: "/app/user/sales",
-    manage_print_barcode: "/app/user/print/barcode",
-    manage_adjustments: "/app/user/adjustments",
-    manage_quotations: "/app/user/quotations",
-    manage_transfers: "/app/user/transfers",
-    manage_expenses: "/app/user/expenses",
-    manage_currency: "/app/user/currencies",
-    manage_variations: "/app/user/variations",
-    manage_expense_categories: "/app/user/expense-categories",
-    manage_setting: "/app/user/settings",
-    edit_setting: "/app/user/settings",
-    manage_purchase_return: "/app/user/purchase-return",
-    manage_sale_return: "/app/user/sale-return",
-    manage_report: "/app/user/report/report-warehouse",
-    edit_reports: "/app/user/report/report-warehouse",
-    manage_reports: "/app/user/report/report-warehouse",
-    manage_language: "/app/user/languages",
-    manage_sms_apis: "/app/user/sms-api",
-    edit_sms_apis: "/app/user/sms-api",
-    view_sms_apis: "/app/user/sms-api",
-    manage_sms_templates: "/app/user/sms-templates",
-    manage_email_templates: "/app/user/email-templates",
-    manage_store: "/app/user/store",
+    manage_dashboard: "/user/dashboard",
+    manage_roles: "/user/roles",
+    manage_brands: "/user/brands",
+    manage_warehouses: "/user/warehouses",
+    manage_units: "/user/units",
+    manage_product_categories: "/user/product-categories",
+    manage_products: "/user/products",
+    manage_suppliers: "/user/suppliers",
+    manage_customers: "/user/customers",
+    manage_users: "/user/users",
+    manage_purchase: "/user/purchases",
+    manage_pos_screen: "/user/pos",
+    manage_sale: "/user/sales",
+    manage_print_barcode: "/user/print/barcode",
+    manage_adjustments: "/user/adjustments",
+    manage_quotations: "/user/quotations",
+    manage_transfers: "/user/transfers",
+    manage_expenses: "/user/expenses",
+    manage_currency: "/user/currencies",
+    manage_variations: "/user/variations",
+    manage_expense_categories: "/user/expense-categories",
+    manage_setting: "/user/settings",
+    edit_setting: "/user/settings",
+    manage_purchase_return: "/user/purchase-return",
+    manage_sale_return: "/user/sale-return",
+    manage_report: "/user/report/report-warehouse",
+    edit_reports: "/user/report/report-warehouse",
+    manage_reports: "/user/report/report-warehouse",
+    manage_language: "/user/languages",
+    manage_sms_apis: "/user/sms-api",
+    edit_sms_apis: "/user/sms-api",
+    view_sms_apis: "/user/sms-api",
+    manage_sms_templates: "/user/sms-templates",
+    manage_email_templates: "/user/email-templates",
+    manage_store: "/user/store",
 };
 
 export const paymentOptions = {

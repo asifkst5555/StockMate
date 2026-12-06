@@ -13,6 +13,7 @@ import {
     bestCustomerReportAction,
     bestCustomerPdfAction,
 } from "../../../store/action/bestCustomerReport";
+import DocumentActionMenu from "../../../shared/documents/DocumentActionMenu";
 
 const BestCustomerReport = (props) => {
     const {
@@ -111,6 +112,40 @@ const BestCustomerReport = (props) => {
                     isReportPdf={bestCustomer?.top_customers?.length > 0 ? true : false}
                     onReportPdfClick={onReportPdfClick}
                 />
+                <div className="d-flex justify-content-end mt-3">
+                    <DocumentActionMenu
+                        documentType="report"
+                        allowThermal={false}
+                        currencySymbol={currencySymbol || "৳"}
+                        label="Print / PDF Report"
+                        onLegacyPdfDownload={onReportPdfClick}
+                        documentData={{
+                            title: "BEST CUSTOMERS REPORT",
+                            date: new Date().toISOString().slice(0, 10),
+                            store: {
+                                name: frontSetting?.value?.company_name || frontSetting?.value?.store_name || "",
+                                address: frontSetting?.value?.address || "",
+                                phone: frontSetting?.value?.phone || "",
+                            },
+                            columns: [
+                                { key: "name", label: "Customer" },
+                                { key: "phone", label: "Phone" },
+                                { key: "sales_count", label: "Total Sales", align: "right" },
+                                { key: "total_amount", label: "Total Amount", align: "right" },
+                            ],
+                            rows: (bestCustomer?.top_customers || []).map((c) => ({
+                                name: c.name,
+                                phone: c.phone || "—",
+                                sales_count: c.sales_count ?? 0,
+                                total_amount: currencySymbolHandling(
+                                    allConfigData,
+                                    currencySymbol || "৳",
+                                    c.grand_total ?? 0
+                                ),
+                            })),
+                        }}
+                    />
+                </div>
             </div>
         </MasterLayout>
     );

@@ -105,7 +105,7 @@ const EditAdjustMent = (props) => {
             <TopProgressBar />
             <HeaderTitle
                 title={getFormattedMessage("adjustments.edit.title")}
-                to="/app/user/adjustments"
+                to="/user/adjustments"
             />
             {isLoading ? (
                 <Spinner />

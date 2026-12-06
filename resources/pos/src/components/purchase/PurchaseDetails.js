@@ -21,6 +21,7 @@ import {
 } from "../../shared/sharedMethod";
 import { purchaseDetailsAction } from "../../store/action/purchaseDetailsAction";
 import { fetchPaymentMethods } from "../../store/action/paymentMethodAction";
+import DocumentActionMenu from "../../shared/documents/DocumentActionMenu";
 
 const PurchaseDetails = (props) => {
     const {
@@ -45,15 +46,15 @@ const PurchaseDetails = (props) => {
         <MasterLayout>
             <HeaderTitle
                 title={getFormattedMessage("purchases.details.title")}
-                to="/app/user/purchases"
+                to="/user/purchases"
             />
             <TabTitle title={placeholderText("purchases.details.title")} />
             <div className="card">
                 <div className="card-body">
                     <Form>
                         <div className="row">
-                            <div className="col-12">
-                                <h4 className="font-weight-bold text-center mb-5">
+                            <div className="col-12 d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
+                                <h4 className="font-weight-bold mb-0">
                                     {getFormattedMessage(
                                         "purchases.details.title"
                                     )}{" "}
@@ -61,6 +62,48 @@ const PurchaseDetails = (props) => {
                                     {purchaseDetails &&
                                         purchaseDetails.reference_code}
                                 </h4>
+                                <DocumentActionMenu
+                                    documentType="purchase"
+                                    documentId={Number(id)}
+                                    currencySymbol={frontSetting?.value?.currency_symbol || "৳"}
+                                    documentData={{
+                                        title: "PURCHASE ORDER",
+                                        reference: purchaseDetails?.reference_code || "",
+                                        date: purchaseDetails?.date || "",
+                                        store: {
+                                            name: frontSetting?.value?.company_name || frontSetting?.value?.store_name || "",
+                                            address: frontSetting?.value?.address || "",
+                                            phone: frontSetting?.value?.phone || "",
+                                            email: frontSetting?.value?.email || "",
+                                        },
+                                        party: purchaseDetails?.supplier
+                                            ? {
+                                                  label: "Supplier",
+                                                  name: purchaseDetails.supplier.name,
+                                                  phone: purchaseDetails.supplier.phone,
+                                                  email: purchaseDetails.supplier.email,
+                                                  address: purchaseDetails.supplier.address,
+                                              }
+                                            : null,
+                                        items: (purchaseDetails?.purchase_items || []).map((item) => ({
+                                            id: item.id,
+                                            name: item.product?.name || "Item",
+                                            sku: item.product?.code || "",
+                                            quantity: item.quantity,
+                                            unit_price: item.product_cost,
+                                            discount: item.discount_amount || 0,
+                                            tax: item.tax_amount || 0,
+                                            subtotal: item.sub_total,
+                                        })),
+                                        summary: {
+                                            discount: purchaseDetails?.discount || 0,
+                                            tax: purchaseDetails?.tax_amount || 0,
+                                            shipping: purchaseDetails?.shipping || 0,
+                                            grandTotal: purchaseDetails?.grand_total || 0,
+                                        },
+                                        notes: purchaseDetails?.note || "",
+                                    }}
+                                />
                             </div>
                         </div>
                         <Row className="custom-line-height">

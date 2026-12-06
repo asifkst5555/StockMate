@@ -89,7 +89,7 @@ const CreateQuotationSale = (props) => {
     return (
         <MasterLayout>
             <TopProgressBar/>
-            <HeaderTitle title={getFormattedMessage("sale.create.title")} to='/app/user/quotations'/>
+            <HeaderTitle title={getFormattedMessage("sale.create.title")} to='/user/quotations'/>
             {isLoading ? <Spinner /> :
                 <SalesForm singleSale={itemsValue} id={id} addSaleData={addSaleData} isQuotation={true} customers={customers} warehouses={warehouses} paymentMethods={paymentMethods}/>}
         </MasterLayout>

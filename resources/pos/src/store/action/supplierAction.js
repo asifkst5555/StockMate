@@ -107,7 +107,7 @@ export const addSupplier = (supplier, navigate) => async (dispatch) => {
                     ),
                 })
             );
-            navigate("/app/user/suppliers");
+            navigate("/user/suppliers");
             dispatch(addInToTotalRecord(1));
             dispatch(setSavingButton(false));
         })
@@ -136,7 +136,7 @@ export const editSupplier =
                         ),
                     })
                 );
-                navigate("/app/user/suppliers");
+                navigate("/user/suppliers");
                 dispatch(setSavingButton(false));
             })
             .catch(({ response }) => {

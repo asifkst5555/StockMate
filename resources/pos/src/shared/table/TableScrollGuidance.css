@@ -1,0 +1,353 @@
+/* ==========================================================================
+   StockMate POS — Global Data Table UX Enhancement Styles
+   Horizontal Scroll Guidance + Column Visibility Manager
+   ========================================================================== */
+
+/* 1. Scroll Hint Badge */
+.table-scroll-hint {
+    background: rgba(244, 119, 22, 0.08);
+    border: 1px solid rgba(244, 119, 22, 0.22);
+    border-radius: 20px;
+    padding: 5px 12px;
+    font-size: 12px;
+    font-weight: 500;
+    color: #4b5563;
+    white-space: nowrap;
+    user-select: none;
+    transition: all 0.2s ease;
+    display: inline-flex;
+    align-items: center;
+}
+
+.table-scroll-hint .scroll-hint-icon {
+    color: #F47716;
+    margin-right: 6px;
+    font-size: 13px;
+}
+
+/* 2. Column Visibility Dropdown & Popover */
+.column-visibility-dropdown .btn-icon {
+    width: 38px;
+    height: 38px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background-color: #F47716 !important;
+    border-color: #F47716 !important;
+    border-radius: 6px;
+    padding: 0;
+    color: #ffffff !important;
+    box-shadow: 0 2px 4px rgba(244, 119, 22, 0.2);
+    transition: all 0.15s ease-in-out;
+}
+
+.column-visibility-dropdown .btn-icon:hover,
+.column-visibility-dropdown .btn-icon:focus {
+    background-color: #E9680B !important;
+    border-color: #E9680B !important;
+    box-shadow: 0 4px 8px rgba(244, 119, 22, 0.3);
+}
+
+.column-visibility-dropdown .dropdown-menu.sm-colvis-menu,
+.column-visibility-menu,
+.sm-colvis-menu {
+    width: min(400px, calc(100vw - 24px)) !important;
+    min-width: min(360px, calc(100vw - 24px)) !important;
+    max-width: min(420px, calc(100vw - 24px)) !important;
+    padding: 0 !important;
+    border-radius: 22px !important;
+    box-shadow: 0 20px 44px rgba(15, 23, 42, 0.14), 0 4px 12px rgba(15, 23, 42, 0.06) !important;
+    border: 1px solid #E5E7EB !important;
+    background: #FFFFFF !important;
+    z-index: 1090 !important;
+}
+
+.column-visibility-dropdown .dropdown-menu.sm-colvis-menu .sm-colvis-inner,
+.sm-colvis-inner {
+    padding: 24px !important;
+    width: 100%;
+    box-sizing: border-box;
+}
+
+.sm-colvis-header {
+    padding-bottom: 16px;
+    margin-bottom: 16px;
+    border-bottom: 1px solid #E2E8F0;
+}
+
+.sm-colvis-header-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 6px;
+}
+
+.sm-colvis-title {
+    font-size: 16px;
+    font-weight: 700;
+    color: #092B48;
+    line-height: 1.3;
+}
+
+.sm-colvis-subtitle {
+    font-size: 13px;
+    color: #64748B;
+    line-height: 1.45;
+}
+
+.sm-colvis-count-badge {
+    background-color: #FFF7ED !important;
+    color: #EA580C !important;
+    border: 1px solid #FED7AA;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 4px 10px;
+    border-radius: 999px;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.sm-colvis-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 16px;
+}
+
+.sm-colvis-btn-show-all {
+    flex: 1 1 0;
+    min-height: 40px;
+    padding: 8px 14px;
+    border-radius: 10px;
+    background-color: #FFF7ED !important;
+    border: 1px solid #FDBA74 !important;
+    color: #EA580C !important;
+    font-size: 13px;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+}
+
+.sm-colvis-btn-show-all:hover,
+.sm-colvis-btn-show-all:focus-visible {
+    background-color: #FFEDD5 !important;
+    border-color: #F97316 !important;
+    color: #C2410C !important;
+}
+
+.sm-colvis-btn-reset {
+    flex: 1 1 0;
+    min-height: 40px;
+    padding: 8px 14px;
+    border-radius: 10px;
+    background-color: #FFFFFF !important;
+    border: 1px solid #E2E8F0 !important;
+    color: #092B48 !important;
+    font-size: 13px;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+}
+
+.sm-colvis-btn-reset:hover,
+.sm-colvis-btn-reset:focus-visible {
+    background-color: #F8FAFC !important;
+    border-color: #CBD5E1 !important;
+    color: #092B48 !important;
+}
+
+.sm-colvis-list,
+.column-visibility-list {
+    max-height: 280px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 2px;
+    scrollbar-width: thin;
+    scrollbar-color: #cbd5e1 transparent;
+}
+
+.column-visibility-list::-webkit-scrollbar {
+    width: 5px;
+}
+
+.column-visibility-list::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.column-visibility-list::-webkit-scrollbar-thumb {
+    background-color: #cbd5e1;
+    border-radius: 4px;
+}
+
+.sm-colvis-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+    padding: 12px 14px;
+    border-radius: 12px;
+    border: 1px solid transparent;
+    cursor: pointer;
+    margin: 0;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.sm-colvis-item:hover:not(.is-locked) {
+    background-color: #FFF7ED;
+    border-color: #FED7AA;
+}
+
+.sm-colvis-item.is-locked {
+    background-color: #F8FAFC;
+    border-color: #F1F5F9;
+    opacity: 0.82;
+    cursor: not-allowed;
+}
+
+.sm-colvis-item-left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+.sm-colvis-checkbox {
+    appearance: none;
+    -webkit-appearance: none;
+    width: 20px;
+    height: 20px;
+    min-width: 20px;
+    min-height: 20px;
+    margin: 0;
+    border-radius: 6px;
+    border: 1.5px solid #CBD5E1;
+    background-color: #FFFFFF;
+    display: inline-grid;
+    place-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.sm-colvis-checkbox::before {
+    content: "";
+    width: 11px;
+    height: 11px;
+    transform: scale(0);
+    transition: transform 0.12s ease-in-out;
+    background-color: #FFFFFF;
+    clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0%, 43% 62%);
+}
+
+.sm-colvis-checkbox:checked {
+    background-color: #F97316;
+    border-color: #F97316;
+}
+
+.sm-colvis-checkbox:checked::before {
+    transform: scale(1);
+}
+
+.sm-colvis-checkbox:focus-visible {
+    outline: none;
+    border-color: #F97316;
+    box-shadow: 0 0 0 3px rgba(249, 115, 22, 0.22);
+}
+
+.sm-colvis-checkbox:disabled {
+    cursor: not-allowed;
+    background-color: #E2E8F0;
+    border-color: #CBD5E1;
+}
+
+.sm-colvis-checkbox:disabled:checked {
+    background-color: #FDBA74;
+    border-color: #FDBA74;
+}
+
+.sm-colvis-label {
+    font-size: 14px;
+    font-weight: 500;
+    color: #092B48;
+    user-select: none;
+}
+
+.sm-colvis-lock {
+    color: #94A3B8;
+    font-size: 13px;
+    flex-shrink: 0;
+}
+
+.sm-colvis-footer {
+    margin-top: 16px;
+    padding-top: 14px;
+    border-top: 1px solid #E2E8F0;
+    font-size: 13px;
+    color: #64748B;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+/* 3. Table Edge Fade Indicators */
+.table-edge-wrapper {
+    position: relative;
+    width: 100%;
+}
+
+.table-edge-fade {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 22px;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.25s ease-in-out;
+    z-index: 5;
+}
+
+.table-edge-fade.is-active {
+    opacity: 1;
+}
+
+.table-edge-left {
+    left: 0;
+    background: none;
+    box-shadow: none;
+    display: none;
+}
+
+.table-edge-right {
+    right: 0;
+    background: none;
+    box-shadow: none;
+    display: none;
+}
+
+/* 4. Scroll Progress Bar */
+.table-scroll-progress-container {
+    width: 100%;
+    height: 3px;
+    background: #edf2f7;
+    border-radius: 3px;
+    overflow: hidden;
+    margin-top: 4px;
+    margin-bottom: 4px;
+    position: relative;
+}
+
+.table-scroll-progress-bar {
+    height: 100%;
+    background-color: #F47716;
+    border-radius: 3px;
+    transition: width 0.08s linear;
+}

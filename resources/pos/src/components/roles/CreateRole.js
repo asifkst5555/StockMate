@@ -30,7 +30,7 @@ const CreateRole = (props) => {
         <>
             <MasterLayout>
                 <TopProgressBar/>
-                <HeaderTitle title={getFormattedMessage("role.create.title")} to='/app/user/roles'/>
+                <HeaderTitle title={getFormattedMessage("role.create.title")} to='/user/roles'/>
                 {permissions.length !== 0 && <RoleFrom {...prepareFormOption}/>}
             </MasterLayout>
         </>

@@ -25,13 +25,18 @@ const EditPlan = (props) => {
     currency_id: { label: plan.attributes.currency_symbol, value: plan.attributes.currency_id },
     id: plan.id,
     features: plan.attributes.features,
-    no_of_stores: plan.attributes.no_of_stores
+    no_of_stores: plan.attributes.no_of_stores,
+    tier: plan.attributes.tier || 'standard',
+    is_active: plan.attributes.is_active !== undefined ? plan.attributes.is_active : true,
+    is_public: plan.attributes.is_public !== undefined ? plan.attributes.is_public : true,
+    custom_duration_days: plan.attributes.custom_duration_days || '',
+    limits: plan.attributes.limits || null,
   }));
 
   return (
     <MasterLayout>
       <TabTitle title={placeholderText('edit.plan.title')} />
-      <HeaderTitle title={getFormattedMessage('edit.plan.title')} to='/app/admin/plans' />
+      <HeaderTitle title={getFormattedMessage('edit.plan.title')} to='/admin/plans' />
       {plans.length === 1 && <PlanForm singlePlan={itemsValue} id={id} />}
     </MasterLayout>
   )

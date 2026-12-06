@@ -286,8 +286,13 @@ class Sale extends BaseModel implements HasMedia, JsonResourceful
      */
     public function dueAmount($id)
     {
-        $grandTotal = Sale::whereId($id)->value('grand_total');
-        $paidAmount = SalesPayment::whereSaleId($id)->sum('amount');
+        $grandTotal = ((int) $id === (int) $this->id && isset($this->grand_total))
+            ? $this->grand_total
+            : Sale::whereId($id)->value('grand_total');
+
+        $paidAmount = ((int) $id === (int) $this->id && $this->relationLoaded('payments'))
+            ? $this->payments->sum('amount')
+            : SalesPayment::whereSaleId($id)->sum('amount');
 
         $dueAmount = $grandTotal - $paidAmount;
 

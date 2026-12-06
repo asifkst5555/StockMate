@@ -48,7 +48,7 @@ const Quotations = (props) => {
     //quotation edit function
     const goToEdit = (item) => {
         const id = item.id;
-        navigate("/app/user/quotations/edit/" + id);
+        navigate("/user/quotations/edit/" + id);
     };
 
     // delete quotation function
@@ -60,12 +60,12 @@ const Quotations = (props) => {
     //quotation sale create function
     const onCreateSaleClick = (item) => {
         const id = item.id;
-        navigate("/app/user/quotations/Create_sale/" + id);
+        navigate("/user/quotations/Create_sale/" + id);
     };
 
     //quotation details function
     const goToDetailScreen = (ProductId) => {
-        navigate("/app/user/quotations/detail/" + ProductId);
+        navigate("/user/quotations/detail/" + ProductId);
     };
 
     //onClick pdf function
@@ -206,9 +206,10 @@ const Quotations = (props) => {
             <ReactDataTable
                 columns={columns}
                 items={itemsValue}
+                searchPlaceholder="Search quotations by reference or customer..."
                 {...(getPermission(allConfigData?.permissions, Permissions.CREATE_QUOTATIONS) &&
                 {
-                    to: "/app/user/quotations/create",
+                    to: "/user/quotations/create",
                     buttonValue: getFormattedMessage("create-quotation.title")
                 }
                 )}

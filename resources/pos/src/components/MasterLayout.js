@@ -1,15 +1,24 @@
 import React, { useEffect, useState } from "react";
 import { connect } from "react-redux";
+import { useLocation } from "react-router-dom";
 import AsideDefault from "./sidebar/asideDefault";
 import Header from "./header/Header";
 import ActiveStoreIndicator from "./header/ActiveStoreIndicator";
 import Footer from "./footer/Footer";
 import AsideTopSubMenuItem from "./sidebar/asideTopSubMenuItem";
+import ReportsSecondaryNav from "./navigation/ReportsSecondaryNav";
+import SettingsSecondaryNav from "./navigation/SettingsSecondaryNav";
 import { ROLES, Tokens } from "../constants";
-import { adminMenu, userMenu } from "../config/asideConfig";
+import { adminMenu, prepareUserMenuRoutes } from "../config/asideConfig";
 import { environment } from "../config/environment";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faBars } from "@fortawesome/free-solid-svg-icons";
+import GlobalSubscriptionBanner from "./subscription-portal/GlobalSubscriptionBanner";
+import {
+    fetchPortalSubscription,
+    setQuotaExceededAlert,
+    setRuntimeSubscriptionStatus,
+} from "../store/action/subscriptionPortalAction";
 
 const MasterLayout = (props) => {
     const {
@@ -18,18 +27,65 @@ const MasterLayout = (props) => {
         frontSetting,
         config,
         allConfigData,
-        loginUser
+        loginUser,
+        portalSubscription,
+        fetchPortalSubscription,
+        setRuntimeSubscriptionStatus,
+        setQuotaExceededAlert,
     } = props;
+    const location = useLocation();
     const [isResponsiveMenu, setIsResponsiveMenu] = useState(false);
     const [isMenuCollapse, setIsMenuCollapse] = useState(false);
-    const newRoutes = config && prepareRoutes(config);
+    const newRoutes = config && prepareUserMenuRoutes(config, allConfigData, loginUser);
     const token = localStorage.getItem(Tokens.ADMIN);
+
+    const isReportRoute =
+        loginUser.roles !== ROLES.SUPER_ADMIN &&
+        (location.pathname.startsWith("/user/report") ||
+            location.pathname.includes("/report-"));
+
+    const isSettingsRoute =
+        loginUser.roles !== ROLES.SUPER_ADMIN &&
+        (location.pathname === "/user/settings" ||
+            location.pathname.startsWith("/user/prefixes") ||
+            location.pathname.startsWith("/user/receipt-settings") ||
+            location.pathname.startsWith("/user/taxes") ||
+            location.pathname.startsWith("/user/pos-settings") ||
+            location.pathname.startsWith("/user/backup-restore") ||
+            location.pathname.startsWith("/user/dashboard-customization"));
 
 
     useEffect(() => {
         if (!token) {
-            window.location.href = environment.URL + "/app/login";
+            window.location.href = environment.URL + "/login";
         }
+    }, []);
+
+    useEffect(() => {
+        if (token && loginUser?.roles && loginUser.roles !== ROLES.SUPER_ADMIN && !portalSubscription) {
+            fetchPortalSubscription();
+        }
+    }, [token, loginUser?.roles]);
+
+    useEffect(() => {
+        const onLifecycleSync = (event) => {
+            if (event?.detail) {
+                setRuntimeSubscriptionStatus(event.detail);
+            }
+        };
+        const onQuotaExceeded = (event) => {
+            if (event?.detail) {
+                setQuotaExceededAlert(event.detail);
+            }
+        };
+
+        window.addEventListener("subscription:lifecycle-sync", onLifecycleSync);
+        window.addEventListener("subscription:quota-exceeded", onQuotaExceeded);
+
+        return () => {
+            window.removeEventListener("subscription:lifecycle-sync", onLifecycleSync);
+            window.removeEventListener("subscription:quota-exceeded", onQuotaExceeded);
+        };
     }, []);
 
     const menuClick = () => {
@@ -58,11 +114,11 @@ const MasterLayout = (props) => {
                 } d-flex flex-column flex-row-fluid`}
             >
                 <div className="d-flex align-items-stretch justify-content-between header sm-top-header">
-                    <div className="container-fluid d-flex align-items-center justify-content-between flex-grow-1 sm-top-header-inner">
-                        <div className="sm-header-left">
+                    <div className="container-fluid d-flex align-items-center justify-content-between flex-grow-1 gap-2 sm-top-header-inner">
+                        <div className="sm-header-left d-flex align-items-center flex-shrink-1 overflow-hidden" style={{ minWidth: 0 }}>
                             <button
                                 type="button"
-                                className="btn d-flex align-items-center d-xl-none px-0 me-2"
+                                className="btn d-flex align-items-center d-xl-none px-0 me-2 flex-shrink-0"
                                 title="Show aside menu"
                                 onClick={menuClick}
                             >
@@ -72,19 +128,30 @@ const MasterLayout = (props) => {
                                 asideConfig={
                                     loginUser.roles === ROLES.SUPER_ADMIN
                                         ? adminMenu
-                                        : userMenu
+                                        : (newRoutes || [])
                                 }
                                 isMenuCollapse={isMenuCollapse}
                                 isAdmin={loginUser.roles === ROLES.SUPER_ADMIN}
                             />
                         </div>
-                        <ActiveStoreIndicator />
-                        <Header newRoutes={newRoutes} />
+                        <div className="d-flex align-items-center gap-2 flex-shrink-0">
+                            <ActiveStoreIndicator />
+                            <Header newRoutes={newRoutes} />
+                        </div>
                     </div>
                 </div>
-                <div className="content d-flex flex-column flex-column-fluid pt-7">
+                {isReportRoute && <ReportsSecondaryNav />}
+                {isSettingsRoute && <SettingsSecondaryNav />}
+                <div
+                    className={`content d-flex flex-column flex-column-fluid ${
+                        isReportRoute || isSettingsRoute ? "pt-2" : "pt-7"
+                    }`}
+                >
                     <div className="d-flex flex-column-fluid">
-                        <div className="container-fluid">{children}</div>
+                        <div className="container-fluid">
+                            <GlobalSubscriptionBanner />
+                            {children}
+                        </div>
                     </div>
                 </div>
                 <div className="container-fluid">
@@ -98,37 +165,9 @@ const MasterLayout = (props) => {
     );
 };
 
-const getRouteWithSubMenu = (route, permissions) => {
-    const subRoutes = route.subMenu
-        ? route.subMenu.filter(
-              (item) =>
-                  permissions.indexOf(item.permission) !== -1 ||
-                  item.permission === ""
-          )
-        : null;
-    const newSubRoutes = subRoutes ? { ...route, newRoute: subRoutes } : route;
-    return newSubRoutes;
-};
-
-const prepareRoutes = (config) => {
-    const permissions = config;
-    let filterRoutes = [];
-    userMenu.forEach((route) => {
-        const permissionsRoute = getRouteWithSubMenu(route, permissions);
-        if (
-            (permissions && permissions.indexOf(route.permission) !== -1) ||
-            route.permission === "" ||
-            permissionsRoute.newRoute?.length
-        ) {
-            filterRoutes.push(permissionsRoute);
-        }
-    });
-    return filterRoutes;
-};
-
 const mapStateToProps = (state) => {
     const newPermissions = [];
-    const { permissions, settings, frontSetting, config, allConfigData, loginUser } =
+    const { permissions, settings, frontSetting, config, allConfigData, loginUser, subscriptionPortal } =
         state;
 
     if (permissions) {
@@ -136,8 +175,20 @@ const mapStateToProps = (state) => {
             newPermissions.push(permission.attributes.name)
         );
     }
-    return { newPermissions, settings, frontSetting, config, allConfigData, loginUser };
+    return {
+        newPermissions,
+        settings,
+        frontSetting,
+        config,
+        allConfigData,
+        loginUser,
+        portalSubscription: subscriptionPortal?.subscription,
+    };
 };
 
-export default connect(mapStateToProps)(MasterLayout);
+export default connect(mapStateToProps, {
+    fetchPortalSubscription,
+    setRuntimeSubscriptionStatus,
+    setQuotaExceededAlert,
+})(MasterLayout);
 

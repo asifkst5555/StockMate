@@ -8,14 +8,21 @@ use App\Http\Controllers\Sadmin\AdminAPIController;
 use App\Http\Controllers\Sadmin\DashboardAPIController;
 use App\Http\Controllers\Sadmin\FaqAPIController;
 use App\Http\Controllers\Sadmin\FeatureAPIController;
+use App\Http\Controllers\Sadmin\FeatureRegistryController;
 use App\Http\Controllers\Sadmin\FrontCMSAPIController;
+use App\Http\Controllers\Sadmin\ModuleRegistryController;
 use App\Http\Controllers\Sadmin\PartnerAPIController;
 use App\Http\Controllers\Sadmin\PaymentOperationsAPIController;
 use App\Http\Controllers\Sadmin\PlanAPIController;
+use App\Http\Controllers\Sadmin\PrivatePlanOfferAPIController;
 use App\Http\Controllers\Sadmin\SadminSettingAPIController;
 use App\Http\Controllers\Sadmin\StepAPIController;
 use App\Http\Controllers\Sadmin\SubscriptionAPIController;
+use App\Http\Controllers\Sadmin\SubscriptionAuditAPIController;
 use App\Http\Controllers\Sadmin\SystemBackupController;
+use App\Http\Controllers\Sadmin\TenantEntitlementController;
+use App\Http\Controllers\API\UniversalDocumentController;
+use App\Http\Controllers\API\UniversalReportController;
 use App\Http\Controllers\Sadmin\TestimonialAPIController;
 use App\Http\Controllers\Sadmin\WhyChooseUsAPIController;
 use Illuminate\Support\Facades\Route;
@@ -50,10 +57,19 @@ Route::middleware(['auth:sanctum', 'role:superadmin', 'verified', 'active_user']
     Route::post('super-admins', [AdminAPIController::class, 'storeSuperAdmin']);
     Route::post('super-admins/{admin_user}/status', [AdminAPIController::class, 'statusUpdate']);
     Route::delete('super-admins/{admin_user}', [AdminAPIController::class, 'destroy']);
+    Route::get('plans/dashboard', [PlanAPIController::class, 'dashboard']);
     Route::resource('plans', PlanAPIController::class);
     Route::get('plan-features', [PlanAPIController::class, 'planFeatures']);
     Route::get('plans/default/{plan}', [PlanAPIController::class, 'changeDefaultPlan']);
+    Route::post('plans/{plan}/toggle-active', [PlanAPIController::class, 'toggleActive']);
+    Route::post('plans/{plan}/toggle-public', [PlanAPIController::class, 'togglePublic']);
     Route::post('change-user-plan', [PlanAPIController::class, 'changeUserPlan']);
+
+    // Private Plan Offers (Super Admin only)
+    Route::resource('private-offers', PrivatePlanOfferAPIController::class);
+    Route::post('private-offers/{private_offer}/toggle-status', [PrivatePlanOfferAPIController::class, 'toggleStatus']);
+    Route::post('private-offers/{private_offer}/assign', [PrivatePlanOfferAPIController::class, 'assignTargets']);
+    Route::post('private-offers/{private_offer}/revoke', [PrivatePlanOfferAPIController::class, 'revokeTarget']);
 
     // currencies route
     Route::resource('currencies', CurrencyAPIController::class);
@@ -74,6 +90,10 @@ Route::middleware(['auth:sanctum', 'role:superadmin', 'verified', 'active_user']
     Route::post('mail-settings/update', [SadminSettingAPIController::class, 'updateMailSettings']);
     Route::post('send-test-email', [SadminSettingAPIController::class, 'sendTestEmail']);
 
+    // Trial Settings
+    Route::get('trial-settings', [SadminSettingAPIController::class, 'getTrialSettings']);
+    Route::post('trial-settings', [SadminSettingAPIController::class, 'updateTrialSettings']);
+
     //clear cache route
     Route::get('cache-clear', [SadminSettingAPIController::class, 'clearCache']);
 
@@ -84,6 +104,18 @@ Route::middleware(['auth:sanctum', 'role:superadmin', 'verified', 'active_user']
     Route::get('subscriptions/{subscription}', [SubscriptionAPIController::class, 'show'])->name('subscriptions.show');
     Route::post('subscriptions/{subscription}/status', [SubscriptionAPIController::class, 'updateStatus']);
     Route::post('subscriptions/{subscription}/update', [SubscriptionAPIController::class, 'endDateUpdate']);
+    Route::post('subscriptions/assign-trial', [SubscriptionAPIController::class, 'assignTrial']);
+    Route::post('subscriptions/{subscription}/extend-trial', [SubscriptionAPIController::class, 'extendTrial']);
+    Route::post('subscriptions/{subscription}/revoke-trial', [SubscriptionAPIController::class, 'revokeTrial']);
+    Route::post('subscriptions/{subscription}/extend-grace', [SubscriptionAPIController::class, 'extendGrace']);
+    Route::post('subscriptions/{subscription}/suspend', [SubscriptionAPIController::class, 'suspend']);
+    Route::post('subscriptions/{subscription}/reactivate', [SubscriptionAPIController::class, 'reactivate']);
+    Route::post('subscriptions/{subscription}/cancel', [SubscriptionAPIController::class, 'cancel']);
+    Route::get('subscriptions/{subscription}/history', [SubscriptionAPIController::class, 'history']);
+
+    // Subscription Audit History (Super Admin only - Read Only)
+    Route::get('subscription-audit-logs', [SubscriptionAuditAPIController::class, 'index']);
+    Route::get('subscription-audit-logs/{subscription_audit_log}', [SubscriptionAuditAPIController::class, 'show']);
 
     // Payment Operational Review & Auditable Recovery (Super Admin only)
     Route::get('payment-operations/review-queue', [PaymentOperationsAPIController::class, 'reviewQueue']);
@@ -120,4 +152,32 @@ Route::middleware(['auth:sanctum', 'role:superadmin', 'verified', 'active_user']
     Route::get('system-backups/{systemBackup}/download', [SystemBackupController::class, 'download'])->name('sadmin.system-backups.download');
     Route::post('system-backups/{systemBackup}/verify', [SystemBackupController::class, 'verify'])->name('sadmin.system-backups.verify');
     Route::delete('system-backups/{systemBackup}', [SystemBackupController::class, 'destroy'])->name('sadmin.system-backups.destroy');
+
+    // Phase 2: Dynamic Module & Feature Registry + Entitlement Overrides
+    Route::get('modules', [ModuleRegistryController::class, 'index'])->name('sadmin.modules.index');
+    Route::post('modules', [ModuleRegistryController::class, 'store'])->name('sadmin.modules.store');
+    Route::put('modules/{saasModule}', [ModuleRegistryController::class, 'update'])->name('sadmin.modules.update');
+    Route::patch('modules/{saasModule}/toggle', [ModuleRegistryController::class, 'toggle'])->name('sadmin.modules.toggle');
+
+    Route::get('features', [FeatureRegistryController::class, 'index'])->name('sadmin.features.index');
+    Route::post('features', [FeatureRegistryController::class, 'store'])->name('sadmin.features.store');
+    Route::put('features/{saasFeature}', [FeatureRegistryController::class, 'update'])->name('sadmin.features.update');
+    Route::patch('features/{saasFeature}/toggle', [FeatureRegistryController::class, 'toggle'])->name('sadmin.features.toggle');
+    Route::put('features/{saasFeature}/dependencies', [FeatureRegistryController::class, 'syncDependencies'])->name('sadmin.features.dependencies');
+
+    Route::get('plans/{plan}/entitlements', [TenantEntitlementController::class, 'planEntitlements'])->name('sadmin.plans.entitlements.index');
+    Route::put('plans/{plan}/entitlements', [TenantEntitlementController::class, 'syncPlanEntitlements'])->name('sadmin.plans.entitlements.update');
+
+    Route::get('tenant-entitlements', [TenantEntitlementController::class, 'index'])->name('sadmin.tenant-entitlements.index');
+    Route::post('tenant-entitlements', [TenantEntitlementController::class, 'store'])->name('sadmin.tenant-entitlements.store');
+    Route::delete('tenant-entitlements/{tenantEntitlementOverride}', [TenantEntitlementController::class, 'destroy'])->name('sadmin.tenant-entitlements.destroy');
+
+    Route::get('entitlement-audit-logs', [TenantEntitlementController::class, 'auditLogs'])->name('sadmin.entitlement-audit-logs.index');
+    Route::post('documents/pdf', [UniversalDocumentController::class, 'generatePdf'])->name('sadmin.documents.pdf');
+    Route::post('reports/preview', [UniversalReportController::class, 'preview'])->name('sadmin.reports.preview');
+    Route::post('reports/export', [UniversalReportController::class, 'export'])->name('sadmin.reports.export');
+    Route::get('reports/templates', [UniversalReportController::class, 'listTemplates'])->name('sadmin.reports.templates.index');
+    Route::post('reports/templates', [UniversalReportController::class, 'saveTemplate'])->name('sadmin.reports.templates.store');
+    Route::put('reports/templates/{id}', [UniversalReportController::class, 'updateTemplate'])->name('sadmin.reports.templates.update');
+    Route::delete('reports/templates/{id}', [UniversalReportController::class, 'deleteTemplate'])->name('sadmin.reports.templates.destroy');
 });

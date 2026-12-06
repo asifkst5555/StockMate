@@ -84,7 +84,7 @@ export const UpdateEmailTemplate =
                         ),
                     })
                 );
-                navigate("/app/user/email-templates");
+                navigate("/user/email-templates");
             })
             .catch(({ response }) => {
                 dispatch(

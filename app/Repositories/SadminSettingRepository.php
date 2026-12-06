@@ -61,8 +61,14 @@ class SadminSettingRepository extends BaseRepository
                 if ($setting === null) {
                     $setting = SadminSetting::create(['key' => 'app_logo']);
                 }
-                $setting->clearMediaCollection(SadminSetting::LOGO);
-                $media = $setting->addMedia($input['app_logo'])->toMediaCollection(SadminSetting::LOGO, config('app.media_disc'));
+                $media = app(\App\Services\Media\ImageProcessingService::class)->attachToMediaCollection(
+                    $setting,
+                    $input['app_logo'],
+                    SadminSetting::LOGO,
+                    config('app.media_disc'),
+                    null,
+                    true
+                );
                 $setting = $setting->refresh();
                 $setting->update(['value' => $media->getFullUrl()]);
             }
@@ -72,8 +78,14 @@ class SadminSettingRepository extends BaseRepository
                 if ($setting === null) {
                     $setting = SadminSetting::create(['key' => 'app_favicon']);
                 }
-                $setting->clearMediaCollection(SadminSetting::FAVICON);
-                $media = $setting->addMedia($input['app_favicon'])->toMediaCollection(SadminSetting::FAVICON, config('app.media_disc'));
+                $media = app(\App\Services\Media\ImageProcessingService::class)->attachToMediaCollection(
+                    $setting,
+                    $input['app_favicon'],
+                    SadminSetting::FAVICON,
+                    config('app.media_disc'),
+                    null,
+                    true
+                );
                 $setting = $setting->refresh();
                 $setting->update(['value' => $media->getFullUrl()]);
             }
@@ -217,7 +229,13 @@ class SadminSettingRepository extends BaseRepository
                     unset($settingInputArray[$key]);
                     continue;
                 }
-                SadminSetting::updateOrCreate(['key' => $key], ['value' => $value]);
+                $persistedValue = \App\Models\SadminSetting::isSecretKey($key)
+                    ? \App\Models\SadminSetting::encryptSecret((string) $value)
+                    : $value;
+                SadminSetting::updateOrCreate(['key' => $key], ['value' => $persistedValue]);
+                if (\App\Models\SadminSetting::isSecretKey($key)) {
+                    getSadminSettingValue($key, true);
+                }
             }
 
             // Update .env for keys (skipped in automated testing so .env is never mutated by tests)

@@ -54,8 +54,10 @@ class ProductCategoryRepository extends BaseRepository
             DB::beginTransaction();
             $productCategory = $this->create($input);
             if (isset($input['image']) && $input['image']) {
-                $media = $productCategory->addMedia($input['image'])->toMediaCollection(
-                    productCategory::PATH,
+                $media = app(\App\Services\Media\ImageProcessingService::class)->attachToMediaCollection(
+                    $productCategory,
+                    $input['image'],
+                    ProductCategory::PATH,
                     config('app.media_disc')
                 );
             }
@@ -78,10 +80,13 @@ class ProductCategoryRepository extends BaseRepository
             $productCategory = $this->withCount('products');
             $productCategory = $productCategory->update($input, $id);
             if (isset($input['image']) && $input['image']) {
-                $productCategory->clearMediaCollection(productCategory::PATH);
-                $productCategory['image_url'] = $productCategory->addMedia($input['image'])->toMediaCollection(
-                    productCategory::PATH,
-                    config('app.media_disc')
+                $productCategory['image_url'] = app(\App\Services\Media\ImageProcessingService::class)->attachToMediaCollection(
+                    $productCategory,
+                    $input['image'],
+                    ProductCategory::PATH,
+                    config('app.media_disc'),
+                    null,
+                    true
                 );
             }
             DB::commit();

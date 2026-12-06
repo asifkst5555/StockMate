@@ -59,28 +59,28 @@ const PROMO_TILES = [
         subtitle: "Bananas, Honeycrisp apples, avocados & greens",
         image: "/uploads/northstar/banners/banner-fresh-produce.webp",
         icon: "leaf",
-        to: "/app/user/products",
+        to: "/user/products",
     },
     {
         title: "Pantry & Breakfast Favorites",
         subtitle: "Cheerios, Kellogg's, Heinz, Kraft & Barilla",
         image: "/uploads/northstar/banners/banner-pantry-breakfast.webp",
         icon: "shopping-basket",
-        to: "/app/user/products",
+        to: "/user/products",
     },
     {
         title: "Beverages & Snacks",
         subtitle: "Coca-Cola, Pepsi, Lay's, Doritos & Oreo",
         image: "/uploads/northstar/banners/banner-beverages-snacks.webp",
         icon: "cup-soda",
-        to: "/app/user/products",
+        to: "/user/products",
     },
     {
         title: "Household & Personal Care",
         subtitle: "Tide, Dawn, Bounty, Charmin, Dove & Colgate",
         image: "/uploads/northstar/banners/banner-household-care.webp",
         icon: "house",
-        to: "/app/user/product-categories",
+        to: "/user/product-categories",
     },
 ];
 
@@ -105,10 +105,10 @@ const FreshMartPromoBanners = () => {
                         </p>
                     </div>
                     <div className="d-flex flex-wrap gap-2">
-                        <Link to="/app/user/products" className="btn btn-primary btn-sm px-3">
+                        <Link to="/user/products" className="btn btn-primary btn-sm px-3">
                             Browse Catalog
                         </Link>
-                        <Link to="/app/user/pos" className="btn btn-light btn-sm px-3 fw-semibold">
+                        <Link to="/user/pos" className="btn btn-light btn-sm px-3 fw-semibold">
                             Open POS
                         </Link>
                     </div>

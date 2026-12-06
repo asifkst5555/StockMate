@@ -108,6 +108,7 @@ import userPlansReducers from "./userPlansReducers";
 import adminDashboardReducer from "./admin/adminDashboardReducer";
 import transactionReducer from "./admin/transactionReducer";
 import importProductApiReducer from "./importProductApiReducer";
+import productImportQueueReducer from "./productImportQueueReducer";
 import frontCMSReducer from "./admin/frontCMS/frontCMSReducer";
 import inquiriesReducer from "./admin/inquiriesReducer";
 import storeReducer from "./storeReducer";
@@ -118,6 +119,7 @@ import { cartReducer } from "./cartReducer";
 import dualScreenReducer from "./dualScreenReducer";
 import paymentMethodReducer from "./paymentMethodReducer";
 import totalProductRecordReducer from "./totalProductRecordReducer";
+import subscriptionPortalReducer from "./subscriptionPortalReducer";
 
 export default combineReducers({
     loginUser: loginReducers,
@@ -229,6 +231,7 @@ export default combineReducers({
     adminDashboardData: adminDashboardReducer,
     transactions: transactionReducer,
     callAPIAfterImport: importProductApiReducer,
+    productImportQueue: productImportQueueReducer,
     frontCMS: frontCMSReducer,
     inquries: inquiriesReducer,
     stores: storeReducer,
@@ -238,5 +241,6 @@ export default combineReducers({
     cart: cartReducer,
     dualScreenSetting: dualScreenReducer,
     paymentMethods: paymentMethodReducer,
-    totalProductRecord: totalProductRecordReducer
+    totalProductRecord: totalProductRecordReducer,
+    subscriptionPortal: subscriptionPortalReducer,
 });

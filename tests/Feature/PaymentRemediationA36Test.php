@@ -460,13 +460,13 @@ class PaymentRemediationA36Test extends TestCase
         $paidIntent = $this->createIntent(Subscription::TYPE_STRIPE, 'cs_paid_ro_' . $this->token, ['status' => PaymentIntent::STATUS_PAID]);
 
         $this->get('/stripe/failed/?session_id=' . $stIntent->provider_reference)
-            ->assertRedirect('/app/user/payment-failed?status=false');
+            ->assertRedirect('/user/payment-failed?status=false');
         $this->get('/paypal/failed/?token=' . $ppIntent->provider_reference)
-            ->assertRedirect('/app/user/payment-failed?status=false');
+            ->assertRedirect('/user/payment-failed?status=false');
         $this->get('/razorpay/failed/?order_id=' . $rzpIntent->provider_reference)
-            ->assertRedirect('/app/user/payment-failed?status=false');
+            ->assertRedirect('/user/payment-failed?status=false');
         $this->get('/stripe/failed/?session_id=' . $paidIntent->provider_reference)
-            ->assertRedirect('/app/user/payment-failed?status=false');
+            ->assertRedirect('/user/payment-failed?status=false');
 
         $this->assertSame(PaymentIntent::STATUS_PENDING, $stIntent->fresh()->status);
         $this->assertSame(PaymentIntent::STATUS_PENDING, $ppIntent->fresh()->status);

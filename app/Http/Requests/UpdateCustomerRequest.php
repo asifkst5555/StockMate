@@ -3,8 +3,8 @@
 namespace App\Http\Requests;
 
 use App\Models\Customer;
+use App\Services\DynamicForm\DynamicFormValidationService;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Support\Facades\Auth;
 
 /**
  * Class UpdateCustomerRequest
@@ -24,10 +24,14 @@ class UpdateCustomerRequest extends FormRequest
      */
     public function rules(): array
     {
-        $rules = Customer::rules();
-        $rules['email'] = 'required|email|unique:customers,email,' . $this->route('customer') . ',id,tenant_id,' . Auth::user()->tenant_id;
+        /** @var DynamicFormValidationService $validationService */
+        $validationService = app(DynamicFormValidationService::class);
+        $storeId = $this->input('store_id') ? (int) $this->input('store_id') : null;
+        $customerId = $this->route('customer');
 
-        return $rules;
+        return $validationService->getRules('customer', $storeId, [
+            'customer_id' => $customerId,
+        ]);
     }
 
     public function messages(): array

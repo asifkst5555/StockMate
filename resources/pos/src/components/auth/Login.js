@@ -50,9 +50,9 @@ const Login = () => {
         dispatch(fetchLanguages());
         if (token) {
             if (loginUser.roles === ROLES.SUPER_ADMIN) {
-                navigate("/app/admin/dashboard");
+                navigate("/admin/dashboard");
             } else {
-                navigate("/app/user/dashboard");
+                navigate("/user/dashboard");
             }
         }
     }, []);
@@ -442,7 +442,7 @@ const Login = () => {
                                     Password
                                 </label>
                                 <Link
-                                    to="/app/forgot-password"
+                                    to="/forgot-password"
                                     className="sm-forgot-link"
                                 >
                                     {getFormattedMessage(
@@ -533,7 +533,7 @@ const Login = () => {
                                 {getFormattedMessage("not.registered.label")}
                             </span>
                             <Link
-                                to="/app/register"
+                                to="/register"
                                 className="sm-register-link"
                             >
                                 {getFormattedMessage("register.here.label")}

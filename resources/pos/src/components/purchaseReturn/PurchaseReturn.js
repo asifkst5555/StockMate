@@ -54,11 +54,11 @@ const PurchaseReturn = (props) => {
 
     const goToEditProduct = (item) => {
         const id = item.id;
-        navigate("/app/user/purchase-return/edit/" + id);
+        navigate("/user/purchase-return/edit/" + id);
     };
 
     const goToPurchaseReturn = (ProductId) => {
-        navigate("/app/user/purchase-return/detail/" + ProductId);
+        navigate("/user/purchase-return/detail/" + ProductId);
     };
 
     //onClick pdf function
@@ -225,7 +225,7 @@ const PurchaseReturn = (props) => {
                     isLoading={isLoading}
                     {...(getPermission(allConfigData?.permissions, Permissions.CREATE_PURCHASE_RETURN) &&
                     {
-                        to: "/app/user/purchase-return/create",
+                        to: "/user/purchase-return/create",
                         buttonValue: getFormattedMessage("purchase.return.create.title")
                     }
                     )}

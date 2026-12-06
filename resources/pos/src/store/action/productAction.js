@@ -1,5 +1,6 @@
 import apiConfig from "../../config/apiConfigWthFormData";
-import { apiBaseURL, productActionType, toastType } from "../../constants";
+import apiConfigJson from "../../config/apiConfig";
+import { apiBaseURL, constants, productActionType, toastType } from "../../constants";
 import { addToast } from "./toastAction";
 import {
     setTotalRecord,
@@ -185,20 +186,144 @@ export const fetchProductsByWarehouse = (id) => async (dispatch) => {
         });
 };
 
-export const addImportProduct = (importProduct) => async (dispatch) => {
-    await apiConfig
+export const addImportProduct = (importProduct, onSuccess = null) => async (dispatch) => {
+    return apiConfig
         .post(apiBaseURL.IMPORT_PRODUCT, importProduct)
         .then((response) => {
             dispatch(setLoading(false));
-            dispatch(callImportProductApi(true));
-            dispatch(addToast({ text: response?.data?.message }));
-            dispatch(addInToTotalRecord(1));
+            const data = response?.data?.data;
+            if (data?.queued) {
+                dispatch(setActiveProductImport(data));
+                dispatch(setProductImportStatus(data));
+                dispatch(addToast({ text: response?.data?.message || 'Product import queued successfully' }));
+                if (onSuccess) {
+                    onSuccess(data);
+                }
+                return data;
+            } else {
+                dispatch(callImportProductApi(true));
+                dispatch(addToast({ text: response?.data?.message }));
+                dispatch(addInToTotalRecord(1));
+                if (onSuccess) {
+                    onSuccess(null);
+                }
+                return null;
+            }
         })
         .catch(({ response }) => {
+            dispatch(setLoading(false));
             dispatch(
-                addToast({ text: response?.data?.message, type: toastType.ERROR })
+                addToast({ text: response?.data?.message || 'Failed to upload import file', type: toastType.ERROR })
             );
+            throw response;
         });
+};
+
+export const setActiveProductImport = (importData) => ({
+    type: constants.SET_ACTIVE_PRODUCT_IMPORT,
+    payload: importData,
+});
+
+export const setProductImportStatus = (statusData) => ({
+    type: constants.SET_PRODUCT_IMPORT_STATUS,
+    payload: statusData,
+});
+
+export const setProductImportPolling = (isPolling) => ({
+    type: constants.SET_PRODUCT_IMPORT_POLLING,
+    payload: isPolling,
+});
+
+export const fetchActiveProductImport = (storeId = null) => async (dispatch) => {
+    try {
+        const response = await apiConfigJson.get(apiBaseURL.IMPORT_PRODUCT_ACTIVE, {
+            params: storeId ? { store_id: storeId } : {},
+        });
+        const data = response?.data?.data;
+        dispatch(setActiveProductImport(data));
+        if (data) {
+            dispatch(setProductImportStatus(data));
+        }
+        return data;
+    } catch (err) {
+        return null;
+    }
+};
+
+export const fetchProductImportStatus = (importId) => async (dispatch) => {
+    try {
+        const response = await apiConfigJson.get(`/import-products/${importId}/status`);
+        const data = response?.data?.data;
+        dispatch(setProductImportStatus(data));
+        return data;
+    } catch (err) {
+        return null;
+    }
+};
+
+export const cancelProductImport = (importId) => async (dispatch) => {
+    try {
+        const response = await apiConfigJson.post(`/import-products/${importId}/cancel`);
+        dispatch(addToast({ text: response?.data?.message || 'Import cancelled successfully.' }));
+        const status = await dispatch(fetchProductImportStatus(importId));
+        return status;
+    } catch (err) {
+        dispatch(addToast({ text: err?.response?.data?.message || 'Failed to cancel import', type: toastType.ERROR }));
+        return null;
+    }
+};
+
+export const fetchProductImportErrors = (importId, page = 1, perPage = 25) => async (dispatch) => {
+    try {
+        const response = await apiConfigJson.get(`/import-products/${importId}/errors`, {
+            params: { page, per_page: perPage },
+        });
+        const data = response?.data?.data;
+        dispatch({
+            type: constants.SET_PRODUCT_IMPORT_ERRORS,
+            payload: data,
+        });
+        return data;
+    } catch (err) {
+        return null;
+    }
+};
+
+export const fetchProductImportHistory = (storeId = null, page = 1, perPage = 10) => async (dispatch) => {
+    try {
+        const params = { page, per_page: perPage };
+        if (storeId) {
+            params.store_id = storeId;
+        }
+        const response = await apiConfigJson.get(apiBaseURL.IMPORT_PRODUCT_HISTORY, { params });
+        const data = response?.data?.data;
+        dispatch({
+            type: constants.SET_PRODUCT_IMPORT_HISTORY,
+            payload: data,
+        });
+        return data;
+    } catch (err) {
+        return null;
+    }
+};
+
+export const downloadProductImportErrorCsv = (importId) => async (dispatch) => {
+    try {
+        const response = await apiConfigJson.get(`/import-products/${importId}/export-errors`, {
+            responseType: 'blob',
+        });
+        const blob = new Blob([response.data], { type: 'text/csv;charset=utf-8;' });
+        const url = window.URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.setAttribute('download', `failed_products_import_${importId}.csv`);
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.URL.revokeObjectURL(url);
+    } catch (err) {
+        dispatch(addToast({ text: 'Failed to download failed rows CSV.', type: toastType.ERROR }));
+    }
 };
 export const fetchAllMainProducts = (filter = {}, isLoading = true) => async (dispatch) => {
     if (isLoading) {
@@ -272,7 +397,7 @@ export const fetchMainProduct =
             if (isLoading) {
                 dispatch(setLoading(true));
             }
-            apiConfig
+            return apiConfig
                 .get(apiBaseURL.MAIN_PRODUCTS + "/" + productId)
                 .then((response) => {
                     dispatch({
@@ -282,14 +407,19 @@ export const fetchMainProduct =
                     if (isLoading) {
                         dispatch(setLoading(false));
                     }
+                    return response.data.data;
                 })
                 .catch(({ response }) => {
+                    if (isLoading) {
+                        dispatch(setLoading(false));
+                    }
                     dispatch(
                         addToast({
-                            text: response?.data?.message,
+                            text: response?.data?.message || "Failed to load product details.",
                             type: toastType.ERROR,
                         })
                     );
+                    throw response;
                 });
         };
 
@@ -307,7 +437,7 @@ export const addMainProduct = (product, navigate) => async (dispatch) => {
                     text: getFormattedMessage("product.success.create.message"),
                 })
             );
-            navigate("/app/user/products");
+            navigate("/user/products");
             dispatch(addInToTotalRecord(1));
             dispatch(setSavingButton(false));
         })
@@ -324,7 +454,7 @@ export const editMainProduct = (productId, product, navigate) => async (dispatch
     apiConfig
         .post(apiBaseURL.MAIN_PRODUCTS + "/" + productId, product)
         .then((response) => {
-            navigate("/app/user/products");
+            navigate("/user/products");
             dispatch(
                 addToast({
                     text: getFormattedMessage(

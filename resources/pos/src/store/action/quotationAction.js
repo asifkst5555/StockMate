@@ -109,7 +109,7 @@ export const addQuotation = (quotation, navigate) => async (dispatch) => {
                 })
             );
             dispatch(addInToTotalRecord(1));
-            navigate("/app/user/quotations");
+            navigate("/user/quotations");
             dispatch(setSavingButton(false));
         })
         .catch(({ response }) => {
@@ -137,7 +137,7 @@ export const editQuotation =
                         ),
                     })
                 );
-                navigate("/app/user/quotations");
+                navigate("/user/quotations");
                 dispatch({
                     type: quotationActionType.EDIT_QUOTATION,
                     payload: response.data.data,

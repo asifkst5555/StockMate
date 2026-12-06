@@ -18,7 +18,7 @@ const CreateWarehouse = (props) => {
 
     return (
         <MasterLayout>
-            <HeaderTitle title={getFormattedMessage('warehouse.create.title')} to='/app/user/warehouses'/>
+            <HeaderTitle title={getFormattedMessage('warehouse.create.title')} to='/user/warehouses'/>
             <WarehouseForm addWarehouseData={addWarehouseData}/>
         </MasterLayout>
     )

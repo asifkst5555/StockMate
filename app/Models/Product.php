@@ -121,9 +121,15 @@ class Product extends BaseModel implements HasMedia, JsonResourceful
         'brand_id',
         'product_cost',
         'product_price',
+        'showroom_price',
+        'wholesale_price',
         'product_unit',
         'sale_unit',
         'purchase_unit',
+        'pack_size',
+        'pack_size_unit',
+        'is_active',
+        'archived_at',
         'stock_alert',
         'quantity_limit',
         'order_tax',
@@ -149,8 +155,10 @@ class Product extends BaseModel implements HasMedia, JsonResourceful
             'product_code' => 'required|' . $uniqueProductCode,
             'product_category_id' => ['required', 'integer', new \App\Rules\TenantExists('product_categories')],
             'brand_id' => ['required', 'integer', new \App\Rules\TenantExists('brands')],
-            'product_cost' => 'required|numeric',
-            'product_price' => 'required|numeric',
+            'product_cost' => 'required|numeric|min:0',
+            'product_price' => 'required|numeric|min:0',
+            'showroom_price' => 'nullable|numeric|min:0',
+            'wholesale_price' => 'nullable|numeric|min:0',
             'product_unit' => ['required', 'integer', new \App\Rules\TenantExists('units')],
             'sale_unit' => ['nullable', 'integer', new \App\Rules\TenantExists('units')],
             'purchase_unit' => ['nullable', 'integer', new \App\Rules\TenantExists('units')],
@@ -172,9 +180,34 @@ class Product extends BaseModel implements HasMedia, JsonResourceful
     protected $casts = [
         'product_cost' => 'float',
         'product_price' => 'float',
+        'showroom_price' => 'float',
+        'wholesale_price' => 'float',
         'grand_total' => 'float',
         'order_tax' => 'float',
+        'pack_size' => 'float',
+        'pack_size_unit' => 'string',
+        'is_active' => 'boolean',
+        'archived_at' => 'datetime',
     ];
+
+    /**
+     * Determine whether the given (or authenticated) user is authorized to view purchase cost fields.
+     */
+    public static function canViewProductCost(?User $user = null): bool
+    {
+        $user = $user ?? Auth::user();
+        if (! $user) {
+            return false;
+        }
+
+        if ($user->hasRole([Role::SUPER_ADMIN, Role::ADMIN])) {
+            return true;
+        }
+
+        return $user->can('manage_products')
+            || $user->can('manage_purchase')
+            || $user->can('manage_reports');
+    }
 
     /**
      * @return array|string
@@ -219,9 +252,13 @@ class Product extends BaseModel implements HasMedia, JsonResourceful
         ];
     }
 
+    public bool $useWarehouseScopedInStock = false;
+
     public function prepareAttributes(): array
     {
-        $this->load('variationProduct', 'mainProduct');
+        if (! $this->relationLoaded('variationProduct') || ! $this->relationLoaded('mainProduct')) {
+            $this->loadMissing('variationProduct', 'mainProduct');
+        }
 
         $fields = [
             'name' => $this->name,
@@ -230,19 +267,24 @@ class Product extends BaseModel implements HasMedia, JsonResourceful
             'main_product_id' => $this->main_product_id,
             'product_category_id' => $this->product_category_id,
             'brand_id' => $this->brand_id,
-            'product_cost' => $this->product_cost,
             'product_price' => $this->product_price,
+            'showroom_price' => $this->showroom_price,
+            'wholesale_price' => $this->wholesale_price,
             'product_unit' => $this->product_unit,
             'sale_unit' => $this->sale_unit,
             'purchase_unit' => $this->purchase_unit,
+            'pack_size' => $this->pack_size,
+            'pack_size_unit' => $this->pack_size_unit,
+            'is_active' => $this->is_active ?? true,
+            'archived_at' => $this->archived_at,
             'stock_alert' => $this->stock_alert,
             'quantity_limit' => $this->quantity_limit,
             'order_tax' => $this->order_tax,
             'tax_type' => $this->tax_type,
             'notes' => $this->notes,
             'images' => $this->mainProduct->image_url,
-            'product_category_name' => $this->productCategory->name,
-            'brand_name' => $this->brand->name,
+            'product_category_name' => $this->productCategory?->name,
+            'brand_name' => $this->brand?->name,
             'barcode_image_url' => $this->barcode_image_url,
             'barcode_symbol' => $this->barcode_symbol,
             'expiry_date' => $this->expiry_date,
@@ -253,8 +295,14 @@ class Product extends BaseModel implements HasMedia, JsonResourceful
             'stock' => $this->stock,
             'warehouse' => $this->warehouse($this->id) ?? '',
             'barcode_url' => $this->barcode_image_url,
-            'in_stock' => $this->inStock($this->id),
+            'in_stock' => ($this->useWarehouseScopedInStock && $this->relationLoaded('stock'))
+                ? (float) ($this->stock?->quantity ?? 0)
+                : $this->inStock($this->id),
         ];
+
+        if (self::canViewProductCost()) {
+            $fields['product_cost'] = $this->product_cost;
+        }
 
         if ($this->variationProduct) {
             $fields['variation_product'] = $this->variationProduct->prepareAttributes();
@@ -280,17 +328,9 @@ class Product extends BaseModel implements HasMedia, JsonResourceful
      */
     public function getProductUnitName()
     {
-        $productUnit = Unit::whereId($this->product_unit)->first();
-        if ($productUnit) {
-            return $productUnit->toArray();
-        }
-
-        $baseUnit = BaseUnit::whereId($this->product_unit)->first();
-        if ($baseUnit) {
-            return $baseUnit->toArray();
-        }
-
-        return '';
+        return Unit::findCachedArray($this->product_unit)
+            ?? BaseUnit::findCachedArray($this->product_unit)
+            ?? '';
     }
 
     /**
@@ -298,12 +338,7 @@ class Product extends BaseModel implements HasMedia, JsonResourceful
      */
     public function getPurchaseUnitName()
     {
-        $purchaseUnit = Unit::whereId($this->purchase_unit)->first();
-        if ($purchaseUnit) {
-            return $purchaseUnit->toArray();
-        }
-
-        return '';
+        return Unit::findCachedArray($this->purchase_unit) ?? '';
     }
 
     /**
@@ -311,12 +346,7 @@ class Product extends BaseModel implements HasMedia, JsonResourceful
      */
     public function getSaleUnitName()
     {
-        $saleUnit = Unit::whereId($this->sale_unit)->first();
-        if ($saleUnit) {
-            return $saleUnit->toArray();
-        }
-
-        return '';
+        return Unit::findCachedArray($this->sale_unit) ?? '';
     }
 
     public function productCategory(): BelongsTo
@@ -394,14 +424,30 @@ class Product extends BaseModel implements HasMedia, JsonResourceful
      */
     public function warehouse($id)
     {
+        if ((int) $id === (int) $this->id && $this->relationLoaded('stocks')) {
+            return $this->stocks
+                ->groupBy('warehouse_id')
+                ->map(function ($group) {
+                    $first = $group->first();
+
+                    return (object) [
+                        'warehouse_id' => $first?->warehouse_id,
+                        'total_quantity' => $group->sum('quantity'),
+                        'name' => $first?->warehouse?->name ?? '',
+                    ];
+                })
+                ->values();
+        }
+
         return Managestock::where('product_id', $id)->Join(
             'warehouses',
             'manage_stocks.warehouse_id',
             'warehouses.id'
         )->select(
+            'warehouses.id as warehouse_id',
             DB::raw('sum(quantity) as total_quantity'),
             'warehouses.name'
-        )->groupBy('warehouse_id')->get();
+        )->groupBy('warehouse_id', 'warehouses.name')->get();
     }
 
     /**
@@ -409,6 +455,10 @@ class Product extends BaseModel implements HasMedia, JsonResourceful
      */
     public function inStock($id)
     {
+        if ((int) $id === (int) $this->id && $this->relationLoaded('stocks')) {
+            return $this->stocks->sum('quantity');
+        }
+
         $totalQuantity = Managestock::where('product_id', $id)->sum('quantity');
 
         return $totalQuantity;

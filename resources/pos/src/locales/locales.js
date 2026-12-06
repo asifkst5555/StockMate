@@ -66,6 +66,26 @@ moment.locale("fr", {
     },
 });
 
+moment.locale("bn", {
+    months: "জানুয়ারি_ফেব্রুয়ারি_মার্চ_এপ্রিল_মে_জুন_জুলাই_আগস্ট_সেপ্টেম্বর_অক্টোবর_নভেম্বর_ডিসেম্বর".split("_"),
+    monthsShort: "জানু_ফেব_মার্চ_এপ্রি_মে_জুন_জুলা_আগ_সেপ্ট_অক্টো_নভে_ডিসে".split("_"),
+    weekdays: "রবিবার_সোমবার_মঙ্গলবার_বুধবার_বৃহস্পতিবার_শুক্রবার_শনিবার".split("_"),
+    weekdaysShort: "রবি_সোম_মঙ্গল_বুধ_বৃহস্পতি_শুক্র_শনি".split("_"),
+    weekdaysMin: "রবি_সোম_মঙ্গ_বুধ_বৃহঃ_শুক্র_শনি".split("_"),
+    longDateFormat: {
+        LT: "A h:mm সময়",
+        LTS: "A h:mm:ss সময়",
+        L: "DD/MM/YYYY",
+        LL: "D MMMM YYYY",
+        LLL: "D MMMM YYYY, A h:mm সময়",
+        LLLL: "dddd, D MMMM YYYY, A h:mm সময়",
+    },
+    week: {
+        dow: 0,
+        doy: 6,
+    },
+});
+
 moment.locale("gr", {
     months: "Januar_Februar_März_April_Mai_Juni_Juli_August_September_Oktober_November_Dezember".split(
         "_"
@@ -130,6 +150,26 @@ moment.locale("gr", {
     },
 });
 
+moment.locale("bn", {
+    months: "জানুয়ারি_ফেব্রুয়ারি_মার্চ_এপ্রিল_মে_জুন_জুলাই_আগস্ট_সেপ্টেম্বর_অক্টোবর_নভেম্বর_ডিসেম্বর".split("_"),
+    monthsShort: "জানু_ফেব_মার্চ_এপ্রি_মে_জুন_জুলা_আগ_সেপ্ট_অক্টো_নভে_ডিসে".split("_"),
+    weekdays: "রবিবার_সোমবার_মঙ্গলবার_বুধবার_বৃহস্পতিবার_শুক্রবার_শনিবার".split("_"),
+    weekdaysShort: "রবি_সোম_মঙ্গল_বুধ_বৃহস্পতি_শুক্র_শনি".split("_"),
+    weekdaysMin: "রবি_সোম_মঙ্গ_বুধ_বৃহঃ_শুক্র_শনি".split("_"),
+    longDateFormat: {
+        LT: "A h:mm সময়",
+        LTS: "A h:mm:ss সময়",
+        L: "DD/MM/YYYY",
+        LL: "D MMMM YYYY",
+        LLL: "D MMMM YYYY, A h:mm সময়",
+        LLLL: "dddd, D MMMM YYYY, A h:mm সময়",
+    },
+    week: {
+        dow: 0,
+        doy: 6,
+    },
+});
+
 moment.locale("sp", {
     months: "enero_febrero_marzo_abril_mayo_junio_julio_agosto_septiembre_octubre_noviembre_diciembre".split(
         "_"
@@ -183,6 +223,26 @@ moment.locale("sp", {
     week: {
         dow: 1, // Monday is the first day of the week.
         doy: 4, // Used to determine first week of the year.
+    },
+});
+
+moment.locale("bn", {
+    months: "জানুয়ারি_ফেব্রুয়ারি_মার্চ_এপ্রিল_মে_জুন_জুলাই_আগস্ট_সেপ্টেম্বর_অক্টোবর_নভেম্বর_ডিসেম্বর".split("_"),
+    monthsShort: "জানু_ফেব_মার্চ_এপ্রি_মে_জুন_জুলা_আগ_সেপ্ট_অক্টো_নভে_ডিসে".split("_"),
+    weekdays: "রবিবার_সোমবার_মঙ্গলবার_বুধবার_বৃহস্পতিবার_শুক্রবার_শনিবার".split("_"),
+    weekdaysShort: "রবি_সোম_মঙ্গল_বুধ_বৃহস্পতি_শুক্র_শনি".split("_"),
+    weekdaysMin: "রবি_সোম_মঙ্গ_বুধ_বৃহঃ_শুক্র_শনি".split("_"),
+    longDateFormat: {
+        LT: "A h:mm সময়",
+        LTS: "A h:mm:ss সময়",
+        L: "DD/MM/YYYY",
+        LL: "D MMMM YYYY",
+        LLL: "D MMMM YYYY, A h:mm সময়",
+        LLLL: "dddd, D MMMM YYYY, A h:mm সময়",
+    },
+    week: {
+        dow: 0,
+        doy: 6,
     },
 });
 
@@ -250,6 +310,45 @@ moment.locale("tr", {
     week: {
         dow: 1, // Monday is the first day of the week.
         doy: 4, // Used to determine first week of the year.
+    },
+});
+moment.locale("bn", {
+    months: "জানুয়ারি_ফেব্রুয়ারি_মার্চ_এপ্রিল_মে_জুন_জুলাই_আগস্ট_সেপ্টেম্বর_অক্টোবর_নভেম্বর_ডিসেম্বর".split("_"),
+    monthsShort: "জানু_ফেব_মার্চ_এপ্রি_মে_জুন_জুলা_আগ_সেপ্ট_অক্টো_নভে_ডিসে".split("_"),
+    weekdays: "রবিবার_সোমবার_মঙ্গলবার_বুধবার_বৃহস্পতিবার_শুক্রবার_শনিবার".split("_"),
+    weekdaysShort: "রবি_সোম_মঙ্গল_বুধ_বৃহস্পতি_শুক্র_শনি".split("_"),
+    weekdaysMin: "রবি_সোম_মঙ্গ_বুধ_বৃহঃ_শুক্র_শনি".split("_"),
+    longDateFormat: {
+        LT: "A h:mm সময়",
+        LTS: "A h:mm:ss সময়",
+        L: "DD/MM/YYYY",
+        LL: "D MMMM YYYY",
+        LLL: "D MMMM YYYY, A h:mm সময়",
+        LLLL: "dddd, D MMMM YYYY, A h:mm সময়",
+    },
+    week: {
+        dow: 0,
+        doy: 6,
+    },
+});
+
+moment.locale("bn", {
+    months: "জানুয়ারি_ফেব্রুয়ারি_মার্চ_এপ্রিল_মে_জুন_জুলাই_আগস্ট_সেপ্টেম্বর_অক্টোবর_নভেম্বর_ডিসেম্বর".split("_"),
+    monthsShort: "জানু_ফেব_মার্চ_এপ্রি_মে_জুন_জুলা_আগ_সেপ্ট_অক্টো_নভে_ডিসে".split("_"),
+    weekdays: "রবিবার_সোমবার_মঙ্গলবার_বুধবার_বৃহস্পতিবার_শুক্রবার_শনিবার".split("_"),
+    weekdaysShort: "রবি_সোম_মঙ্গল_বুধ_বৃহস্পতি_শুক্র_শনি".split("_"),
+    weekdaysMin: "রবি_সোম_মঙ্গ_বুধ_বৃহঃ_শুক্র_শনি".split("_"),
+    longDateFormat: {
+        LT: "A h:mm সময়",
+        LTS: "A h:mm:ss সময়",
+        L: "DD/MM/YYYY",
+        LL: "D MMMM YYYY",
+        LLL: "D MMMM YYYY, A h:mm সময়",
+        LLLL: "dddd, D MMMM YYYY, A h:mm সময়",
+    },
+    week: {
+        dow: 0,
+        doy: 6,
     },
 });
 
@@ -320,5 +419,25 @@ moment.locale("cn", {
     week: {
         dow: 1, // Monday is the first day of the week.
         doy: 4, // Used to determine first week of the year.
+    },
+});
+
+moment.locale("bn", {
+    months: "জানুয়ারি_ফেব্রুয়ারি_মার্চ_এপ্রিল_মে_জুন_জুলাই_আগস্ট_সেপ্টেম্বর_অক্টোবর_নভেম্বর_ডিসেম্বর".split("_"),
+    monthsShort: "জানু_ফেব_মার্চ_এপ্রি_মে_জুন_জুলা_আগ_সেপ্ট_অক্টো_নভে_ডিসে".split("_"),
+    weekdays: "রবিবার_সোমবার_মঙ্গলবার_বুধবার_বৃহস্পতিবার_শুক্রবার_শনিবার".split("_"),
+    weekdaysShort: "রবি_সোম_মঙ্গল_বুধ_বৃহস্পতি_শুক্র_শনি".split("_"),
+    weekdaysMin: "রবি_সোম_মঙ্গ_বুধ_বৃহঃ_শুক্র_শনি".split("_"),
+    longDateFormat: {
+        LT: "A h:mm সময়",
+        LTS: "A h:mm:ss সময়",
+        L: "DD/MM/YYYY",
+        LL: "D MMMM YYYY",
+        LLL: "D MMMM YYYY, A h:mm সময়",
+        LLLL: "dddd, D MMMM YYYY, A h:mm সময়",
+    },
+    week: {
+        dow: 0,
+        doy: 6,
     },
 });

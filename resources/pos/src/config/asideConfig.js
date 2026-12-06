@@ -1,5 +1,5 @@
 import React from "react";
-import { Permissions } from "../constants";
+import { Permissions, ROLES } from "../constants";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
     faPieChart,
@@ -38,6 +38,10 @@ import {
     faStore,
     faMoneyCheck,
     faDisplay,
+    faWarehouse,
+    faPercent,
+    faSliders,
+    faBell,
 } from "@fortawesome/free-solid-svg-icons";
 import { getFormattedMessage } from "../shared/sharedMethod";
 
@@ -45,14 +49,32 @@ export const userMenu = [
     {
         title: "dashboard.title",
         name: "dashboard",
+        group: "Platform Overview",
         fontIcon: <FontAwesomeIcon icon={faPieChart} />,
-        to: "/app/user/dashboard",
+        to: "/user/dashboard",
         class: "d-flex",
         permission: Permissions.MANAGE_DASHBOARD,
         items: [
             {
                 title: getFormattedMessage("dashboard.title"),
-                to: "/app/user/dashboard",
+                to: "/user/dashboard",
+            },
+        ],
+    },
+    {
+        title: "notifications.title",
+        name: "notifications",
+        group: "Platform Overview",
+        fontIcon: <FontAwesomeIcon icon={faBell} />,
+        to: "/user/notifications",
+        path: "/user/notification-settings",
+        class: "d-flex",
+        permission: "",
+        isNotifications: true,
+        items: [
+            {
+                title: getFormattedMessage("notifications.title"),
+                to: "/user/notifications",
             },
         ],
     },
@@ -60,23 +82,23 @@ export const userMenu = [
         title: "products.title",
         name: "products",
         fontIcon: <FontAwesomeIcon icon={faBoxes} />,
-        to: "/app/user/products",
+        to: "/user/products",
         class: "d-flex",
         is_submenu: "true",
         permission: Permissions.MANAGE_PRODUCTS,
         subPath: {
-            productsSubPath: "/app/user/products",
-            categoriesSubPath: "/app/user/product-categories",
-            variationsSubPath: "/app/user/variations",
-            brandsSubPath: "/app/user/brands",
-            unitsSubPath: "/app/user/units",
-            baseUnitsSubPath: "/app/user/base-units",
-            barcodeSubPath: "/app/user/print/barcode",
+            productsSubPath: "/user/products",
+            categoriesSubPath: "/user/product-categories",
+            variationsSubPath: "/user/variations",
+            brandsSubPath: "/user/brands",
+            unitsSubPath: "/user/units",
+            baseUnitsSubPath: "/user/base-units",
+            barcodeSubPath: "/user/print/barcode",
         },
         subMenu: [
             {
                 title: "products.title",
-                to: "/app/user/products",
+                to: "/user/products",
                 name: "products",
                 class: "d-flex",
                 fontIcon: <FontAwesomeIcon icon={faBoxes} />,
@@ -86,7 +108,7 @@ export const userMenu = [
                 title: "product.categories.title",
                 name: "product categories",
                 fontIcon: <FontAwesomeIcon icon={faBoxOpen} />,
-                to: "/app/user/product-categories",
+                to: "/user/product-categories",
                 class: "d-flex",
                 permission: Permissions.MANAGE_PRODUCT_CATEGORIES,
             },
@@ -94,7 +116,7 @@ export const userMenu = [
                 title: "variations.title",
                 name: "variations",
                 fontIcon: <FontAwesomeIcon icon={faLayerGroup} />,
-                to: "/app/user/variations",
+                to: "/user/variations",
                 class: "d-flex",
                 permission: Permissions.MANAGE_VARIATIONS,
             },
@@ -103,8 +125,8 @@ export const userMenu = [
                 title: "brands.title",
                 name: "brands",
                 fontIcon: <FontAwesomeIcon icon={faBookmark} />,
-                to: "/app/user/brands",
-                path: "/app/user/create-brand",
+                to: "/user/brands",
+                path: "/user/create-brand",
                 class: "d-flex",
                 permission: Permissions.MANAGE_BRANDS,
             },
@@ -112,7 +134,7 @@ export const userMenu = [
                 title: "units.title",
                 name: "units",
                 fontIcon: <FontAwesomeIcon icon={faQuoteRight} />,
-                to: "/app/user/units",
+                to: "/user/units",
                 class: "d-flex",
                 permission: Permissions.MANAGE_UNITS,
             },
@@ -120,7 +142,7 @@ export const userMenu = [
                 title: "base-units.title",
                 name: "base units",
                 fontIcon: <FontAwesomeIcon icon={faRulerHorizontal} />,
-                to: "/app/user/base-units",
+                to: "/user/base-units",
                 class: "d-flex",
                 permission: Permissions.MANAGE_UNITS,
             },
@@ -128,7 +150,7 @@ export const userMenu = [
                 title: "print.barcode.title",
                 name: "print barcode",
                 fontIcon: <FontAwesomeIcon icon={faPrint} />,
-                to: "/app/user/print/barcode",
+                to: "/user/print/barcode",
                 class: "d-flex",
                 permission: Permissions.MANAGE_PRODUCTS,
             },
@@ -138,13 +160,13 @@ export const userMenu = [
         title: "adjustments.title",
         name: "adjustments",
         fontIcon: <FontAwesomeIcon icon={faMapLocation} />,
-        to: "/app/user/adjustments",
+        to: "/user/adjustments",
         class: "d-flex",
         permission: Permissions.MANAGE_ADJUSTMENTS,
         items: [
             {
                 title: getFormattedMessage("adjustments.title"),
-                to: "/app/user/adjustments",
+                to: "/user/adjustments",
             },
         ],
     },
@@ -152,13 +174,13 @@ export const userMenu = [
         title: "quotations.title",
         name: "quotations.title",
         fontIcon: <FontAwesomeIcon icon={faBasketShopping} />,
-        to: "/app/user/quotations",
+        to: "/user/quotations",
         class: "d-flex",
         permission: Permissions.MANAGE_QUOTATION,
         items: [
             {
                 title: getFormattedMessage("quotations.title"),
-                to: "/app/user/quotations",
+                to: "/user/quotations",
             },
         ],
     },
@@ -166,20 +188,20 @@ export const userMenu = [
         title: "purchases.title",
         name: "purchases",
         fontIcon: <FontAwesomeIcon icon={faReceipt} />,
-        to: "/app/user/purchases",
+        to: "/user/purchases",
         class: "d-flex",
         is_submenu: "true",
         permission: Permissions.MANAGE_PURCHASE,
         subPath: {
-            purchasesSubPath: "/app/user/purchases",
-            purchaseReturnSubPath: "/app/user/purchase-return",
+            purchasesSubPath: "/user/purchases",
+            purchaseReturnSubPath: "/user/purchase-return",
         },
         subMenu: [
             {
                 title: "purchases.title",
                 name: "purchases",
                 fontIcon: <FontAwesomeIcon icon={faReceipt} />,
-                to: "/app/user/purchases",
+                to: "/user/purchases",
                 class: "d-flex",
                 permission: Permissions.MANAGE_PURCHASE,
             },
@@ -187,7 +209,7 @@ export const userMenu = [
                 title: "purchases.return.title",
                 name: "purchases return",
                 fontIcon: <FontAwesomeIcon icon={faArrowLeft} />,
-                to: "/app/user/purchase-return",
+                to: "/user/purchase-return",
                 class: "d-flex",
                 permission: Permissions.MANAGE_PURCHASE_RETURN,
             },
@@ -197,20 +219,20 @@ export const userMenu = [
         title: "sales.title",
         name: "sales",
         fontIcon: <FontAwesomeIcon icon={faCartShopping} />,
-        to: "/app/user/sales",
+        to: "/user/sales",
         class: "d-flex",
         is_submenu: "true",
         permission: Permissions.MANAGE_SALE,
         subPath: {
-            salesSubPath: "/app/user/sales",
-            salesReturnSubPath: "/app/user/sale-return",
+            salesSubPath: "/user/sales",
+            salesReturnSubPath: "/user/sale-return",
         },
         subMenu: [
             {
                 title: "sales.title",
                 name: "sales",
                 fontIcon: <FontAwesomeIcon icon={faCartShopping} />,
-                to: "/app/user/sales",
+                to: "/user/sales",
                 class: "d-flex",
                 permission: Permissions.MANAGE_SALE,
             },
@@ -218,7 +240,7 @@ export const userMenu = [
                 title: "sales-return.title",
                 name: "sales return",
                 fontIcon: <FontAwesomeIcon icon={faArrowRight} />,
-                to: "/app/user/sale-return",
+                to: "/user/sale-return",
                 class: "d-flex",
                 permission: Permissions.MANAGE_SALE_RETURN,
             },
@@ -228,13 +250,13 @@ export const userMenu = [
         title: "transfers.title",
         name: "transfers",
         fontIcon: <FontAwesomeIcon icon={faMapLocation} />,
-        to: "/app/user/transfers",
+        to: "/user/transfers",
         class: "d-flex",
         permission: Permissions.MANAGE_TRANSFERS,
         items: [
             {
                 title: getFormattedMessage("transfers.title"),
-                to: "/app/user/transfers",
+                to: "/user/transfers",
             },
         ],
     },
@@ -242,20 +264,20 @@ export const userMenu = [
         title: "expenses.title",
         name: "expenses",
         fontIcon: <FontAwesomeIcon icon={faMoneyBills} />,
-        to: "/app/user/expenses",
+        to: "/user/expenses",
         class: "d-flex",
         is_submenu: "true",
         permission: Permissions.MANAGE_EXPENSES,
         subPath: {
-            expensesSubPath: "/app/user/expenses",
-            expenseCategoriesSubPath: "/app/user/expense-categories",
+            expensesSubPath: "/user/expenses",
+            expenseCategoriesSubPath: "/user/expense-categories",
         },
         subMenu: [
             {
                 title: "expenses.title",
                 name: "expenses",
                 fontIcon: <FontAwesomeIcon icon={faMoneyBills} />,
-                to: "/app/user/expenses",
+                to: "/user/expenses",
                 class: "d-flex",
                 permission: Permissions.MANAGE_EXPENSES,
             },
@@ -265,7 +287,7 @@ export const userMenu = [
                 fontIcon: <FontAwesomeIcon icon={faMoneyCheckDollar} />,
                 class: "d-flex",
                 permission: Permissions.MANAGE_EXPENSES_CATEGORIES,
-                to: "/app/user/expense-categories",
+                to: "/user/expense-categories",
             },
         ],
     },
@@ -273,13 +295,13 @@ export const userMenu = [
         title: "pepole.title",
         name: "Pepoles",
         fontIcon: <FontAwesomeIcon icon={faUser} />,
-        to: "/app/user/suppliers",
+        to: "/user/suppliers",
         class: "d-flex",
         is_submenu: "true",
         subPath: {
-            customerSubPath: "/app/user/customers",
-            userSubPath: "/app/user/users",
-            suppliareSubPath: "/app/user/suppliers",
+            customerSubPath: "/user/customers",
+            userSubPath: "/user/users",
+            suppliareSubPath: "/user/suppliers",
         },
         permission:
             Permissions.MANAGE_SUPPLIERS ||
@@ -290,7 +312,7 @@ export const userMenu = [
                 title: "suppliers.title",
                 name: "suppliers",
                 fontIcon: <FontAwesomeIcon icon={faTruck} />,
-                to: "/app/user/suppliers",
+                to: "/user/suppliers",
                 class: "d-flex",
                 permission: Permissions.MANAGE_SUPPLIERS,
             },
@@ -298,7 +320,7 @@ export const userMenu = [
                 title: "customers.title",
                 name: "customers",
                 fontIcon: <FontAwesomeIcon icon={faUserGroup} />,
-                to: "/app/user/customers",
+                to: "/user/customers",
                 class: "d-flex",
                 permission: Permissions.MANAGE_CUSTOMERS,
             },
@@ -306,7 +328,7 @@ export const userMenu = [
                 title: "users.title",
                 name: "users",
                 fontIcon: <FontAwesomeIcon icon={faUser} />,
-                to: "/app/user/users",
+                to: "/user/users",
                 class: "d-flex",
                 permission: Permissions.MANAGE_USER,
             },
@@ -316,13 +338,13 @@ export const userMenu = [
         title: "roles.permissions.title",
         name: "roles",
         fontIcon: <FontAwesomeIcon icon={faShieldHalved} />,
-        to: "/app/user/roles",
+        to: "/user/roles",
         class: "d-flex",
         permission: Permissions.MANAGE_ROLES,
         items: [
             {
                 title: getFormattedMessage("roles.title"),
-                to: "/app/user/roles",
+                to: "/user/roles",
             },
         ],
     },
@@ -330,13 +352,13 @@ export const userMenu = [
         title: "warehouse.title",
         name: "warehouse",
         fontIcon: <FontAwesomeIcon icon={faHome} />,
-        to: "/app/user/warehouses",
+        to: "/user/warehouses",
         class: "d-flex",
         permission: Permissions.MANAGE_WAREHOUSES,
         items: [
             {
                 title: getFormattedMessage("warehouse.title"),
-                to: "/app/user/warehouse",
+                to: "/user/warehouse",
             },
         ],
     },
@@ -344,87 +366,72 @@ export const userMenu = [
         title: "reports.title",
         name: "reports",
         fontIcon: <FontAwesomeIcon icon={faChartColumn} />,
-        to: "/app/user/report/report-warehouse",
-        path: "/app/user/report/report-sale",
-        stockPath: "/app/user/report/report-stock",
-        purchasePath: "/app/user/report/report-purchase",
-        topSellingPath: "/app/user/report/report-top-selling-products",
-        stockDetailPath: "/app/user/report/report-detail-stock",
-        productQuantityAlertPath: "/app/user/report/report-product-quantity",
-        supplierReportPath: "/app/user/report/suppliers",
-        profitLossReportPath: "/app/user/report/profit-loss",
-        supplierReportDetailsPath: "/app/user/report/suppliers/details",
-        bestCustomerReportPath: "/app/user/report/best-customers",
-        customerReportPath: "/app/user/report/customers",
-        customerReportDetailsPath: "/app/user/report/customers/details",
-        registerReportPath: "/app/user/report/register",
+        to: "/user/report/report-warehouse",
         class: "d-flex",
-        isSamePrefix: "true",
+        is_submenu: "true",
         permission: Permissions.MANAGE_REPORTS,
-        subTitles: [
-            { title: "warehouse.reports.title" },
-            { title: "sale.reports.title" },
-            { title: "stock.reports.title" },
-            { title: "purchase.reports.title" },
-            { title: "top-selling-product.reports.title" },
-            { title: "product.quantity.alert.reports.title" },
-            { title: "supplier.report.title" },
-            { title: "best-customer.report.title" },
-            { title: "customer.report.title" },
-            { title: "customer.report.title" },
-            { title: "profit-loss.reports.title" },
-            { title: "best-customer.report.title" },
-            { title: "register.report.title" },
-        ],
-        items: [
+        subPath: {
+            warehouseReportSubPath: "/user/report/report-warehouse",
+            saleReportSubPath: "/user/report/report-sale",
+            stockReportSubPath: "/user/report/report-stock",
+            purchaseReportSubPath: "/user/report/report-purchase",
+        },
+        subMenu: [
             {
-                title: getFormattedMessage("warehouse.reports.title"),
-                to: "/app/user/report/report-warehouse",
+                title: "warehouse.reports.title",
+                to: "/user/report/report-warehouse",
+                name: "warehouse reports",
+                class: "d-flex",
+                fontIcon: <FontAwesomeIcon icon={faWarehouse} />,
+                permission: Permissions.MANAGE_REPORTS,
             },
             {
-                title: getFormattedMessage("sale.reports.title"),
-                to: "/app/user/report/report-sale",
+                title: "sale.reports.title",
+                to: "/user/report/report-sale",
+                name: "sale reports",
+                class: "d-flex",
+                fontIcon: <FontAwesomeIcon icon={faReceipt} />,
+                permission: Permissions.MANAGE_REPORTS,
             },
             {
-                title: getFormattedMessage("stock.reports.title"),
-                to: "/app/user/report/report-stock",
-                detail: "/app/user/report/report-detail-stock",
+                title: "stock.reports.title",
+                to: "/user/report/report-stock",
+                name: "stock reports",
+                class: "d-flex",
+                fontIcon: <FontAwesomeIcon icon={faBoxes} />,
+                permission: Permissions.MANAGE_REPORTS,
             },
             {
-                title: getFormattedMessage("purchase.reports.title"),
-                to: "/app/user/report/report-purchase",
+                title: "purchase.reports.title",
+                to: "/user/report/report-purchase",
+                name: "purchase reports",
+                class: "d-flex",
+                fontIcon: <FontAwesomeIcon icon={faTruck} />,
+                permission: Permissions.MANAGE_REPORTS,
             },
             {
-                title: getFormattedMessage("top-selling-product.reports.title"),
-                to: "/app/user/report/report-top-selling-products",
+                title: "Custom Report Builder",
+                to: "/user/report/custom-builder",
+                name: "custom report builder",
+                class: "d-flex",
+                fontIcon: <FontAwesomeIcon icon={faTableColumns} />,
+                permission: Permissions.MANAGE_REPORTS,
             },
             {
-                title: getFormattedMessage(
-                    "product.quantity.alert.reports.title"
-                ),
-                to: "/app/user/report/report-product-quantity",
+                title: "Custom Data Export",
+                to: "/user/report/custom-export",
+                name: "custom data export",
+                class: "d-flex",
+                fontIcon: <FontAwesomeIcon icon={faFile} />,
+                permission: Permissions.MANAGE_REPORTS,
             },
             {
-                title: getFormattedMessage("supplier.report.title"),
-                to: "/app/user/report/suppliers",
-                detail: "/app/user/report/suppliers/details",
-            },
-            {
-                title: getFormattedMessage("profit-loss.reports.title"),
-                to: "/app/user/report/profit-loss",
-            },
-            {
-                title: getFormattedMessage("best-customer.report.title"),
-                to: "/app/user/report/best-customers",
-            },
-            {
-                title: getFormattedMessage("customer.report.title"),
-                to: "/app/user/report/customers",
-                detail: "/app/user/report/customers/details",
-            },
-            {
-                title: getFormattedMessage("register.report.title"),
-                to: "/app/user/report/register",
+                title: "Import Wizard",
+                to: "/user/import-wizard",
+                name: "import wizard",
+                class: "d-flex",
+                fontIcon: <FontAwesomeIcon icon={faSliders} />,
+                permission: Permissions.MANAGE_REPORTS,
             },
         ],
     },
@@ -432,21 +439,21 @@ export const userMenu = [
         title: "template.title",
         name: "template",
         fontIcon: <FontAwesomeIcon icon={faFile} />,
-        to: "/app/user/email-templates",
+        to: "/user/email-templates",
         class: "d-flex",
         is_submenu: "true",
         permission: Permissions.MANAGE_EMAIL_TEMPLATES,
         subPath: {
-            emailTemplateSubPath: "/app/user/email-templates",
-            smsTemplateSubPath: "/app/user/sms-templates",
-            smsApiSubPath: "/app/user/sms-api",
+            emailTemplateSubPath: "/user/email-templates",
+            smsTemplateSubPath: "/user/sms-templates",
+            smsApiSubPath: "/user/sms-api",
         },
         subMenu: [
             {
                 title: "email-template.title",
                 name: "email-templates",
                 fontIcon: <FontAwesomeIcon icon={faEnvelope} />,
-                to: "/app/user/email-templates",
+                to: "/user/email-templates",
                 class: "d-flex",
                 permission: Permissions.MANAGE_EMAIL_TEMPLATES,
             },
@@ -454,7 +461,7 @@ export const userMenu = [
                 title: "sms-template.title",
                 name: "sms-templates",
                 fontIcon: <FontAwesomeIcon icon={faSms} />,
-                to: "/app/user/sms-templates",
+                to: "/user/sms-templates",
                 class: "d-flex",
                 permission: Permissions.MANAGE_SMS_TEMPLATES,
             },
@@ -462,62 +469,135 @@ export const userMenu = [
                 title: "sms-api.title",
                 name: "sms-api",
                 fontIcon: <FontAwesomeIcon icon={faCube} />,
-                to: "/app/user/sms-api",
+                to: "/user/sms-api",
                 class: "d-flex",
                 permission: Permissions.MANAGE_SMS_API,
             },
         ],
     },
     {
-        to: "/app/user/pos",
+        to: "/user/pos",
         class: "d-none",
         name: "pos",
         title: "header.pos.title",
         permission: Permissions.MANAGE_POS_SCREEN,
     },
     {
-        title: "settings.title",
-        name: "settings",
-        fontIcon: <FontAwesomeIcon icon={faGear} />,
-        to: "/app/user/settings",
-        prefixesPath: "/app/user/prefixes",
-        receiptSettingsPath: "/app/user/receipt-settings",
-        taxesPath: "/app/user/taxes",
-        posSettingsPath: "/app/user/pos-settings",
+        title: "Auth Settings",
+        name: "Auth Settings",
+        group: "Platform Configuration",
+        fontIcon: <FontAwesomeIcon icon={faShieldHalved} />,
+        to: "/admin/auth-settings",
         class: "d-flex",
-        isSamePrefix: "true",
         permission: Permissions.MANAGE_SETTING,
-        subTitles: [
-            { title: "prefix.title" },
-            { title: "receipt-settings.title" },
-            { title: "taxes.title" },
-            { title: "pos.settings.title" },
-            { title: "backup.restore.title" },
-        ],
+        featureKey: "auth_settings",
         items: [
             {
-                title: getFormattedMessage("settings.title"),
-                to: "/app/user/settings",
+                title: "Auth Settings",
+                to: "/admin/auth-settings",
+            },
+        ],
+    },
+    {
+        title: "Trial Settings",
+        name: "Trial Settings",
+        group: "Platform Configuration",
+        fontIcon: <FontAwesomeIcon icon={faSliders} />,
+        to: "/admin/trial-settings",
+        class: "d-flex",
+        permission: Permissions.MANAGE_SETTING,
+        featureKey: "trial_settings",
+        superAdminOnly: true,
+        items: [
+            {
+                title: "Trial Settings",
+                to: "/admin/trial-settings",
+            },
+        ],
+    },
+    {
+        title: "settings.title",
+        name: "settings",
+        group: "Platform Configuration",
+        fontIcon: <FontAwesomeIcon icon={faGear} />,
+        to: "/user/settings",
+        class: "d-flex",
+        is_submenu: "true",
+        permission: Permissions.MANAGE_SETTING,
+        subPath: {
+            settingsSubPath: "/user/settings",
+            prefixesSubPath: "/user/prefixes",
+            receiptSettingsSubPath: "/user/receipt-settings",
+            taxesSubPath: "/user/taxes",
+            posSettingsSubPath: "/user/pos-settings",
+            backupRestoreSubPath: "/user/backup-restore",
+            dashboardCustomizationSubPath: "/user/dashboard-customization",
+            formFieldSettingsSubPath: "/user/form-field-settings",
+        },
+        subMenu: [
+            {
+                title: "settings.title",
+                to: "/user/settings",
+                name: "settings",
+                class: "d-flex",
+                fontIcon: <FontAwesomeIcon icon={faGear} />,
+                permission: Permissions.MANAGE_SETTING,
             },
             {
-                title: getFormattedMessage("prefix.title"),
-                to: "/app/user/prefixes",
+                title: "dashboard-customization.title",
+                to: "/user/dashboard-customization",
+                name: "dashboard customization",
+                class: "d-flex",
+                fontIcon: <FontAwesomeIcon icon={faSliders} />,
+                permission: Permissions.MANAGE_SETTING,
             },
             {
-                title: getFormattedMessage("receipt-settings.title"),
-                to: "/app/user/receipt-settings",
+                title: "form-field-settings.title",
+                to: "/user/form-field-settings",
+                name: "form field settings",
+                class: "d-flex",
+                fontIcon: <FontAwesomeIcon icon={faSliders} />,
+                permission: Permissions.MANAGE_SETTING,
             },
             {
-                title: getFormattedMessage("taxes.title"),
-                to: "/app/user/taxes",
+                title: "prefix.title",
+                to: "/user/prefixes",
+                name: "prefixes",
+                class: "d-flex",
+                fontIcon: <FontAwesomeIcon icon={faQuoteRight} />,
+                permission: Permissions.MANAGE_SETTING,
             },
             {
-                title: getFormattedMessage("pos.settings.title"),
-                to: "/app/user/pos-settings",
+                title: "receipt-settings.title",
+                to: "/user/receipt-settings",
+                name: "receipt settings",
+                class: "d-flex",
+                fontIcon: <FontAwesomeIcon icon={faPrint} />,
+                permission: Permissions.MANAGE_SETTING,
             },
             {
-                title: getFormattedMessage("backup.restore.title"),
-                to: "/app/user/backup-restore",
+                title: "taxes.title",
+                to: "/user/taxes",
+                name: "taxes",
+                class: "d-flex",
+                fontIcon: <FontAwesomeIcon icon={faPercent} />,
+                permission: Permissions.MANAGE_SETTING,
+            },
+            {
+                title: "pos.settings.title",
+                to: "/user/pos-settings",
+                name: "pos settings",
+                class: "d-flex",
+                fontIcon: <FontAwesomeIcon icon={faTableColumns} />,
+                permission: Permissions.MANAGE_SETTING,
+            },
+            {
+                title: "backup.restore.title",
+                to: "/user/backup-restore",
+                name: "backup restore",
+                class: "d-flex",
+                fontIcon: <FontAwesomeIcon icon={faShieldHalved} />,
+                permission: Permissions.MANAGE_SETTING,
             },
         ],
     },
@@ -525,13 +605,13 @@ export const userMenu = [
         title: "store.title",
         name: "store",
         fontIcon: <FontAwesomeIcon icon={faStore} />,
-        to: "/app/user/store",
+        to: "/user/store",
         class: "d-flex",
         permission: "",
         items: [
             {
                 title: getFormattedMessage("store.title"),
-                to: "/app/user/store",
+                to: "/user/store",
             },
         ],
     },
@@ -539,13 +619,13 @@ export const userMenu = [
         title: "payment.methods.title",
         name: "payment-methods",
         fontIcon: <FontAwesomeIcon icon={faMoneyCheck} />,
-        to: "/app/user/payment-methods",
+        to: "/user/payment-methods",
         class: "d-flex",
         permission: '',
         items: [
             {
                 title: getFormattedMessage("payment.methods.title"),
-                to: "/app/user/payment-methods",
+                to: "/user/payment-methods",
             },
         ],
     },
@@ -553,13 +633,28 @@ export const userMenu = [
         title: "dual.screen.settings.title",
         name: "store",
         fontIcon: <FontAwesomeIcon icon={faDisplay} />,
-        to: "/app/user/dual-screen-settings",
+        to: "/user/dual-screen-settings",
         class: "d-flex",
         permission: Permissions.MANAGE_POS_SCREEN,
         items: [
             {
                 title: getFormattedMessage("dual.screen.settings.title"),
-                to: "/app/user/dual-screen-settings",
+                to: "/user/dual-screen-settings",
+            },
+        ],
+    },
+    // Phase 4 — Subscription Portal (Account Owner only; hidden for super-admin who uses admin panel)
+    {
+        title: "subscription.portal.title",
+        name: "subscription-portal",
+        fontIcon: <FontAwesomeIcon icon={faMoneyBill1Wave} />,
+        to: "/user/manage-subscription/portal",
+        class: "d-flex",
+        permission: "",
+        items: [
+            {
+                title: "Subscription Portal",
+                to: "/user/manage-subscription/portal",
             },
         ],
     },
@@ -570,145 +665,247 @@ export const adminMenu = [
     {
         title: "dashboard.title",
         name: "dashboard",
+        group: "Platform Overview",
         fontIcon: <FontAwesomeIcon icon={faPieChart} />,
-        to: "/app/admin/dashboard",
+        to: "/admin/dashboard",
         class: "d-flex",
         permission: "",
         items: [
             {
                 title: getFormattedMessage("dashboard.title"),
-                to: "/app/admin/dashboard",
+                to: "/admin/dashboard",
+            },
+        ],
+    },
+    {
+        title: "notifications.title",
+        name: "notifications",
+        group: "Platform Overview",
+        fontIcon: <FontAwesomeIcon icon={faBell} />,
+        to: "/admin/notifications",
+        path: "/admin/notification-settings",
+        class: "d-flex",
+        permission: "",
+        isNotifications: true,
+        items: [
+            {
+                title: getFormattedMessage("notifications.title"),
+                to: "/admin/notifications",
             },
         ],
     },
     {
         title: "users.title",
         name: "users",
+        group: "Platform Overview",
         fontIcon: <FontAwesomeIcon icon={faUser} />,
-        to: "/app/admin/users",
+        to: "/admin/users",
         class: "d-flex",
         permission: "",
         items: [
             {
                 title: getFormattedMessage("users.title"),
-                to: "/app/admin/users",
+                to: "/admin/users",
             },
         ],
     },
     {
         title: "plans.title",
         name: "plans",
+        group: "Subscriptions & Billing",
         fontIcon: <FontAwesomeIcon icon={faTableColumns} />,
-        to: "/app/admin/plans",
+        to: "/admin/plans",
         class: "d-flex",
         permission: "",
         items: [
             {
                 title: getFormattedMessage("plans.title"),
-                to: "/app/admin/plans",
+                to: "/admin/plans",
+            },
+        ],
+    },
+    {
+        title: "Private Offers",
+        name: "Private Offers",
+        group: "Subscriptions & Billing",
+        fontIcon: <FontAwesomeIcon icon={faPercent} />,
+        to: "/admin/private-offers",
+        class: "d-flex",
+        permission: "",
+        items: [
+            {
+                title: "Private Offers",
+                to: "/admin/private-offers",
             },
         ],
     },
     {
         title: "cash-payments.title",
         name: "Cash Payments",
+        group: "Subscriptions & Billing",
         fontIcon: <FontAwesomeIcon icon={faMoneyBill} />,
-        to: "/app/admin/cash-payments",
+        to: "/admin/cash-payments",
         class: "d-flex",
         permission: "",
         items: [
             {
                 title: getFormattedMessage("cash-payments.title"),
-                to: "/app/admin/cash-payments",
+                to: "/admin/cash-payments",
             },
         ],
     },
     {
         title: "subscriptions.title",
         name: "Subscriptions",
+        group: "Subscriptions & Billing",
         fontIcon: <FontAwesomeIcon icon={faMoneyBills} />,
-        to: "/app/admin/subscriptions",
+        to: "/admin/subscriptions",
         class: "d-flex",
         permission: "",
         items: [
             {
                 title: getFormattedMessage("subscriptions.title"),
-                to: "/app/admin/subscriptions",
+                to: "/admin/subscriptions",
+            },
+        ],
+    },
+    {
+        title: "Subscription Audit Trail",
+        name: "Audit Trail",
+        group: "Subscriptions & Billing",
+        fontIcon: <FontAwesomeIcon icon={faShieldHalved} />,
+        to: "/admin/subscription-audit-logs",
+        class: "d-flex",
+        permission: "",
+        items: [
+            {
+                title: "Audit Trail",
+                to: "/admin/subscription-audit-logs",
             },
         ],
     },
     {
         title: "transactions.title",
-        name: "Subscriptions",
+        name: "Transactions",
+        group: "Subscriptions & Billing",
         fontIcon: <FontAwesomeIcon icon={faMoneyBill1Wave} />,
-        to: "/app/admin/transactions",
+        to: "/admin/transactions",
         class: "d-flex",
         permission: "",
         items: [
             {
                 title: getFormattedMessage("transactions.title"),
-                to: "/app/admin/transactions",
+                to: "/admin/transactions",
+            },
+        ],
+    },
+    {
+        title: "Modules",
+        name: "Modules",
+        group: "Modules & Entitlements",
+        fontIcon: <FontAwesomeIcon icon={faCube} />,
+        to: "/admin/modules",
+        class: "d-flex",
+        permission: "",
+        items: [
+            {
+                title: "Modules",
+                to: "/admin/modules",
+            },
+        ],
+    },
+    {
+        title: "Features",
+        name: "Features",
+        group: "Modules & Entitlements",
+        fontIcon: <FontAwesomeIcon icon={faSliders} />,
+        to: "/admin/features",
+        class: "d-flex",
+        permission: "",
+        items: [
+            {
+                title: "Features",
+                to: "/admin/features",
+            },
+        ],
+    },
+    {
+        title: "Tenant Overrides",
+        name: "Tenant Overrides",
+        group: "Modules & Entitlements",
+        fontIcon: <FontAwesomeIcon icon={faLayerGroup} />,
+        to: "/admin/tenant-entitlements",
+        class: "d-flex",
+        permission: "",
+        items: [
+            {
+                title: "Tenant Overrides",
+                to: "/admin/tenant-entitlements",
             },
         ],
     },
     {
         title: "currencies.title",
         name: "currencies",
+        group: "Platform Configuration",
         fontIcon: <FontAwesomeIcon icon={faDollarSign} />,
-        to: "/app/admin/currencies",
+        to: "/admin/currencies",
         class: "d-flex",
         permission: "",
         items: [
             {
                 title: getFormattedMessage("currencies.title"),
-                to: "/app/admin/currencies",
+                to: "/admin/currencies",
             },
         ],
     },
     {
         title: "languages.title",
         name: "Languages",
+        group: "Platform Configuration",
         fontIcon: <FontAwesomeIcon icon={faLanguage} />,
-        to: "/app/admin/languages",
+        to: "/admin/languages",
         class: "d-flex",
         permission: "",
         items: [
             {
                 title: getFormattedMessage("languages.title"),
-                to: "/app/admin/languages",
+                to: "/admin/languages",
             },
         ],
     },
     {
         title: "inquiries.title",
         name: "Inquiries",
+        group: "Platform Configuration",
         fontIcon: <FontAwesomeIcon icon={faCircleQuestion} />,
-        to: "/app/admin/inquiries",
+        to: "/admin/inquiries",
         class: "d-flex",
         permission: "",
         items: [
             {
                 title: getFormattedMessage("inquiries.title"),
-                to: "/app/admin/inquiries",
+                to: "/admin/inquiries",
             },
         ],
     },
     {
         title: "front-cms.title",
         name: "Front CMS",
+        group: "Platform Configuration",
         fontIcon: <FontAwesomeIcon icon={faHome} />,
-        to: "/app/admin/front-cms/hero-section",
-        path: "/app/admin/front-cms/services",
-        partnersPath: "/app/admin/front-cms/partners",
-        whyChoosUsPath: "/app/admin/front-cms/why-choose-us",
-        testimonialsPath: "/app/admin/front-cms/testimonials",
-        faqsPath: "/app/admin/front-cms/faqs",
-        pagesPath: "/app/admin/front-cms/pages",
-        termsPath: "/app/admin/front-cms/pages/terms-conditions",
-        privacyPath: "/app/admin/front-cms/pages/privacy-policy",
-        refundPath: "/app/admin/front-cms/pages/refund-policy",
-        featurePath: "/app/admin/front-cms/features",
-        stepPath: "/app/admin/front-cms/steps",
+        to: "/admin/front-cms/hero-section",
+        path: "/admin/front-cms/services",
+        partnersPath: "/admin/front-cms/partners",
+        whyChoosUsPath: "/admin/front-cms/why-choose-us",
+        testimonialsPath: "/admin/front-cms/testimonials",
+        faqsPath: "/admin/front-cms/faqs",
+        pagesPath: "/admin/front-cms/pages",
+        termsPath: "/admin/front-cms/pages/terms-conditions",
+        privacyPath: "/admin/front-cms/pages/privacy-policy",
+        refundPath: "/admin/front-cms/pages/refund-policy",
+        featurePath: "/admin/front-cms/features",
+        stepPath: "/admin/front-cms/steps",
         class: "d-flex",
         isSamePrefix: "true",
         permission: "",
@@ -726,51 +923,85 @@ export const adminMenu = [
         items: [
             {
                 title: getFormattedMessage("front-cms.hero-section.title"),
-                to: "/app/admin/front-cms/hero-section",
+                to: "/admin/front-cms/hero-section",
             },
             {
                 title: getFormattedMessage("front-cms.services.title"),
-                to: "/app/admin/front-cms/services",
+                to: "/admin/front-cms/services",
             },
             {
                 title: getFormattedMessage("front-cms.partners.title"),
-                to: "/app/admin/front-cms/partners",
+                to: "/admin/front-cms/partners",
             },
             {
                 title: getFormattedMessage("front-cms.why.choose.us.title"),
-                to: "/app/admin/front-cms/why-choose-us",
+                to: "/admin/front-cms/why-choose-us",
             },
             {
                 title: getFormattedMessage("front-cms.faqs.title"),
-                to: "/app/admin/front-cms/faqs",
+                to: "/admin/front-cms/faqs",
             },
             {
                 title: getFormattedMessage("front-cms.testimonials.title"),
-                to: "/app/admin/front-cms/testimonials",
+                to: "/admin/front-cms/testimonials",
             },
             {
                 title: getFormattedMessage("features.title"),
-                to: "/app/admin/front-cms/features",
+                to: "/admin/front-cms/features",
             },
             {
                 title: getFormattedMessage("front.cms.step.title"),
-                to: "/app/admin/front-cms/steps",
+                to: "/admin/front-cms/steps",
             },
             {
                 title: getFormattedMessage("front-cms.pages.title"),
-                to: "/app/admin/front-cms/pages/terms-conditions",
-                privacyDetail: "/app/admin/front-cms/pages/privacy-policy",
-                refundDetail: "/app/admin/front-cms/pages/refund-policy",
+                to: "/admin/front-cms/pages/terms-conditions",
+                privacyDetail: "/admin/front-cms/pages/privacy-policy",
+                refundDetail: "/admin/front-cms/pages/refund-policy",
+            },
+        ],
+    },
+    {
+        title: "Auth Settings",
+        name: "Auth Settings",
+        group: "Platform Configuration",
+        fontIcon: <FontAwesomeIcon icon={faShieldHalved} />,
+        to: "/admin/auth-settings",
+        class: "d-flex",
+        permission: Permissions.MANAGE_SETTING,
+        featureKey: "auth_settings",
+        items: [
+            {
+                title: "Auth Settings",
+                to: "/admin/auth-settings",
+            },
+        ],
+    },
+    {
+        title: "Trial Settings",
+        name: "Trial Settings",
+        group: "Platform Configuration",
+        fontIcon: <FontAwesomeIcon icon={faSliders} />,
+        to: "/admin/trial-settings",
+        class: "d-flex",
+        permission: Permissions.MANAGE_SETTING,
+        featureKey: "trial_settings",
+        superAdminOnly: true,
+        items: [
+            {
+                title: "Trial Settings",
+                to: "/admin/trial-settings",
             },
         ],
     },
     {
         title: "settings.title",
         name: "settings",
+        group: "Platform Configuration",
         fontIcon: <FontAwesomeIcon icon={faGear} />,
-        to: "/app/admin/settings",
-        mailSettingsPath: "/app/admin/mail-settings",
-        paymentSettingsPath: "/app/admin/payment-settings",
+        to: "/admin/settings",
+        mailSettingsPath: "/admin/mail-settings",
+        paymentSettingsPath: "/admin/payment-settings",
         class: "d-flex",
         isSamePrefix: "true",
         permission: "",
@@ -782,8 +1013,79 @@ export const adminMenu = [
         items: [
             {
                 title: getFormattedMessage("settings.title"),
-                to: "/app/admin/settings",
+                to: "/admin/settings",
             },
         ],
     }
 ];
+
+/**
+ * Reusable permission + entitlement + role-aware sidebar menu filter.
+ * Enforces:
+ * - superAdminOnly gating
+ * - featureKey entitlement gating via allConfigData.entitlements (and !allConfigData.is_expired)
+ * - role permission gating via permissions array
+ * - Super Admin exemption
+ */
+export const isMenuEntryAllowed = (
+    entry,
+    permissions = [],
+    allConfigData = {},
+    loginUser = {}
+) => {
+    if (!entry) {
+        return false;
+    }
+
+    const isSuperAdmin =
+        loginUser?.roles === ROLES.SUPER_ADMIN ||
+        allConfigData?.is_super_admin === true;
+
+    if (entry.superAdminOnly && !isSuperAdmin) {
+        return false;
+    }
+
+    if (entry.featureKey && !isSuperAdmin) {
+        if (allConfigData?.is_expired) {
+            return false;
+        }
+        const entitlements = allConfigData?.entitlements || {};
+        if (entitlements[entry.featureKey] !== true) {
+            return false;
+        }
+    }
+
+    if (entry.permission && entry.permission !== "") {
+        if (!Array.isArray(permissions) || permissions.indexOf(entry.permission) === -1) {
+            return false;
+        }
+    }
+
+    return true;
+};
+
+export const prepareUserMenuRoutes = (
+    permissions = [],
+    allConfigData = {},
+    loginUser = {}
+) => {
+    const filterRoutes = [];
+    userMenu.forEach((route) => {
+        if (!isMenuEntryAllowed(route, permissions, allConfigData, loginUser)) {
+            return;
+        }
+
+        const subRoutes = route.subMenu
+            ? route.subMenu.filter((item) =>
+                  isMenuEntryAllowed(item, permissions, allConfigData, loginUser)
+              )
+            : null;
+
+        if (route.subMenu && (!subRoutes || subRoutes.length === 0)) {
+            return;
+        }
+
+        filterRoutes.push(subRoutes ? { ...route, newRoute: subRoutes } : route);
+    });
+    return filterRoutes;
+};

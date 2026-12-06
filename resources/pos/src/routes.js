@@ -1,3 +1,4 @@
+import { Navigate } from "react-router-dom";
 import Dashboard from "./components/dashboard/Dashboard";
 import Brands from "./components/brands/Brands";
 import Currencies from "./components/currency/Currencies";
@@ -5,6 +6,7 @@ import Warehouses from "./components/warehouse/Warehouses";
 import CreateWarehouse from "./components/warehouse/CreateWarehouse";
 import EditWarehouse from "./components/warehouse/EditWarehouse";
 import ProductCategory from "./components/productCategory/ProductCategory";
+import CategoryProductsPage from "./components/productCategory/CategoryProductsPage";
 import Units from "./components/units/Units";
 import Suppliers from "./components/supplier/Suppliers";
 import CreateSupplier from "./components/supplier/CreateSupplier";
@@ -17,11 +19,15 @@ import CreateUser from "./components/users/CreateUser";
 import EditUser from "./components/users/EditUser";
 import UserDetail from "./components/users/UserDetail";
 import UpdateProfile from "./components/user-profile/UpdateProfile";
+import NotificationsPage from "./components/notifications/NotificationsPage";
+import NotificationSettingsPage from "./components/notifications/NotificationSettingsPage";
 import Product from "./components/product/Product";
 import CreateProduct from "./components/product/CreateProduct";
 import EditProduct from "./components/product/EditProduct";
 import ProductDetail from "./components/product/ProductDetail";
 import Settings from "./components/settings/Settings";
+import DashboardCustomization from "./components/dashboardCustomization/DashboardCustomization";
+import FormFieldSetting from "./components/formFieldSetting/FormFieldSetting";
 import StoreBackup from "./components/store_backup/StoreBackup";
 import ExpenseCategory from "./components/expense-category/ExpenseCategory";
 import Expenses from "./components/expense/Expenses";
@@ -61,6 +67,9 @@ import CreateAdjustment from "./components/adjustments/CreateAdjustment";
 import EditAdjustMent from "./components/adjustments/EditAdjustMent";
 import WarehouseDetail from "./components/warehouse/WarehouseDetail";
 import ProductQuantityReport from "./components/report/productQuantityReport/ProductQuantityReport";
+import ImportWizardPage from "./components/importExport/ImportWizardPage";
+import CustomExportPage from "./components/importExport/CustomExportPage";
+import CustomReportBuilderPage from "./components/importExport/CustomReportBuilderPage";
 import Transfers from "./components/transfers/Transfers";
 import EditTransfer from "./components/transfers/EditTransfer";
 import CreateTransfer from "./components/transfers/CreateTransfer";
@@ -99,11 +108,20 @@ import CreateAdminUser from "./components/admin/users/CreateAdminUser";
 import EditAdminUser from "./components/admin/users/EditAdminUser";
 import CreatePlan from "./components/admin/plans/CreatePlan";
 import EditPlan from "./components/admin/plans/EditPlan";
+import PrivateOffers from "./components/admin/private-offers";
+import SubscriptionAuditLogs from "./components/admin/audit-logs";
+import ModuleRegistry from "./components/admin/modules/ModuleRegistry";
+import FeaturesRegistry from "./components/admin/modules/FeaturesRegistry";
+import TenantEntitlements from "./components/admin/modules/TenantEntitlements";
 import PaymentSettings from "./components/admin/AdminSettings/PaymentSettings";
 import AuthSettings from "./components/admin/AdminSettings/AuthSettings";
-import ManageSubscription from "./components/manage-subscription";
+import TrialSettings from "./components/admin/AdminSettings/TrialSettings";
 import UpgradePlan from "./components/manage-subscription/upgrade-plan";
 import ComparePlan from "./components/manage-subscription/ComparePlan";
+// Phase 4 — Customer Subscription Portal
+import SubscriptionPortal from "./components/subscription-portal";
+import PortalPublicPlanCatalog from "./components/subscription-portal/PublicPlanCatalog";
+import PortalPrivateOfferSection from "./components/subscription-portal/PrivateOfferSection";
 import PaymentSuccess from "./components/PaymentVerify/PaymentSuccess";
 import PaymentFailed from "./components/PaymentVerify/PaymentFailed";
 import Transactions from "./components/admin/transactions";
@@ -169,6 +187,11 @@ export const route = [
         path: "product-categories",
         ele: <ProductCategory />,
         permission: Permissions.MANAGE_PRODUCT_CATEGORIES,
+    },
+    {
+        path: "product-categories/:categoryId/products",
+        ele: <CategoryProductsPage />,
+        permission: Permissions.VIEW_PRODUCTS,
     },
     {
         path: "variations",
@@ -239,6 +262,16 @@ export const route = [
     {
         path: "profile/edit",
         ele: <UpdateProfile />,
+        permission: "",
+    },
+    {
+        path: "notifications",
+        ele: <NotificationsPage />,
+        permission: "",
+    },
+    {
+        path: "notification-settings",
+        ele: <NotificationSettingsPage />,
         permission: "",
     },
     {
@@ -314,6 +347,16 @@ export const route = [
     {
         path: "backup-restore",
         ele: <StoreBackup />,
+        permission: Permissions.MANAGE_SETTING,
+    },
+    {
+        path: "dashboard-customization",
+        ele: <DashboardCustomization />,
+        permission: Permissions.MANAGE_SETTING,
+    },
+    {
+        path: "form-field-settings",
+        ele: <FormFieldSetting />,
         permission: Permissions.MANAGE_SETTING,
     },
     {
@@ -517,6 +560,21 @@ export const route = [
         permission: Permissions.MANAGE_REPORTS,
     },
     {
+        path: "import-wizard",
+        ele: <ImportWizardPage />,
+        permission: Permissions.MANAGE_REPORTS,
+    },
+    {
+        path: "report/custom-export",
+        ele: <CustomExportPage />,
+        permission: Permissions.MANAGE_REPORTS,
+    },
+    {
+        path: "report/custom-builder",
+        ele: <CustomReportBuilderPage />,
+        permission: Permissions.MANAGE_REPORTS,
+    },
+    {
         path: "report/suppliers/details/:id",
         ele: <SupplierReportDetails />,
         permission: Permissions.MANAGE_REPORTS,
@@ -613,7 +671,7 @@ export const route = [
     // },
     {
         path: "manage-subscription",
-        ele: <ManageSubscription />,
+        ele: <Navigate replace to="/user/manage-subscription/portal" />,
         permission: "",
     },
     {
@@ -624,6 +682,22 @@ export const route = [
     {
         path: "compare-plan/:id",
         ele: <ComparePlan />,
+        permission: "",
+    },
+    // Phase 4 — Customer Subscription Portal routes
+    {
+        path: "manage-subscription/portal",
+        ele: <SubscriptionPortal />,
+        permission: "",
+    },
+    {
+        path: "manage-subscription/portal/plans",
+        ele: <PortalPublicPlanCatalog />,
+        permission: "",
+    },
+    {
+        path: "manage-subscription/portal/offers",
+        ele: <PortalPrivateOfferSection />,
         permission: "",
     },
     {
@@ -720,6 +794,16 @@ export const adminRoute = [
         permission: "",
     },
     {
+        path: "private-offers",
+        ele: <PrivateOffers />,
+        permission: "",
+    },
+    {
+        path: "subscription-audit-logs",
+        ele: <SubscriptionAuditLogs />,
+        permission: "",
+    },
+    {
         path: "settings",
         ele: <AdminSettings />,
         permission: "",
@@ -780,8 +864,38 @@ export const adminRoute = [
         permission: "",
     },
     {
+        path: "trial-settings",
+        ele: <TrialSettings />,
+        permission: "",
+    },
+    {
+        path: "modules",
+        ele: <ModuleRegistry />,
+        permission: "",
+    },
+    {
+        path: "features",
+        ele: <FeaturesRegistry />,
+        permission: "",
+    },
+    {
+        path: "tenant-entitlements",
+        ele: <TenantEntitlements />,
+        permission: "",
+    },
+    {
         path: "profile/edit",
         ele: <UpdateProfile />,
+        permission: "",
+    },
+    {
+        path: "notifications",
+        ele: <NotificationsPage />,
+        permission: "",
+    },
+    {
+        path: "notification-settings",
+        ele: <NotificationSettingsPage />,
         permission: "",
     },
     {

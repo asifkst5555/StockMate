@@ -20,6 +20,7 @@ import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faDownload, faEye } from "@fortawesome/free-solid-svg-icons";
 import { Modal } from "react-bootstrap-v5";
 import { OverlayTrigger, Tooltip } from "react-bootstrap";
+import apiConfig from "../../../config/apiConfig";
 
 const CashPayments = ({
     fetchCashPayments,
@@ -34,15 +35,49 @@ const CashPayments = ({
     };
     const [showModal, setShowModal] = useState(false);
     const [selectedAttachment, setSelectedAttachment] = useState(null);
+    const [selectedAttachmentMime, setSelectedAttachmentMime] = useState("");
 
-    const handleViewAttachment = (url) => {
-        setSelectedAttachment(url);
-        setShowModal(true);
+    const toRelativeApiUrl = (url) => {
+        if (!url) return "";
+        const idx = url.indexOf("/api/");
+        return idx !== -1 ? url.slice(idx + 5) : url;
+    };
+
+    const handleViewAttachment = async (url) => {
+        try {
+            const res = await apiConfig.get(toRelativeApiUrl(url), { responseType: "blob" });
+            const blobUrl = URL.createObjectURL(res.data);
+            setSelectedAttachmentMime(res.data?.type || "");
+            setSelectedAttachment(blobUrl);
+            setShowModal(true);
+        } catch (err) {
+            console.error("Failed to load attachment:", err);
+        }
+    };
+
+    const handleDownloadAttachment = async (url, id) => {
+        try {
+            const res = await apiConfig.get(toRelativeApiUrl(url), { responseType: "blob" });
+            const blobUrl = URL.createObjectURL(res.data);
+            const a = document.createElement("a");
+            a.href = blobUrl;
+            a.download = `subscription-${id}-receipt`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            URL.revokeObjectURL(blobUrl);
+        } catch (err) {
+            console.error("Failed to download attachment:", err);
+        }
     };
 
     const handleClose = () => {
         setShowModal(false);
+        if (selectedAttachment && selectedAttachment.startsWith("blob:")) {
+            URL.revokeObjectURL(selectedAttachment);
+        }
         setSelectedAttachment(null);
+        setSelectedAttachmentMime("");
     };
 
     const itemsValue =
@@ -122,9 +157,11 @@ const CashPayments = ({
                                 onClick={() => handleViewAttachment(row.attachment)}
                                 className={"text-success fs-6 cursor-pointer"}
                             />
-                            <a href={row.attachment} download>
-                                <FontAwesomeIcon icon={faDownload} className={"text-primary fs-6 cursor-pointer"} />
-                            </a>
+                            <FontAwesomeIcon
+                                icon={faDownload}
+                                onClick={() => handleDownloadAttachment(row.attachment, row.id)}
+                                className={"text-primary fs-6 cursor-pointer"}
+                            />
                         </div>
                     ) : (
                         <span>-</span>
@@ -187,7 +224,8 @@ const CashPayments = ({
                 </Modal.Header>
                 <Modal.Body className="text-center">
                     {selectedAttachment &&
-                        (selectedAttachment.endsWith(".jpg") ||
+                        (selectedAttachmentMime.startsWith("image/") ||
+                            selectedAttachment.endsWith(".jpg") ||
                             selectedAttachment.endsWith(".jpeg") ||
                             selectedAttachment.endsWith(".png") ||
                             selectedAttachment.endsWith(".gif")) ? (

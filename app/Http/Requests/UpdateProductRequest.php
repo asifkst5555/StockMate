@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Models\Product;
+use App\Services\DynamicForm\DynamicFormValidationService;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
@@ -22,7 +23,6 @@ class UpdateProductRequest extends FormRequest
      */
     public function rules(): array
     {
-        $rules = Product::rules();
         $productId = $this->route('product');
         if (is_object($productId)) {
             $productId = $productId->id;
@@ -40,11 +40,19 @@ class UpdateProductRequest extends FormRequest
             $productCodeRule->whereNull('tenant_id');
         }
 
+        $storeId = $this->input('store_id') ? (int) $this->input('store_id') : null;
+        /** @var DynamicFormValidationService $validationService */
+        $validationService = app(DynamicFormValidationService::class);
+        $rules = $validationService->getRules('product', $storeId, ['tenant_id' => $tenantId, 'product_id' => $productId]);
+
         $rules['code'] = ['required', $codeRule];
         $rules['product_code'] = ['required', $productCodeRule];
         $rules['product_unit'] = ['required', 'integer', new \App\Rules\TenantExists('units')];
         $rules['sale_unit'] = ['nullable', 'integer', new \App\Rules\TenantExists('units')];
         $rules['purchase_unit'] = ['nullable', 'integer', new \App\Rules\TenantExists('units')];
+        $rules['showroom_price'] = $rules['showroom_price'] ?? 'nullable|numeric|min:0';
+        $rules['wholesale_price'] = $rules['wholesale_price'] ?? 'nullable|numeric|min:0';
+        $rules['images.*'] = 'file|image|mimes:jpg,jpeg,png,webp,gif|mimetypes:image/jpeg,image/png,image/webp,image/gif|max:2048';
 
         return $rules;
     }

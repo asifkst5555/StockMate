@@ -9,7 +9,9 @@ export default (state = {}, action) => {
         case saleActionType.ADD_SALE:
             return action.payload;
         case saleActionType.DELETE_SALE:
-            return state.filter(item => item.id !== action.payload);
+            return Array.isArray(state)
+                ? state.filter(item => item.id !== action.payload)
+                : state;
         default:
             return state;
     }

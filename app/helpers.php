@@ -70,6 +70,48 @@ function getStoreLogo(): string
     return $appStoreLogo ?? getAppLogoUrl();
 }
 
+if (! function_exists('encodeStoreLogoDataUrl')) {
+    /**
+     * Resolve store logo from the local filesystem and encode as data-url.
+     * Prevents HTTP self-fetch deadlocks under single-threaded PHP servers and
+     * safely handles missing optional logo files without crashing PDF generation.
+     */
+    function encodeStoreLogoDataUrl(?string $logoUrl = null): string
+    {
+        $source = $logoUrl ?: getStoreLogo();
+        if (empty($source)) {
+            return '';
+        }
+
+        if (str_starts_with($source, 'data:')) {
+            return $source;
+        }
+
+        $parsedPath = parse_url($source, PHP_URL_PATH);
+        $relative = ltrim((string) ($parsedPath ?: $source), '/');
+
+        $candidates = [];
+        if ($relative !== '') {
+            $candidates[] = public_path($relative);
+            $candidates[] = storage_path('app/public/' . preg_replace('#^storage/#', '', $relative));
+            $candidates[] = storage_path('app/public/' . preg_replace('#^uploads/#', '', $relative));
+        }
+
+        foreach ($candidates as $path) {
+            $realPath = realpath($path);
+            if ($realPath && is_file($realPath) && is_readable($realPath)) {
+                try {
+                    return (string) \Intervention\Image\Facades\Image::make($realPath)->encode('data-url');
+                } catch (\Throwable $e) {
+                    // Fall through to safe empty return
+                }
+            }
+        }
+
+        return '';
+    }
+}
+
 if (! function_exists('getSettingValue')) {
     /**
      * @return mixed
@@ -280,7 +322,10 @@ if (! function_exists('getSadminSettingValue')) {
         if ($refresh || ! array_key_exists($key, $sadminSettingValues)) {
             /** @var SadminSetting $sadminSetting */
             $sadminSetting = SadminSetting::where('key', '=', $keyName)->first();
-            $sadminSettingValues[$key] = $sadminSetting->value ?? null;
+            $rawValue = $sadminSetting->value ?? null;
+            $sadminSettingValues[$key] = SadminSetting::isSecretKey((string) $keyName)
+                ? SadminSetting::decryptSecretIfNeeded($rawValue)
+                : $rawValue;
         }
 
         return $sadminSettingValues[$key];
@@ -451,14 +496,36 @@ if (!function_exists('generatePDF')) {
      */
     function generatePDF(string $viewPath, array $data, array $config = []): string
     {
-        // Check if this is Arabic language
-        if (getLoginUserLanguage() == 'ar') {
+        $lang = getLoginUserLanguage();
+        if ($lang == 'ar') {
             $pdf = Mpdf::loadView($viewPath, $data);
             return $pdf->output();
-        } else {
-            // Use DomPDF for non-Arabic languages
-            $pdf = PDF::loadView($viewPath, $data);
+        }
+
+        $html = view($viewPath, $data)->render();
+        $hasBengali = $lang === 'bn' || (bool) preg_match('/\p{Bengali}/u', $html);
+
+        if ($hasBengali) {
+            // FreeSerifBold lacks Bengali glyphs; normalize bold elements to regular FreeSerif for mPDF
+            $html = str_ireplace(
+                ['<th', '</th>', '<b>', '</b>', '<strong>', '</strong>', 'font-weight: bold', 'font-weight:bold'],
+                ['<td style="background:#f3f4f6;"', '</td>', '<span>', '</span>', '<span>', '</span>', 'font-weight: normal', 'font-weight: normal'],
+                $html
+            );
+            $mpdfConfig = array_merge([
+                'autoScriptToLang' => true,
+                'autoLangToFont' => true,
+                'default_font' => 'freeserif',
+            ], $config['mpdf'] ?? []);
+            $pdf = Mpdf::loadHTML($html, $mpdfConfig);
             return $pdf->output();
         }
+
+        // Use DomPDF for other languages
+        $pdf = PDF::loadHTML($html);
+        if (! empty($config['paper'])) {
+            $pdf->setPaper($config['paper'], $config['orientation'] ?? 'portrait');
+        }
+        return $pdf->output();
     }
 }

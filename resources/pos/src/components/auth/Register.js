@@ -51,9 +51,9 @@ const Register = () => {
         dispatch(fetchLanguages());
         if (token) {
             if (loginUser.roles === ROLES.SUPER_ADMIN) {
-                navigate("/app/admin/dashboard");
+                navigate("/admin/dashboard");
             } else {
-                navigate("/app/user/dashboard");
+                navigate("/user/dashboard");
             }
         }
     }, []);
@@ -363,7 +363,7 @@ const Register = () => {
                                         {getFormattedMessage(
                                             "already.registered.label"
                                         )}{" "}
-                                        <Link to="/app/login" className="text-purple">
+                                        <Link to="/login" className="text-purple">
                                             {getFormattedMessage(
                                                 "login-form.login-btn.label"
                                             )}

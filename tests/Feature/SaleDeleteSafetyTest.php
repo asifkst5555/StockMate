@@ -143,6 +143,10 @@ class SaleDeleteSafetyTest extends TestCase
 
     private function createSchema(): void
     {
+        if (DB::getDriverName() !== 'sqlite') {
+            return;
+        }
+
         $tables = [
             'stock_movements', 'media', 'sale_return_items', 'sales_return', 'sales_payments',
             'sale_items', 'sales', 'manage_stocks', 'products', 'main_products',

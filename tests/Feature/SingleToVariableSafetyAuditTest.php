@@ -14,6 +14,7 @@ use App\Models\Role;
 use App\Models\SaleItem;
 use App\Models\SaleReturnItem;
 use App\Models\StockMovement;
+use Illuminate\Support\Facades\DB;
 use App\Models\Store;
 use App\Models\Subscription;
 use App\Models\TransferItem;
@@ -348,6 +349,10 @@ class SingleToVariableSafetyAuditTest extends TestCase
 
     private function createMinimalSchema(): void
     {
+        if (DB::getDriverName() !== 'sqlite') {
+            return;
+        }
+
         foreach ([
             'hold_items', 'quotation_items', 'transfer_items', 'adjustment_items',
             'sale_return_items', 'purchases_return_items', 'sale_items', 'purchase_items',

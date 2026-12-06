@@ -17,9 +17,13 @@ use App\Services\StoreRestoreService;
 use App\Services\SystemBackupService;
 use App\Services\SystemRestorePreflightService;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use RuntimeException;
+use Spatie\Permission\Models\Role as SpatieRole;
+use Spatie\Permission\PermissionRegistrar;
 use Tests\TestCase;
 
 class FilesystemCapacityServiceTest extends TestCase
@@ -28,37 +32,260 @@ class FilesystemCapacityServiceTest extends TestCase
     protected User $superAdmin;
     protected User $storeAdmin;
     protected Store $store;
+    /** @var array<int, array{table: string, conditions: array<string, mixed>}> */
+    protected array $createdFixtureRows = [];
+    protected bool $capturingStoreBackups = false;
+    protected bool $storeBackupListenerRegistered = false;
+    /** @var array<int|string, bool> */
+    protected array $trackedStoreBackupIds = [];
 
     protected function setUp(): void
     {
         parent::setUp();
         $this->service = new FilesystemCapacityService();
+        $this->createdFixtureRows = [];
+        $this->capturingStoreBackups = false;
+        $this->storeBackupListenerRegistered = false;
+        $this->trackedStoreBackupIds = [];
+
+        SpatieRole::findOrCreate(Role::SUPER_ADMIN, 'web');
+        SpatieRole::findOrCreate(Role::ADMIN, 'web');
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
 
         // Resolve or create test users and store
-        $this->superAdmin = User::whereHas('roles', fn($q) => $q->where('name', Role::SUPER_ADMIN))->first()
-            ?? User::factory()->create();
+        $existingSuperAdmin = User::whereHas('roles', fn($q) => $q->where('name', Role::SUPER_ADMIN))->first();
+        if ($existingSuperAdmin) {
+            $this->superAdmin = $existingSuperAdmin;
+        } else {
+            $this->superAdmin = User::factory()->create();
+            $this->createdFixtureRows[] = ['table' => 'users', 'conditions' => ['id' => $this->superAdmin->id]];
+        }
         if (!$this->superAdmin->hasRole(Role::SUPER_ADMIN)) {
             $this->superAdmin->assignRole(Role::SUPER_ADMIN);
+            $this->createdFixtureRows[] = ['table' => 'model_has_roles', 'conditions' => ['model_id' => $this->superAdmin->id, 'model_type' => User::class]];
         }
 
-        $this->storeAdmin = User::whereHas('roles', fn($q) => $q->where('name', Role::ADMIN))->first()
-            ?? User::factory()->create();
+        $existingStoreAdmin = User::whereHas('roles', fn($q) => $q->where('name', Role::ADMIN))->first();
+        if ($existingStoreAdmin) {
+            $this->storeAdmin = $existingStoreAdmin;
+        } else {
+            $this->storeAdmin = User::factory()->create();
+            $this->createdFixtureRows[] = ['table' => 'users', 'conditions' => ['id' => $this->storeAdmin->id]];
+        }
         if (!$this->storeAdmin->hasRole(Role::ADMIN)) {
             $this->storeAdmin->assignRole(Role::ADMIN);
+            $this->createdFixtureRows[] = ['table' => 'model_has_roles', 'conditions' => ['model_id' => $this->storeAdmin->id, 'model_type' => User::class]];
         }
 
-        $this->store = Store::first() ?? Store::create([
-            'name' => 'Capacity Test Store',
-            'tenant_id' => $this->storeAdmin->tenant_id ?? 'tenant_test_' . bin2hex(random_bytes(4)),
-            'user_id' => $this->storeAdmin->id,
-            'is_default' => 0,
+        $existingStore = Store::first();
+        if ($existingStore) {
+            $this->store = $existingStore;
+        } else {
+            $this->store = Store::create([
+                'name' => 'Capacity Test Store',
+                'tenant_id' => $this->storeAdmin->tenant_id ?? 'tenant_test_' . bin2hex(random_bytes(4)),
+                'user_id' => $this->storeAdmin->id,
+                'is_default' => 0,
+            ]);
+            $this->createdFixtureRows[] = ['table' => 'stores', 'conditions' => ['id' => $this->store->id]];
+        }
+
+        $this->ensureCanonicalInvariantRow3234();
+    }
+
+    private function ensureCanonicalInvariantRow3234(): void
+    {
+        if (DB::table('stock_movements')->where('id', 3234)->exists()) {
+            app(SystemRestorePreflightService::class)->validateProtectedInvariant();
+            return;
+        }
+
+        $tenantId = 'f58e82d5-2dd0-460a-be33-2a6b8cda9ad1';
+        $now = '2026-11-24 16:07:04';
+
+        if (!DB::table('tenants')->where('id', $tenantId)->exists()) {
+            DB::table('tenants')->insert([
+                'id' => $tenantId,
+                'store_id' => 'inv_3234_' . Str::lower(Str::random(4)),
+                'data' => '{}',
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+            $this->createdFixtureRows[] = ['table' => 'tenants', 'conditions' => ['id' => $tenantId]];
+        }
+
+        if (!DB::table('users')->where('id', 2)->exists()) {
+            DB::table('users')->insert([
+                'id' => 2,
+                'first_name' => 'Invariant',
+                'last_name' => 'User',
+                'email' => 'invariant-2@stockmate.test',
+                'password' => '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi',
+                'tenant_id' => $tenantId,
+                'status' => 1,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+            $this->createdFixtureRows[] = ['table' => 'users', 'conditions' => ['id' => 2]];
+        }
+
+        if (!DB::table('warehouses')->where('id', 1)->exists()) {
+            DB::table('warehouses')->insert([
+                'id' => 1,
+                'tenant_id' => $tenantId,
+                'name' => 'Invariant Warehouse',
+                'phone' => '01700000000',
+                'country' => 'BD',
+                'city' => 'Dhaka',
+                'email' => 'inv-wh@stockmate.test',
+                'zip_code' => '1200',
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+            $this->createdFixtureRows[] = ['table' => 'warehouses', 'conditions' => ['id' => 1]];
+        }
+
+        $baseUnitId = DB::table('base_units')->insertGetId([
+            'name' => 'piece_' . Str::random(4),
+            'is_default' => 1,
+            'tenant_id' => $tenantId,
+            'created_at' => $now,
+            'updated_at' => $now,
         ]);
+        $this->createdFixtureRows[] = ['table' => 'base_units', 'conditions' => ['id' => $baseUnitId]];
+
+        $unitId = DB::table('units')->insertGetId([
+            'name' => 'Piece ' . Str::random(4),
+            'short_name' => 'pc',
+            'base_unit' => $baseUnitId,
+            'tenant_id' => $tenantId,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+        $this->createdFixtureRows[] = ['table' => 'units', 'conditions' => ['id' => $unitId]];
+
+        $categoryId = DB::table('product_categories')->insertGetId([
+            'name' => 'Invariant Cat ' . Str::random(4),
+            'tenant_id' => $tenantId,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+        $this->createdFixtureRows[] = ['table' => 'product_categories', 'conditions' => ['id' => $categoryId]];
+
+        $brandId = DB::table('brands')->insertGetId([
+            'name' => 'Invariant Brand ' . Str::random(4),
+            'tenant_id' => $tenantId,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+        $this->createdFixtureRows[] = ['table' => 'brands', 'conditions' => ['id' => $brandId]];
+
+        $code = 'INV-1369-' . Str::upper(Str::random(4));
+        $mainProductId = DB::table('main_products')->insertGetId([
+            'name' => 'Invariant Main Product',
+            'code' => $code,
+            'product_unit' => $unitId,
+            'product_type' => 1,
+            'tenant_id' => $tenantId,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+        $this->createdFixtureRows[] = ['table' => 'main_products', 'conditions' => ['id' => $mainProductId]];
+
+        if (!DB::table('products')->where('id', 1369)->exists()) {
+            DB::table('products')->insert([
+                'id' => 1369,
+                'main_product_id' => $mainProductId,
+                'tenant_id' => $tenantId,
+                'name' => 'Invariant Product',
+                'code' => $code,
+                'product_code' => $code,
+                'barcode_symbol' => 1,
+                'product_category_id' => $categoryId,
+                'brand_id' => $brandId,
+                'product_cost' => 8.99,
+                'product_price' => 12.00,
+                'product_unit' => $unitId,
+                'sale_unit' => $unitId,
+                'purchase_unit' => $unitId,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+            $this->createdFixtureRows[] = ['table' => 'products', 'conditions' => ['id' => 1369]];
+        }
+
+        DB::table('stock_movements')->insert([
+            'id' => 3234,
+            'tenant_id' => $tenantId,
+            'warehouse_id' => 1,
+            'product_id' => 1369,
+            'type' => 'sale',
+            'quantity_change' => -1.0000,
+            'quantity_before' => 54.0000,
+            'quantity_after' => 53.0000,
+            'unit_cost' => 8.9900,
+            'reference_type' => 'App\Models\Sale',
+            'reference_id' => 546,
+            'note' => null,
+            'user_id' => 2,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+        $this->createdFixtureRows[] = ['table' => 'stock_movements', 'conditions' => ['id' => 3234]];
+    }
+
+    private function registerStoreBackupListener(): void
+    {
+        if ($this->storeBackupListenerRegistered) {
+            return;
+        }
+
+        Event::listen('eloquent.created: ' . StoreBackup::class, function (StoreBackup $backup): void {
+            if (! $this->capturingStoreBackups || ! $backup->exists || $backup->id === null) {
+                return;
+            }
+
+            if (isset($this->trackedStoreBackupIds[$backup->id])) {
+                return;
+            }
+
+            $this->trackedStoreBackupIds[$backup->id] = true;
+            $this->createdFixtureRows[] = [
+                'table' => 'store_backups',
+                'conditions' => ['id' => $backup->id],
+            ];
+        });
+
+        $this->storeBackupListenerRegistered = true;
+    }
+
+    private function trackCreatedStoreBackups(callable $callback): mixed
+    {
+        $this->registerStoreBackupListener();
+        $previousCaptureState = $this->capturingStoreBackups;
+        $this->capturingStoreBackups = true;
+
+        try {
+            return $callback();
+        } finally {
+            $this->capturingStoreBackups = $previousCaptureState;
+        }
     }
 
     protected function tearDown(): void
     {
-        $this->service->setInspectorDriver(null);
-        parent::tearDown();
+        try {
+            $this->capturingStoreBackups = false;
+            $this->service->setInspectorDriver(null);
+            foreach (array_reverse($this->createdFixtureRows) as $entry) {
+                DB::table($entry['table'])->where($entry['conditions'])->delete();
+            }
+        } finally {
+            $this->createdFixtureRows = [];
+            $this->trackedStoreBackupIds = [];
+            $this->storeBackupListenerRegistered = false;
+            parent::tearDown();
+        }
     }
 
     // ==========================================
@@ -382,6 +609,7 @@ class FilesystemCapacityServiceTest extends TestCase
         $encryptionKey = str_repeat('k', 32);
         $backupService = new SystemBackupService();
         $backup = $backupService->createBackup($this->superAdmin, $encryptionKey);
+        $this->createdFixtureRows[] = ['table' => 'system_backups', 'conditions' => ['id' => $backup->id]];
 
         // Preflight service injected with out-of-capacity inspector and clean recovery double
         $cleanRecoveryService = new class extends \App\Services\SystemRestoreCrashRecoveryService {
@@ -439,7 +667,9 @@ class FilesystemCapacityServiceTest extends TestCase
         $this->expectException(FilesystemCapacityException::class);
         $this->expectExceptionMessage("Filesystem capacity preflight check failed");
 
-        $storeBackupService->createBackup($this->store, $this->storeAdmin);
+        $this->trackCreatedStoreBackups(
+            fn () => $storeBackupService->createBackup($this->store, $this->storeAdmin)
+        );
     }
 
     // ==========================================
@@ -449,7 +679,9 @@ class FilesystemCapacityServiceTest extends TestCase
     {
         // 1. Generate valid store backup archive
         $storeBackupService = new StoreBackupService();
-        $backup = $storeBackupService->createBackup($this->store, $this->storeAdmin);
+        $backup = $this->trackCreatedStoreBackups(
+            fn () => $storeBackupService->createBackup($this->store, $this->storeAdmin)
+        );
         $disk = Storage::disk(config('filesystems.protected', 'local_protected'));
         $zipPath = $disk->path($backup->file_path);
 
@@ -486,7 +718,9 @@ class FilesystemCapacityServiceTest extends TestCase
     {
         // Test genuine store backup creation with real native capacity service
         $storeBackupService = new StoreBackupService();
-        $backup = $storeBackupService->createBackup($this->store, $this->storeAdmin, 'Native capacity verification backup');
+        $backup = $this->trackCreatedStoreBackups(
+            fn () => $storeBackupService->createBackup($this->store, $this->storeAdmin, 'Native capacity verification backup')
+        );
 
         $this->assertNotNull($backup);
         $this->assertContains($backup->status, [StoreBackup::STATUS_COMPLETED, StoreBackup::STATUS_VERIFIED]);
@@ -534,7 +768,9 @@ class FilesystemCapacityServiceTest extends TestCase
         $this->expectExceptionMessage("Operational quiescence active");
 
         try {
-            $storeBackupService->createBackup($this->store, $this->storeAdmin);
+            $this->trackCreatedStoreBackups(
+                fn () => $storeBackupService->createBackup($this->store, $this->storeAdmin)
+            );
         } finally {
             $guard->resetToIdleForce();
             if (File::exists($lockPath)) {

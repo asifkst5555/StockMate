@@ -32,6 +32,8 @@ class PosRedesignPhaseBBackendTest extends TestCase
 {
     private string $tenantA = 'tenant_pos_b_a';
     private string $tenantB = 'tenant_pos_b_b';
+    private string $fixtureSuffix = '';
+    private bool $manualTransactionActive = false;
 
     private User $adminA;
     private User $adminB;
@@ -45,6 +47,10 @@ class PosRedesignPhaseBBackendTest extends TestCase
     {
         parent::setUp();
 
+        $this->fixtureSuffix = Str::lower(Str::random(6));
+        $this->tenantA = 'tenant_pos_b_a_' . $this->fixtureSuffix;
+        $this->tenantB = 'tenant_pos_b_b_' . $this->fixtureSuffix;
+
         $this->withoutMiddleware([
             CheckSubscription::class,
             CheckPlanFeature::class,
@@ -54,11 +60,33 @@ class PosRedesignPhaseBBackendTest extends TestCase
         ]);
 
         $this->createMinimalSchema();
+
+        if (DB::getDriverName() !== 'sqlite') {
+            DB::beginTransaction();
+            $this->manualTransactionActive = true;
+        }
+
         $this->seedFixtures();
+    }
+
+    protected function tearDown(): void
+    {
+        try {
+            if ($this->manualTransactionActive && DB::transactionLevel() > 0) {
+                DB::rollBack();
+            }
+        } finally {
+            $this->manualTransactionActive = false;
+            parent::tearDown();
+        }
     }
 
     private function createMinimalSchema(): void
     {
+        if (DB::getDriverName() !== 'sqlite') {
+            return;
+        }
+
         Schema::dropAllTables();
 
         Schema::create('tenants', function (Blueprint $table) {
@@ -250,6 +278,37 @@ class PosRedesignPhaseBBackendTest extends TestCase
             $table->timestamps();
         });
 
+        Schema::create('variation_products', function (Blueprint $table) {
+            $table->id();
+            $table->unsignedBigInteger('main_product_id')->nullable();
+            $table->unsignedBigInteger('product_id');
+            $table->unsignedBigInteger('variation_id');
+            $table->unsignedBigInteger('variation_type_id');
+            $table->timestamps();
+
+            $table->foreign('product_id')->references('id')->on('products')->onDelete('cascade');
+            $table->foreign('main_product_id')->references('id')->on('main_products')->onDelete('cascade');
+        });
+
+        Schema::create('media', function (Blueprint $table) {
+            $table->bigIncrements('id');
+            $table->morphs('model');
+            $table->uuid('uuid')->nullable()->unique();
+            $table->string('collection_name');
+            $table->string('name');
+            $table->string('file_name');
+            $table->string('mime_type')->nullable();
+            $table->string('disk');
+            $table->string('conversions_disk')->nullable();
+            $table->unsignedBigInteger('size');
+            $table->json('manipulations');
+            $table->json('custom_properties');
+            $table->json('generated_conversions');
+            $table->json('responsive_images');
+            $table->unsignedInteger('order_column')->nullable()->index();
+            $table->nullableTimestamps();
+        });
+
         Schema::create('manage_stocks', function (Blueprint $table) {
             $table->id();
             $table->string('tenant_id')->nullable();
@@ -377,11 +436,11 @@ class PosRedesignPhaseBBackendTest extends TestCase
     private function seedFixtures(): void
     {
         DB::table('tenants')->insert([
-            ['id' => $this->tenantA, 'store_id' => 'store_a', 'data' => '{}', 'created_at' => now(), 'updated_at' => now()],
-            ['id' => $this->tenantB, 'store_id' => 'store_b', 'data' => '{}', 'created_at' => now(), 'updated_at' => now()],
+            ['id' => $this->tenantA, 'store_id' => 'store_a_' . $this->fixtureSuffix, 'data' => '{}', 'created_at' => now(), 'updated_at' => now()],
+            ['id' => $this->tenantB, 'store_id' => 'store_b_' . $this->fixtureSuffix, 'data' => '{}', 'created_at' => now(), 'updated_at' => now()],
         ]);
 
-        Role::create(['name' => Role::ADMIN, 'display_name' => 'Admin', 'guard_name' => 'web']);
+        Role::findOrCreate(Role::ADMIN, 'web');
 
         $this->adminA = User::create([
             'first_name' => 'Admin',
@@ -454,9 +513,9 @@ class PosRedesignPhaseBBackendTest extends TestCase
             ],
         ]);
 
-        $this->warehouseA1 = Warehouse::withoutGlobalScopes()->where('name', 'Tenant A Main Warehouse')->firstOrFail();
-        $this->warehouseA2 = Warehouse::withoutGlobalScopes()->where('name', 'Tenant A Disabled Warehouse')->firstOrFail();
-        $this->warehouseB1 = Warehouse::withoutGlobalScopes()->where('name', 'Tenant B Warehouse')->firstOrFail();
+        $this->warehouseA1 = Warehouse::withoutGlobalScopes()->where('tenant_id', $this->tenantA)->where('name', 'Tenant A Main Warehouse')->firstOrFail();
+        $this->warehouseA2 = Warehouse::withoutGlobalScopes()->where('tenant_id', $this->tenantA)->where('name', 'Tenant A Disabled Warehouse')->firstOrFail();
+        $this->warehouseB1 = Warehouse::withoutGlobalScopes()->where('tenant_id', $this->tenantB)->where('name', 'Tenant B Warehouse')->firstOrFail();
 
         $this->customerA = Customer::withoutGlobalScopes()->create([
             'tenant_id' => $this->tenantA,
@@ -470,13 +529,13 @@ class PosRedesignPhaseBBackendTest extends TestCase
 
         $cat = ProductCategory::withoutGlobalScopes()->create(['tenant_id' => $this->tenantA, 'name' => 'Beverages']);
         $unit = DB::table('units')->insertGetId(['tenant_id' => $this->tenantA, 'name' => 'Piece', 'short_name' => 'pc']);
-        $main = MainProduct::withoutGlobalScopes()->create(['tenant_id' => $this->tenantA, 'name' => 'Sparkling Water', 'code' => 'SW-01']);
+        $main = MainProduct::withoutGlobalScopes()->create(['tenant_id' => $this->tenantA, 'name' => 'Sparkling Water', 'code' => 'SW-01-' . $this->fixtureSuffix]);
 
         $this->productA = Product::withoutGlobalScopes()->create([
             'tenant_id' => $this->tenantA,
             'main_product_id' => $main->id,
             'name' => 'Sparkling Water 500ml',
-            'code' => 'SW-01',
+            'code' => 'SW-01-' . $this->fixtureSuffix,
             'product_category_id' => $cat->id,
             'product_cost' => 10,
             'product_price' => 25,
@@ -501,13 +560,17 @@ class PosRedesignPhaseBBackendTest extends TestCase
             'alert' => 5,
         ]);
 
-        $currencyId = DB::table('currencies')->insertGetId([
-            'name' => 'US Dollar',
-            'code' => 'USD',
-            'symbol' => '$',
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
+        $currencyId = DB::table('currencies')
+            ->where('code', 'USD')
+            ->orWhere('name', 'US Dollar')
+            ->value('id')
+            ?? DB::table('currencies')->insertGetId([
+                'name' => 'US Dollar',
+                'code' => 'USD',
+                'symbol' => '$',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
 
         DB::table('settings')->insert([
             ['tenant_id' => $this->tenantA, 'key' => 'default_warehouse', 'value' => (string) $this->warehouseA1->id, 'created_at' => now(), 'updated_at' => now()],
@@ -524,6 +587,10 @@ class PosRedesignPhaseBBackendTest extends TestCase
 
     public function test_migration_adds_and_removes_pos_enabled_column_safely(): void
     {
+        if (DB::getDriverName() !== 'sqlite') {
+            $this->markTestSkipped('Inline warehouses migration rollback test requires isolated SQLite schema.');
+        }
+
         Schema::dropIfExists('warehouses');
         Schema::create('warehouses', function (Blueprint $table) {
             $table->id();
@@ -665,13 +732,20 @@ class PosRedesignPhaseBBackendTest extends TestCase
     {
         $this->actingAsTenant($this->adminA);
 
-        $pmId = DB::table('payment_methods')->insertGetId([
-            'tenant_id' => $this->tenantA,
-            'name' => 'Cash',
-            'status' => 1,
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
+        $pmId = DB::table('payment_methods')
+            ->where('tenant_id', $this->tenantA)
+            ->where('status', 1)
+            ->value('id');
+
+        if (! $pmId) {
+            $pmId = DB::table('payment_methods')->insertGetId([
+                'tenant_id' => $this->tenantA,
+                'name' => 'Cash',
+                'status' => 1,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        }
 
         // 1. POS sale against disabled warehouse fails (422) and leaves stock untouched
         $disabledSalePayload = [
@@ -686,7 +760,7 @@ class PosRedesignPhaseBBackendTest extends TestCase
             'grand_total' => 25,
             'received_amount' => 25,
             'paid_amount' => 25,
-            'payment_type' => Sale::CASH,
+            'payment_type' => $pmId,
             'payment_status' => Sale::PAID,
             'status' => Sale::COMPLETED,
             'payment_details' => [['payment_type' => ['value' => $pmId], 'amount' => 25]],

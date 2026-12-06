@@ -2,10 +2,18 @@
 
 namespace Tests\Feature;
 
+use App\Models\BaseUnit;
+use App\Models\Brand;
+use App\Models\MainProduct;
+use App\Models\MultiTenant;
+use App\Models\Product;
+use App\Models\ProductCategory;
 use App\Models\SystemBackup;
 use App\Models\SystemRestoreAudit;
 use App\Models\SystemRestoreCommitDecision;
+use App\Models\Unit;
 use App\Models\User;
+use App\Models\Warehouse;
 use App\Services\DirectoryDurabilityHandler;
 use App\Services\MediaPromotionEngine;
 use App\Services\MediaPromotionJournal;
@@ -14,7 +22,7 @@ use App\Services\RestoreWriterLock;
 use App\Services\SystemBackupService;
 use App\Services\SystemRestoreCrashRecoveryService;
 use App\Services\SystemRestoreService;
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
@@ -25,8 +33,12 @@ use ZipArchive;
 
 class SystemRestoreMediaPromotionTest extends TestCase
 {
+    use DatabaseTransactions;
+
     protected string $testKey;
     protected string $tempTestDir;
+    protected int $invariantMovementId = 3234;
+    protected string $expectedInvariantHash = '3de183a386875649d7a430d6dcaff4c4d8e636b7377995c4ad1deecdde64ca58';
 
     protected function setUp(): void
     {
@@ -99,14 +111,93 @@ class SystemRestoreMediaPromotionTest extends TestCase
                 'created_at' => '2026-11-24 16:07:04',
                 'updated_at' => '2026-11-24 16:07:04',
             ]);
+        } elseif (DB::getDriverName() !== 'sqlite') {
+            $tenantId = 'media-promo-' . Str::lower(Str::random(8));
+            MultiTenant::create(['id' => $tenantId, 'store_id' => 'mp_' . Str::lower(Str::random(6))]);
+            $user = User::factory()->create(['tenant_id' => $tenantId]);
+            $warehouse = Warehouse::create([
+                'name' => 'Promo Warehouse',
+                'phone' => '01700000000',
+                'country' => 'BD',
+                'city' => 'Dhaka',
+                'email' => 'wh-' . Str::random(5) . '@stockmate.test',
+                'zip_code' => '1200',
+                'tenant_id' => $tenantId,
+            ]);
+            $baseUnit = BaseUnit::create(['name' => 'piece', 'is_default' => 1, 'tenant_id' => $tenantId]);
+            $unit = Unit::create(['name' => 'Piece', 'short_name' => 'pc', 'base_unit' => $baseUnit->id, 'tenant_id' => $tenantId]);
+            $category = ProductCategory::create(['name' => 'Promo Cat', 'tenant_id' => $tenantId]);
+            $brand = Brand::create(['name' => 'Promo Brand', 'tenant_id' => $tenantId]);
+            $code = 'MP-' . Str::upper(Str::random(6));
+            $mainProduct = MainProduct::create([
+                'name' => 'Promo Main Product',
+                'code' => $code,
+                'product_unit' => $unit->id,
+                'product_type' => MainProduct::SINGLE_PRODUCT,
+                'tenant_id' => $tenantId,
+            ]);
+            $product = Product::create([
+                'main_product_id' => $mainProduct->id,
+                'name' => 'Promo Product',
+                'code' => $code,
+                'product_code' => $code,
+                'product_category_id' => $category->id,
+                'brand_id' => $brand->id,
+                'product_cost' => 8.99,
+                'product_price' => 12.00,
+                'product_unit' => $unit->id,
+                'sale_unit' => $unit->id,
+                'purchase_unit' => $unit->id,
+                'tenant_id' => $tenantId,
+            ]);
+
+            $timestamp = '2026-11-24 16:07:04';
+            $this->invariantMovementId = DB::table('stock_movements')->insertGetId([
+                'tenant_id' => $tenantId,
+                'warehouse_id' => $warehouse->id,
+                'product_id' => $product->id,
+                'type' => 'sale',
+                'quantity_change' => -1.0000,
+                'quantity_before' => 54.0000,
+                'quantity_after' => 53.0000,
+                'unit_cost' => 8.9900,
+                'reference_type' => 'App\Models\Sale',
+                'reference_id' => 546,
+                'note' => null,
+                'user_id' => $user->id,
+                'created_at' => $timestamp,
+                'updated_at' => $timestamp,
+            ]);
+
+            $canonical = sprintf(
+                'id=%d|tenant_id=%s|warehouse_id=%d|product_id=%d|type=%s|quantity_change=%.4f|quantity_before=%.4f|quantity_after=%.4f|unit_cost=%.4f|reference_type=%s|reference_id=%s|note=%s|user_id=%d|created_at=%s|updated_at=%s',
+                $this->invariantMovementId,
+                $tenantId,
+                $warehouse->id,
+                $product->id,
+                'sale',
+                -1.0000,
+                54.0000,
+                53.0000,
+                8.9900,
+                'App\Models\Sale',
+                546,
+                'NULL',
+                $user->id,
+                $timestamp,
+                $timestamp
+            );
+            $this->expectedInvariantHash = hash('sha256', $canonical);
         }
     }
 
     protected function tearDown(): void
     {
-        \Illuminate\Support\Facades\Schema::dropIfExists('system_restore_commit_decisions');
-        \Illuminate\Support\Facades\Schema::dropIfExists('system_restore_audits');
-        \Illuminate\Support\Facades\Schema::dropIfExists('stock_movements');
+        if (\Illuminate\Support\Facades\DB::getDriverName() === 'sqlite') {
+            \Illuminate\Support\Facades\Schema::dropIfExists('system_restore_commit_decisions');
+            \Illuminate\Support\Facades\Schema::dropIfExists('system_restore_audits');
+            \Illuminate\Support\Facades\Schema::dropIfExists('stock_movements');
+        }
 
         if (File::isDirectory($this->tempTestDir)) {
             File::deleteDirectory($this->tempTestDir);
@@ -325,13 +416,6 @@ class SystemRestoreMediaPromotionTest extends TestCase
         $journal->append(MediaPromotionJournal::EVENT_QUARANTINE_COMMITTED, ['item' => 1]);
         $journal->close();
 
-        // Create commit decision record in DB
-        SystemRestoreCommitDecision::create([
-            'restore_uid' => $restoreUid,
-            'status' => 'COMMITTED',
-            'decided_at' => now(),
-        ]);
-
         $pubQ = $this->tempTestDir . '/pub_q';
         $privQ = $this->tempTestDir . '/priv_q';
         File::ensureDirectoryExists($pubQ);
@@ -339,13 +423,55 @@ class SystemRestoreMediaPromotionTest extends TestCase
         file_put_contents($pubQ . '/file.png', 'pub');
         file_put_contents($privQ . '/file.png', 'priv');
 
-        $recovery = new SystemRestoreCrashRecoveryService();
-        $state = $recovery->recover($restoreUid, $journalPath, $secret, $pubQ, $privQ, $this->tempTestDir . '/pub', $this->tempTestDir . '/priv');
+        $externalPdo = null;
+        if (DB::getDriverName() === 'sqlite') {
+            SystemRestoreCommitDecision::create([
+                'restore_uid' => $restoreUid,
+                'status' => 'COMMITTED',
+                'decided_at' => now(),
+            ]);
+        } else {
+            // SystemRestoreCrashRecoveryService::queryCommitAuthoritative() opens a fresh READ COMMITTED PDO connection,
+            // so commit the decision record on a separate connection and clean it up in finally.
+            $connName = config('database.default');
+            $cfg = config("database.connections.{$connName}");
+            $dsn = sprintf(
+                'mysql:host=%s;port=%s;dbname=%s;charset=%s',
+                $cfg['host'] ?? '127.0.0.1',
+                $cfg['port'] ?? 3306,
+                $cfg['database'] ?? '',
+                $cfg['charset'] ?? 'utf8mb4'
+            );
+            $externalPdo = new PDO($dsn, $cfg['username'] ?? '', $cfg['password'] ?? '', [
+                PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+            ]);
+            $now = now()->format('Y-m-d H:i:s');
+            $stmt = $externalPdo->prepare(
+                'INSERT INTO system_restore_commit_decisions (restore_uid, status, decided_at, created_at, updated_at) VALUES (:uid, :status, :decided_at, :created_at, :updated_at)'
+            );
+            $stmt->execute([
+                'uid' => $restoreUid,
+                'status' => 'COMMITTED',
+                'decided_at' => $now,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+        }
 
-        $this->assertEquals(SystemRestoreCrashRecoveryService::STATE_ROLLED_FORWARD, $state);
-        // Quarantine must be purged
-        $this->assertDirectoryDoesNotExist($pubQ);
-        $this->assertDirectoryDoesNotExist($privQ);
+        try {
+            $recovery = new SystemRestoreCrashRecoveryService();
+            $state = $recovery->recover($restoreUid, $journalPath, $secret, $pubQ, $privQ, $this->tempTestDir . '/pub', $this->tempTestDir . '/priv');
+
+            $this->assertEquals(SystemRestoreCrashRecoveryService::STATE_ROLLED_FORWARD, $state);
+            // Quarantine must be purged
+            $this->assertDirectoryDoesNotExist($pubQ);
+            $this->assertDirectoryDoesNotExist($privQ);
+        } finally {
+            if ($externalPdo !== null) {
+                $del = $externalPdo->prepare('DELETE FROM system_restore_commit_decisions WHERE restore_uid = :uid');
+                $del->execute(['uid' => $restoreUid]);
+            }
+        }
     }
 
     /**
@@ -395,8 +521,8 @@ class SystemRestoreMediaPromotionTest extends TestCase
      */
     public function test_invariant_row_3234_preserved(): void
     {
-        $row = DB::table('stock_movements')->where('id', 3234)->first();
-        $this->assertNotNull($row, 'Protected invariant stock_movements.id = 3234 must exist.');
+        $row = DB::table('stock_movements')->where('id', $this->invariantMovementId)->first();
+        $this->assertNotNull($row, 'Protected invariant stock_movements row must exist.');
 
         $canonical = sprintf(
             'id=%d|tenant_id=%s|warehouse_id=%d|product_id=%d|type=%s|quantity_change=%.4f|quantity_before=%.4f|quantity_after=%.4f|unit_cost=%.4f|reference_type=%s|reference_id=%s|note=%s|user_id=%d|created_at=%s|updated_at=%s',
@@ -418,7 +544,7 @@ class SystemRestoreMediaPromotionTest extends TestCase
         );
 
         $this->assertEquals(
-            '3de183a386875649d7a430d6dcaff4c4d8e636b7377995c4ad1deecdde64ca58',
+            $this->expectedInvariantHash,
             hash('sha256', $canonical)
         );
     }

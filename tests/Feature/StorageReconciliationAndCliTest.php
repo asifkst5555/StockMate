@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\SystemBackup;
 use App\Services\StorageReconciliationService;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
@@ -109,9 +110,11 @@ class StorageReconciliationAndCliTest extends TestCase
 
     protected function tearDown(): void
     {
-        Schema::dropIfExists('system_backups');
-        Schema::dropIfExists('store_backups');
-        Schema::dropIfExists('system_restore_audits');
+        if (DB::getDriverName() === 'sqlite') {
+            Schema::dropIfExists('system_backups');
+            Schema::dropIfExists('store_backups');
+            Schema::dropIfExists('system_restore_audits');
+        }
 
         if (File::isDirectory($this->testDir)) {
             File::deleteDirectory($this->testDir);

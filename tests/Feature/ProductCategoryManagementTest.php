@@ -96,8 +96,7 @@ class ProductCategoryManagementTest extends TestCase
         });
         Schema::create('users', function (Blueprint $t) {
             $t->id();
-            $t->string('name')->nullable();
-            $t->string('first_name')->nullable();
+            $t->string('first_name');
             $t->string('last_name')->nullable();
             $t->string('email')->unique();
             $t->string('phone')->nullable();

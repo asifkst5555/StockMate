@@ -11,6 +11,7 @@ use App\Models\Subscription;
 use App\Models\User;
 use App\Models\Warehouse;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -221,6 +222,10 @@ class MultilingualAndVariationPackSizeTest extends TestCase
 
     private function createMinimalSchema(): void
     {
+        if (DB::getDriverName() !== 'sqlite') {
+            return;
+        }
+
         foreach ([
             'hold_items', 'quotation_items', 'transfer_items', 'adjustment_items',
             'sale_return_items', 'purchases_return_items', 'sale_items', 'purchase_items',

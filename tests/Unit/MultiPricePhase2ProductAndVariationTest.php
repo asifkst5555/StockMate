@@ -151,20 +151,22 @@ class MultiPricePhase2ProductAndVariationTest extends TestCase
     /** @test */
     public function dynamic_form_visibility_controls_showroom_and_wholesale_while_preserving_existing_settings_and_rbac(): void
     {
-        Schema::dropIfExists('store_form_field_settings');
-        Schema::create('store_form_field_settings', function (Blueprint $table) {
-            $table->id();
-            $table->unsignedBigInteger('store_id');
-            $table->string('form_key');
-            $table->string('field_key');
-            $table->boolean('is_visible')->default(true);
-            $table->boolean('is_required')->default(false);
-            $table->string('custom_label')->nullable();
-            $table->text('help_text')->nullable();
-            $table->string('default_value')->nullable();
-            $table->integer('sort_order')->default(0);
-            $table->timestamps();
-        });
+        if (DB::getDriverName() === 'sqlite') {
+            Schema::dropIfExists('store_form_field_settings');
+            Schema::create('store_form_field_settings', function (Blueprint $table) {
+                $table->id();
+                $table->unsignedBigInteger('store_id');
+                $table->string('form_key');
+                $table->string('field_key');
+                $table->boolean('is_visible')->default(true);
+                $table->boolean('is_required')->default(false);
+                $table->string('custom_label')->nullable();
+                $table->text('help_text')->nullable();
+                $table->string('default_value')->nullable();
+                $table->integer('sort_order')->default(0);
+                $table->timestamps();
+            });
+        }
 
         // Existing saved admin preference: brand_id hidden, showroom_price hidden, wholesale_price visible & required
         DB::table('store_form_field_settings')->insert([

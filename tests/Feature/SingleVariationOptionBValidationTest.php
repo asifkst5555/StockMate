@@ -215,6 +215,10 @@ class SingleVariationOptionBValidationTest extends TestCase
 
     private function createMinimalSchema(): void
     {
+        if (DB::getDriverName() !== 'sqlite') {
+            return;
+        }
+
         foreach ([
             'currencies', 'taxes', 'sales_payments', 'pos_register', 'sale_items', 'sales', 'payment_methods',
             'customers', 'stock_movements', 'media', 'manage_stocks', 'variation_products',

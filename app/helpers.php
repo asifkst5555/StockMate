@@ -17,12 +17,20 @@ use Mccarlosen\LaravelMpdf\Facades\LaravelMpdf as Mpdf;
 use Barryvdh\DomPDF\Facade\Pdf;
 
 if (! function_exists('getPageSize')) {
-    /**
-     * @return mixed
-     */
-    function getPageSize($request)
+    function getPageSize($request, int $default = 10, int $max = 100): int
     {
-        return $request->input('page.size', 10);
+        $rawSize = $request->input('page.size');
+
+        if (! is_scalar($rawSize) || is_bool($rawSize)) {
+            return $default;
+        }
+
+        $validated = filter_var($rawSize, FILTER_VALIDATE_INT);
+        if ($validated === false || $validated < 1) {
+            return $default;
+        }
+
+        return min($validated, $max);
     }
 }
 

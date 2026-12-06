@@ -184,6 +184,12 @@ class StockMovementService
             $stock->tenant_id
         );
 
+        $product = Product::find($productId);
+        if ($product) {
+            $warehouse = Warehouse::find($warehouseId);
+            app(NotificationService::class)->notifyLowStockTransition($product, $warehouse, $beforeQty, $afterQty);
+        }
+
         return $stock;
     }
 

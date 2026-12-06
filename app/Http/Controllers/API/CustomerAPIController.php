@@ -49,7 +49,17 @@ class CustomerAPIController extends AppBaseController
      */
     public function store(CreateCustomerRequest $request): CustomerResource
     {
-        $input = $request->all();
+        if (auth()->user()) {
+            app(\App\Services\Subscription\SubscriptionQuotaService::class)->assertCanCreate(
+                auth()->user(),
+                \App\Services\Subscription\SubscriptionQuotaService::RESOURCE_CUSTOMERS
+            );
+        }
+
+        $input = $request->except(['tenant_id', 'id']);
+        if (auth()->user()?->tenant_id) {
+            $input['tenant_id'] = auth()->user()->tenant_id;
+        }
         if (! empty($input['dob'])) {
             $input['dob'] = $input['dob'] ?? date('Y/m/d');
         }
@@ -70,10 +80,21 @@ class CustomerAPIController extends AppBaseController
      */
     public function update(UpdateCustomerRequest $request, $id): CustomerResource
     {
-        $input = $request->all();
+        $input = $request->except(['tenant_id', 'id']);
         if (! empty($input['dob'])) {
             $input['dob'] = $input['dob'] ?? date('Y/m/d');
         }
+
+        // Preserve hidden field values when editing existing customer
+        /** @var \App\Services\DynamicForm\DynamicFormConfigurationService $configService */
+        $configService = app(\App\Services\DynamicForm\DynamicFormConfigurationService::class);
+        $input = $configService->preserveHiddenFields(
+            'customer',
+            $input,
+            Customer::find($id),
+            $request->filled('store_id') ? (int) $request->input('store_id') : null
+        );
+
         $customer = $this->customerRepository->update($input, $id);
 
         return new CustomerResource($customer);
@@ -117,9 +138,7 @@ class CustomerAPIController extends AppBaseController
             Storage::delete('pdf/best-customers.pdf');
         }
 
-        $companyLogo = getStoreLogo();
-
-        $companyLogo = (string) Image::make($companyLogo)->encode('data-url');
+        $companyLogo = encodeStoreLogoDataUrl();
 
         $pdfViewPath = getLoginUserLanguage() == 'ar' ? 'pdf.ar.best-customers-pdf' : 'pdf.best-customers-pdf';
         
@@ -156,9 +175,7 @@ class CustomerAPIController extends AppBaseController
             Storage::delete('pdf/customers-report-' . $customer->id . '.pdf');
         }
 
-        $companyLogo = getStoreLogo();
-
-        $companyLogo = (string) Image::make($companyLogo)->encode('data-url');
+        $companyLogo = encodeStoreLogoDataUrl();
 
         $pdfViewPath = getLoginUserLanguage() == 'ar' ? 'pdf.ar.customers-report-pdf' : 'pdf.customers-report-pdf';
         
@@ -177,9 +194,7 @@ class CustomerAPIController extends AppBaseController
 
         $data = [];
 
-        $companyLogo = getStoreLogo();
-
-        $companyLogo = (string) Image::make($companyLogo)->encode('data-url');
+        $companyLogo = encodeStoreLogoDataUrl();
 
         $pdfViewPath = getLoginUserLanguage() == 'ar' ? 'pdf.ar.customer-sales-pdf' : 'pdf.customer-sales-pdf';
 
@@ -198,9 +213,7 @@ class CustomerAPIController extends AppBaseController
 
         $data = [];
 
-        $companyLogo = getStoreLogo();
-
-        $companyLogo = (string) Image::make($companyLogo)->encode('data-url');
+        $companyLogo = encodeStoreLogoDataUrl();
 
         $pdfViewPath = getLoginUserLanguage() == 'ar' ? 'pdf.ar.customer-quotations-pdf' : 'pdf.customer-quotations-pdf';
 
@@ -219,9 +232,7 @@ class CustomerAPIController extends AppBaseController
 
         $data = [];
 
-        $companyLogo = getStoreLogo();
-
-        $companyLogo = (string) Image::make($companyLogo)->encode('data-url');
+        $companyLogo = encodeStoreLogoDataUrl();
 
         $pdfViewPath = getLoginUserLanguage() == 'ar' ? 'pdf.ar.customer-returns-pdf' : 'pdf.customer-returns-pdf';
 
@@ -244,9 +255,7 @@ class CustomerAPIController extends AppBaseController
 
         $data = [];
 
-        $companyLogo = getStoreLogo();
-
-        $companyLogo = (string) Image::make($companyLogo)->encode('data-url');
+        $companyLogo = encodeStoreLogoDataUrl();
 
         $pdfViewPath = getLoginUserLanguage() == 'ar' ? 'pdf.ar.customer-payments-pdf' : 'pdf.customer-payments-pdf';
 

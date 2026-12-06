@@ -53,17 +53,31 @@ class SettingRepository extends BaseRepository
     {
         try {
             DB::beginTransaction();
+            $activeTenantId = getActiveStore()?->tenant_id ?? Auth::user()?->tenant_id;
+            if (empty($activeTenantId)) {
+                throw new UnprocessableEntityHttpException('Active store tenant context is required to update settings.');
+            }
+
             if (isset($input['store_logo']) && !empty($input['store_logo'])) {
                 /** @var Setting $setting */
-                $setting = Setting::where('key', 'store_logo')->first();
+                $setting = Setting::withoutGlobalScopes()
+                    ->where('key', 'store_logo')
+                    ->where('tenant_id', $activeTenantId)
+                    ->first();
                 if (! $setting) {
-                    $setting = Setting::create(['key' => 'store_logo']);
+                    $setting = Setting::create([
+                        'key' => 'store_logo',
+                        'tenant_id' => $activeTenantId,
+                    ]);
                 }
-                $setting->clearMediaCollection(Setting::PATH);
-                $logoExt = strtolower($input['store_logo']->guessExtension() ?: $input['store_logo']->getClientOriginalExtension() ?: 'png');
-                $media = $setting->addMedia($input['store_logo'])
-                    ->usingFileName(\Illuminate\Support\Str::uuid() . '.' . $logoExt)
-                    ->toMediaCollection(Setting::PATH, config('app.media_disc'));
+                $media = app(\App\Services\Media\ImageProcessingService::class)->attachToMediaCollection(
+                    $setting,
+                    $input['store_logo'],
+                    Setting::PATH,
+                    config('app.media_disc'),
+                    null,
+                    true
+                );
                 $setting = $setting->refresh();
                 $input['store_logo'] = $media->getFullUrl();
             }
@@ -102,33 +116,40 @@ class SettingRepository extends BaseRepository
             ]);
 
             $tenantSecretKeys = ['stripe_secret', 'twillo_token', 'smtp_password'];
+            $storeProfileOwnedKeys = [
+                'store_logo',
+                'store_email',
+                'store_phone',
+                'store_postcode',
+                'store_address',
+                'currency',
+                'country',
+                'state',
+                'city',
+            ];
 
             foreach ($settingInputArray as $key => $value) {
                 // V-05: Preserve existing tenant secret if blank or masked placeholder submitted
                 if (in_array($key, $tenantSecretKeys, true) && ($value === '' || $value === null || $value === '********')) {
                     continue;
                 }
-                $setting = Setting::where('key', '=', $key)->where('tenant_id', '=', getActiveStore()->tenant_id)->first();
-                if ($key == 'is_currency_right' || $key == 'show_logo_in_receipt') {
-                    if ($setting) {
-                        $setting->update(['value' => $value]);
-                    } else {
-                        Setting::create([
-                            'key' => $key,
-                            'value' => $value,
-                            'tenant_id' => getActiveStore()->tenant_id,
-                        ]);
-                    }
+                // Store Profile is the single source of truth for identity/branding;
+                // never overwrite existing Store Profile settings with blank/empty values via General Settings.
+                if (in_array($key, $storeProfileOwnedKeys, true) && ($value === '' || $value === null)) {
+                    continue;
+                }
+                $setting = Setting::withoutGlobalScopes()
+                    ->where('key', '=', $key)
+                    ->where('tenant_id', '=', $activeTenantId)
+                    ->first();
+                if ($setting) {
+                    $setting->update(['value' => $value]);
                 } else {
-                    if ($setting) {
-                        $setting->update(['value' => $value]);
-                    } else {
-                        Setting::create([
-                            'key' => $key,
-                            'value' => $value,
-                            'tenant_id' => getActiveStore()->tenant_id,
-                        ]);
-                    }
+                    Setting::create([
+                        'key' => $key,
+                        'value' => $value,
+                        'tenant_id' => $activeTenantId,
+                    ]);
                 }
             }
             DB::commit();
@@ -198,11 +219,33 @@ class SettingRepository extends BaseRepository
                 }
             }
 
-            $settingInputArray = Arr::only($input, [
+            $booleanKeys = [
+                'pos_show_product_image',
+                'pos_show_product_name',
+                'pos_show_product_price',
+                'pos_show_stock_badge',
+                'pos_show_sku',
+                'pos_show_brand',
+                'pos_show_category_filter',
+                'pos_show_brand_filter',
+                'pos_use_default_warehouse',
+            ];
+
+            $settingInputArray = Arr::only($input, array_merge([
                 'enable_pos_click_audio',
                 'click_audio',
                 'show_pos_stock_product',
-            ]);
+                'pos_grid_columns',
+            ], $booleanKeys));
+
+            foreach ($booleanKeys as $bKey) {
+                if (array_key_exists($bKey, $settingInputArray)) {
+                    $settingInputArray[$bKey] = filter_var($settingInputArray[$bKey], FILTER_VALIDATE_BOOLEAN) ? 'true' : 'false';
+                }
+            }
+            if (array_key_exists('pos_grid_columns', $settingInputArray)) {
+                $settingInputArray['pos_grid_columns'] = (string) (int) $settingInputArray['pos_grid_columns'];
+            }
 
             foreach ($settingInputArray as $key => $value) {
                 $setting = Setting::where('key', '=', $key)->first();
@@ -214,6 +257,19 @@ class SettingRepository extends BaseRepository
                         'key' => $key,
                         'value' => $value
                     ]);
+                }
+            }
+
+            if (! empty($input['pos_warehouses']) && is_array($input['pos_warehouses'])) {
+                foreach ($input['pos_warehouses'] as $whItem) {
+                    if (! is_array($whItem) || empty($whItem['id'])) {
+                        continue;
+                    }
+                    $wh = \App\Models\Warehouse::whereKey((int) $whItem['id'])->first();
+                    if ($wh) {
+                        $wh->pos_enabled = filter_var($whItem['pos_enabled'] ?? true, FILTER_VALIDATE_BOOLEAN);
+                        $wh->save();
+                    }
                 }
             }
             DB::commit();
@@ -246,10 +302,12 @@ class SettingRepository extends BaseRepository
                 foreach (['image1', 'image2', 'image3', 'image4', 'image5'] as $field) {
                     if (!empty($input[$field])) {
                         if ($input[$field] instanceof \Illuminate\Http\UploadedFile) {
-                            $imgExt = strtolower($input[$field]->guessExtension() ?: $input[$field]->getClientOriginalExtension() ?: 'png');
-                            $media = $setting->addMedia($input[$field])
-                                ->usingFileName(\Illuminate\Support\Str::uuid() . '.' . $imgExt)
-                                ->toMediaCollection(Setting::DUAL_SCREEN, config('app.media_disc'));
+                            $media = app(\App\Services\Media\ImageProcessingService::class)->attachToMediaCollection(
+                                $setting,
+                                $input[$field],
+                                Setting::DUAL_SCREEN,
+                                config('app.media_disc')
+                            );
                             $url = $media->getFullUrl();
                             $imageUrls[] = $url;
                             $incomingUrls[] = $url;

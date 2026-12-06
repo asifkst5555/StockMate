@@ -189,17 +189,29 @@ class DashboardAPIController extends AppBaseController
 
     public function stockAlerts(): JsonResponse
     {
-        $manageStocks = ManageStock::with('warehouse')->where('alert', true)->limit(10)->latest()->get();
+        $manageStocks = ManageStock::with(['warehouse', 'product.media', 'product.mainProduct.media'])
+            ->where('alert', true)
+            ->limit(10)
+            ->latest()
+            ->get();
+
+        $unitIds = $manageStocks
+            ->pluck('product.product_unit')
+            ->filter()
+            ->unique()
+            ->values();
+        $unitNames = $unitIds->isNotEmpty()
+            ? BaseUnit::whereIn('id', $unitIds)->pluck('name', 'id')
+            : collect();
+
         $productResponse = [];
         foreach ($manageStocks as $stock) {
-            $product = Product::where('id', $stock->product_id)->first();
+            $product = $stock->product;
             if (!empty($product)) {
-                $productUnitName = BaseUnit::whereId($product->product_unit)->value('name');
-                $stock['product_unit_name'] = $productUnitName;
+                $stock->unsetRelation('product');
+                $stock['product_unit_name'] = $unitNames->get($product->product_unit);
                 $product->stock = $stock;
                 $productResponse[] = $product;
-                $product = null;
-                $stock = null;
             }
         }
 

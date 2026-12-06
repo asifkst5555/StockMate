@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Traits\HasJsonResourcefulData;
 use App\Traits\Multitenantable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Support\Facades\Auth;
 use Stancl\Tenancy\Database\Concerns\BelongsToTenant;
 
 /**
@@ -39,6 +40,39 @@ class BaseUnit extends BaseModel
         'tenant_id',
         'name',
     ];
+
+    protected static array $requestBaseUnitCache = [];
+
+    protected static function booted(): void
+    {
+        static::saved(function () {
+            static::$requestBaseUnitCache = [];
+        });
+        static::deleted(function () {
+            static::$requestBaseUnitCache = [];
+        });
+    }
+
+    /**
+     * Resolve a base unit row as an array using per-request tenant-scoped memoization.
+     */
+    public static function findCachedArray($id): ?array
+    {
+        if (empty($id)) {
+            return null;
+        }
+
+        $tenantKey = (string) (Auth::user()?->tenant_id ?? '');
+        if (! isset(static::$requestBaseUnitCache[$tenantKey])) {
+            static::$requestBaseUnitCache[$tenantKey] = static::query()
+                ->get()
+                ->keyBy('id')
+                ->map(fn (self $unit) => $unit->toArray())
+                ->all();
+        }
+
+        return static::$requestBaseUnitCache[$tenantKey][$id] ?? null;
+    }
 
     public function prepareLinks(): array
     {

@@ -9,8 +9,10 @@ use App\Http\Resources\SubscriptionCollection;
 use App\Http\Resources\SubscriptionResource;
 use App\Models\Plan;
 use App\Models\SadminSetting;
+use App\Models\Store;
 use App\Models\Subscription;
 use App\Repositories\SubscriptionRepository;
+use App\Services\Subscription\SubscriptionOwnershipResolver;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -23,9 +25,15 @@ class SubscriptionAPIController extends AppBaseController
     /** @var SubscriptionRepository */
     private $subscriptionRepository;
 
-    public function __construct(SubscriptionRepository $subscriptionRepository)
-    {
+    /** @var SubscriptionOwnershipResolver */
+    private $ownershipResolver;
+
+    public function __construct(
+        SubscriptionRepository $subscriptionRepository,
+        ?SubscriptionOwnershipResolver $ownershipResolver = null
+    ) {
         $this->subscriptionRepository = $subscriptionRepository;
+        $this->ownershipResolver = $ownershipResolver ?? app(SubscriptionOwnershipResolver::class);
     }
 
     public function index(Request $request): SubscriptionCollection
@@ -166,23 +174,46 @@ class SubscriptionAPIController extends AppBaseController
 
     public function createSubscription(Request $request)
     {
+        $user = Auth::user();
+
+        if (! $this->ownershipResolver->isAccountOwner($user) && ! $this->ownershipResolver->isSuperAdmin($user)) {
+            return $this->sendError('Only Account Owners can create or modify subscriptions.', 403);
+        }
+
         $validated = $request->validate([
             'plan_id' => 'required|integer|exists:plans,id',
             'payment_type' => 'required|integer',
             'notes' => 'nullable|string|max:1000',
             'stores' => 'nullable|array',
             'stores.*' => 'integer',
+            'attachment' => 'nullable|file|mimes:jpg,jpeg,png,webp,pdf|mimetypes:image/jpeg,image/png,image/webp,application/pdf|max:' . (int) config('subscription.max_receipt_kb', 5120),
         ]);
 
+        $ownerId = $this->ownershipResolver->resolveSubscriptionOwnerId($user) ?? (int) Auth::id();
         $paymentType = (int) $validated['payment_type'];
         $plan = Plan::findOrFail($validated['plan_id']);
 
+        if ($plan->is_active === false) {
+            return $this->sendError('Selected plan is not active.', 422);
+        }
+
+        if (! empty($validated['stores'])) {
+            $uniqueStoreIds = array_values(array_unique(array_map('intval', $validated['stores'])));
+            $ownedCount = Store::withoutGlobalScopes()
+                ->where('user_id', $ownerId)
+                ->whereIn('id', $uniqueStoreIds)
+                ->count();
+            if ($ownedCount !== count($uniqueStoreIds)) {
+                return $this->sendError('Unauthorized store selection.', 403);
+            }
+        }
+
         // SEC-A3: Only allow MANUAL (pending approval) or FREE (strictly when DB plan price == 0)
-        // Strictly allowlist fields and force user_id = Auth::id(); ignore client status/is_paid/amount/discount.
+        // Strictly allowlist fields and force user_id = resolved Account Owner; ignore client status/is_paid/amount/discount.
         if ($paymentType === Subscription::TYPE_MANUAL) {
             $this->subscriptionRepository->createSubscription([
                 'plan_id' => $plan->id,
-                'user_id' => Auth::id(),
+                'user_id' => $ownerId,
                 'payment_type' => Subscription::TYPE_MANUAL,
                 'notes' => $validated['notes'] ?? null,
                 'attachment' => $request->file('attachment'),
@@ -199,7 +230,7 @@ class SubscriptionAPIController extends AppBaseController
 
             $this->subscriptionRepository->createSubscription([
                 'plan_id' => $plan->id,
-                'user_id' => Auth::id(),
+                'user_id' => $ownerId,
                 'payment_type' => Subscription::TYPE_FREE,
                 'notes' => $validated['notes'] ?? null,
                 'stores' => $validated['stores'] ?? null,
@@ -209,5 +240,42 @@ class SubscriptionAPIController extends AppBaseController
         }
 
         return $this->sendError('Selected payment type is not available', 422);
+    }
+
+    public function downloadAttachment(Subscription $subscription)
+    {
+        $user = Auth::user();
+
+        if (! $this->ownershipResolver->isSuperAdmin($user) && ! $this->ownershipResolver->isAccountOwner($user)) {
+            return $this->sendError('Only Account Owners can access subscription receipts.', 403);
+        }
+
+        try {
+            $this->ownershipResolver->assertCanAccessSubscription($user, $subscription);
+        } catch (\Illuminate\Auth\Access\AuthorizationException $e) {
+            return $this->sendError('Unauthorized access to subscription receipt.', 403);
+        }
+
+        $media = $subscription->getMedia(Subscription::ATTACHMENT)->first();
+        if (! $media) {
+            return $this->sendError('Receipt attachment not found.', 404);
+        }
+
+        $diskName = $media->disk ?: 'local_protected';
+        $relativePath = ltrim((string) $media->getPathRelativeToRoot(), '/');
+
+        if ($relativePath === '' || str_contains($relativePath, '..') || str_contains($media->file_name, '..')) {
+            return $this->sendError('Invalid attachment path.', 400);
+        }
+
+        $disk = \Illuminate\Support\Facades\Storage::disk($diskName);
+        if (! $disk->exists($relativePath)) {
+            return $this->sendError('Receipt file missing from storage.', 404);
+        }
+
+        return $disk->response($relativePath, basename($media->file_name), [
+            'X-Content-Type-Options' => 'nosniff',
+            'Cache-Control' => 'private, no-store',
+        ]);
     }
 }

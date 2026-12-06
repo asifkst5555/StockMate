@@ -110,7 +110,9 @@ class AdminRepository extends BaseRepository
             ]);
 
             if (isset($input['image']) && ! empty($input['image'])) {
-                $user->addMedia($input['image'])->toMediaCollection(
+                app(\App\Services\Media\ImageProcessingService::class)->attachToMediaCollection(
+                    $user,
+                    $input['image'],
                     User::PATH,
                     config('app.media_disc')
                 );
@@ -134,10 +136,13 @@ class AdminRepository extends BaseRepository
             $user->update($input);
 
             if (isset($input['image']) && $input['image']) {
-                $user->clearMediaCollection(User::PATH);
-                $user['image_url'] = $user->addMedia($input['image'])->toMediaCollection(
+                $user['image_url'] = app(\App\Services\Media\ImageProcessingService::class)->attachToMediaCollection(
+                    $user,
+                    $input['image'],
                     User::PATH,
-                    config('app.media_disc')
+                    config('app.media_disc'),
+                    null,
+                    true
                 );
             }
 
@@ -267,7 +272,9 @@ class AdminRepository extends BaseRepository
             $user->assignRole(Role::SUPER_ADMIN);
 
             if (! empty($input['image'])) {
-                $user->addMedia($input['image'])->toMediaCollection(
+                app(\App\Services\Media\ImageProcessingService::class)->attachToMediaCollection(
+                    $user,
+                    $input['image'],
                     User::PATH,
                     config('app.media_disc')
                 );
@@ -358,15 +365,27 @@ class AdminRepository extends BaseRepository
             'address' => 'Dr Deshmukh Marg , mumbai',
         ]);
         // Warehouse
-        $warehouse = Warehouse::create([
-            'tenant_id' => $tenantId,
+        $warehousePayload = [
             'name' => 'warehouse',
             'phone' => '123456789',
             'country' => 'india',
             'city' => 'mumbai',
             'email' => 'warehouse1@infypos.com',
             'zip_code' => '12345',
-        ]);
+        ];
+        if (\Illuminate\Support\Facades\Schema::hasColumn('warehouses', 'store_id')) {
+            $storeId = \App\Models\Store::where('tenant_id', $tenantId)->value('id');
+            $warehousePayload['store_id'] = $storeId ? (int) $storeId : null;
+        }
+        if (\Illuminate\Support\Facades\Schema::hasColumn('warehouses', 'warehouse_type')) {
+            $warehousePayload['warehouse_type'] = 'branch';
+        }
+        if (\Illuminate\Support\Facades\Schema::hasColumn('warehouses', 'status')) {
+            $warehousePayload['status'] = true;
+        }
+        $warehouse = new Warehouse($warehousePayload);
+        $warehouse->tenant_id = $tenantId;
+        $warehouse->save();
 
         $overrideCurrencyId = ! empty($overrides['currency']) && Currency::where('id', $overrides['currency'])->exists()
             ? (int) $overrides['currency']

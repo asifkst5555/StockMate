@@ -146,8 +146,7 @@ class QuotationAPIController extends AppBaseController
         if (Storage::exists('pdf/Quotation-' . $quotation->reference_code . '.pdf')) {
             Storage::delete('pdf/Quotation-' . $quotation->reference_code . '.pdf');
         }
-        $companyLogo = getStoreLogo();
-        $companyLogo = (string) Image::make($companyLogo)->encode('data-url');
+        $companyLogo = encodeStoreLogoDataUrl();
         $taxes = Taxes::where('status', 1)->get();
 
         $pdfViewPath = getLoginUserLanguage() == 'ar' ? 'pdf.ar.quotation-pdf' : 'pdf.quotation-pdf';

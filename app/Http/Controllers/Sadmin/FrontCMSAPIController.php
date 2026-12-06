@@ -76,8 +76,14 @@ class FrontCMSAPIController extends AppBaseController
             if ($setting === null) {
                 $setting = SadminSetting::create(['key' => 'hero_image']);
             }
-            $setting->clearMediaCollection(SadminSetting::HERO_IMAGE);
-            $media = $setting->addMedia($validated['hero_image'])->toMediaCollection(SadminSetting::HERO_IMAGE, config('app.media_disc'));
+            $media = app(\App\Services\Media\ImageProcessingService::class)->attachToMediaCollection(
+                $setting,
+                $validated['hero_image'],
+                SadminSetting::HERO_IMAGE,
+                config('app.media_disc'),
+                null,
+                true
+            );
             $setting = $setting->refresh();
             $setting->update(['value' => $media->getFullUrl()]);
             unset($validated['hero_image']);
@@ -124,8 +130,14 @@ class FrontCMSAPIController extends AppBaseController
         $service->update($validated);
 
         if (isset($validated['icon']) && !empty($validated['icon'])) {
-            $service->clearMediaCollection(Service::ICON);
-            $service->addMedia($validated['icon'])->toMediaCollection(Service::ICON, config('app.media_disc'));
+            app(\App\Services\Media\ImageProcessingService::class)->attachToMediaCollection(
+                $service,
+                $validated['icon'],
+                Service::ICON,
+                config('app.media_disc'),
+                null,
+                true
+            );
         }
 
         return $this->sendSuccess(__('messages.success.service_updated'));

@@ -13,7 +13,16 @@
         }
 
         .icon-style {
-            font-family: DejaVu Sans, sans-serif !important;
+            font-family: 'Arial-unicode-ms', freeserif, sans-serif !important;
+        }
+
+        body.bn-pdf,
+        body.bn-pdf th,
+        body.bn-pdf td,
+        body.bn-pdf b,
+        body.bn-pdf strong {
+            font-family: freeserif, sans-serif !important;
+            font-weight: normal !important;
         }
 
         .text-center {
@@ -75,13 +84,15 @@
     </style>
 </head>
 
-<body>
+<body class="{{ app()->getLocale() === 'bn' ? 'bn-pdf' : '' }}">
     <div>
 
         <table width="100%">
             <tr>
                 <td width="35%" style="line-height: 1; vertical-align: top; padding: 0px;margin: 0px;">
-                    <img src="{{ $companyLogo }}" alt="Company Logo" width="80px" style="margin: 0px;padding: 0px;">
+                    @if (!empty($companyLogo))
+                        <img src="{{ $companyLogo }}" alt="Company Logo" width="80px" style="margin: 0px;padding: 0px;">
+                    @endif
                 </td>
                 <td align="center" style="vertical-align: top;">
                     <h2 style="color: dodgerblue; margin:0; padding:0; line-height:1.2;">
@@ -201,8 +212,24 @@
             </thead>
             <tbody>
                 @foreach ($sale->saleItems as $saleItem)
+                @php
+                    $varName = $saleItem->product?->variationProduct?->variationType?->name;
+                    $packVal = $saleItem->product?->pack_size ?? $saleItem->product?->pack_size_value;
+                    $packUnit = $saleItem->product?->pack_size_unit;
+                    $packLabel = ($packVal !== null && $packVal !== '' && $packUnit)
+                        ? rtrim(rtrim(number_format((float) $packVal, 4, '.', ''), '0'), '.') . ' ' . $packUnit
+                        : null;
+                @endphp
                 <tr>
-                    <td>{{ $saleItem->product->name }} ({{ $saleItem->product->code }})</td>
+                    <td>
+                        <div>{{ $saleItem->product->name }} ({{ $saleItem->product->code }})</div>
+                        @if($varName)
+                            <div style="font-size: 12px; color: #555;">{{ __('messages.pdf.variation') }}: {{ $varName }}</div>
+                        @endif
+                        @if($packLabel)
+                            <div style="font-size: 11px; color: #777;">{{ $packLabel }}</div>
+                        @endif
+                    </td>
                     <td class="icon-style text-center">
                         {{ currencyAlignment(number_format((float) $saleItem->net_unit_price, 2)) }}
                     </td>
@@ -222,7 +249,7 @@
         </table>
 
         <!-- Summary -->
-        <table class="table" style="width: 40%;float:right;">
+        <table class="table" align="right" style="width: 45%; float:right;">
             <tbody>
                 <tr class="border">
                     <td class="border"><strong>{{ __('messages.pdf.order_tax') }}:</strong></td>
@@ -252,8 +279,8 @@
                 @endif
                 <tr>
                     <td><strong>{{ __('messages.pdf.total') }}:</strong></td>
-                    <td class="number-align icon-style">
-                        <b>{{ currencyAlignment(number_format((float) $sale->grand_total, 2)) }}</b>
+                    <td class="number-align icon-style" style="font-size: 15px;">
+                        {{ currencyAlignment(number_format((float) $sale->grand_total, 2)) }}
                     </td>
                 </tr>
             </tbody>

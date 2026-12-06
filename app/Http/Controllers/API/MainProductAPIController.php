@@ -66,6 +66,19 @@ class MainProductAPIController extends AppBaseController
             ]);
         }
 
+        $products->with([
+            'media',
+            'products.media',
+            'products.productCategory',
+            'products.brand',
+            'products.stock',
+            'products.stocks.warehouse',
+            'products.variationProduct.variation',
+            'products.variationProduct.variationType',
+            'variations.variation_types',
+            'variationTypes',
+        ]);
+
         $products = $products->paginate($perPage);
         MainProductResource::usingWithCollection();
 
@@ -76,16 +89,39 @@ class MainProductAPIController extends AppBaseController
     {
         /** @var MainProduct $mainProduct */
         $mainProduct = $this->mainProductRepository->find($id);
+        $mainProduct->loadMissing([
+            'media',
+            'products.media',
+            'products.productCategory',
+            'products.brand',
+            'products.stocks.warehouse',
+            'products.variationProduct.variation',
+            'products.variationProduct.variationType',
+            'variations.variation_types',
+            'variationTypes',
+        ]);
 
         return new MainProductResource($mainProduct);
     }
 
     public function store(CreateMainProductRequest $request)
     {
-        $input = $request->all();
+        $input = $request->except(['tenant_id', 'id']);
+        if (auth()->user()?->tenant_id) {
+            $input['tenant_id'] = auth()->user()->tenant_id;
+        }
+        $input = app(\App\Services\Unit\HishnaPiecesUnitService::class)
+            ->enforcePiecesOnProductInput($input, auth()->user()?->tenant_id);
 
         try {
             DB::beginTransaction();
+
+            if (auth()->user()) {
+                app(\App\Services\Subscription\SubscriptionQuotaService::class)->assertCanCreate(
+                    auth()->user(),
+                    \App\Services\Subscription\SubscriptionQuotaService::RESOURCE_PRODUCTS
+                );
+            }
 
             $productRepo = app(ProductRepository::class);
             $mainProduct = MainProduct::create([
@@ -95,9 +131,12 @@ class MainProductAPIController extends AppBaseController
                 'product_type' => $input['product_type'],
             ]);
 
-            if (isset($input['images']) && !empty($input['images'])) {
+            if (isset($input['images']) && ! empty($input['images'])) {
+                $imageService = app(\App\Services\Media\ImageProcessingService::class);
                 foreach ($input['images'] as $image) {
-                    $product['image_url'] = $mainProduct->addMedia($image)->toMediaCollection(
+                    $product['image_url'] = $imageService->attachToMediaCollection(
+                        $mainProduct,
+                        $image,
                         MainProduct::PATH,
                         config('app.media_disc')
                     );
@@ -106,11 +145,17 @@ class MainProductAPIController extends AppBaseController
 
             $input['main_product_id'] = $mainProduct->id;
             if ($input['product_type'] == 2) {
-                $commonProductInput = Arr::except($input, 'variation_data');
+                $commonProductInput = Arr::except($input, [
+                    'variation_data',
+                    'product_cost',
+                    'product_price',
+                    'showroom_price',
+                    'wholesale_price',
+                ]);
 
                 $variationData = $input['variation_data'];
                 foreach ($variationData as $key => $variation) {
-                    $variation = array_merge($variation, $commonProductInput);
+                    $variation = array_merge($commonProductInput, $variation);
                     $product = $productRepo->storeProduct($variation);
 
                     VariationProduct::create([
@@ -134,8 +179,10 @@ class MainProductAPIController extends AppBaseController
 
     public function update(UpdateMainProductRequest $request, $id): MainProductResource
     {
-        $input = $request->all();
+        $input = $request->except(['tenant_id', 'id']);
         $mainProduct = MainProduct::find($id);
+        $input = app(\App\Services\Unit\HishnaPiecesUnitService::class)
+            ->enforcePiecesOnProductInput($input, $mainProduct?->tenant_id ?? auth()->user()?->tenant_id);
 
         if ($mainProduct->product_type == MainProduct::SINGLE_PRODUCT && Product::where('code', $input['product_code'])->whereNot('main_product_id', $mainProduct->id)->exists()) {
             throw new UnprocessableEntityHttpException(__('validation.unique', ['attribute' => __('messages.pdf.product_code')]));
@@ -148,25 +195,48 @@ class MainProductAPIController extends AppBaseController
         ]);
 
 
-        if (isset($input['images']) && !empty($input['images'])) {
+        if (isset($input['images']) && ! empty($input['images'])) {
+            $imageService = app(\App\Services\Media\ImageProcessingService::class);
             foreach ($input['images'] as $image) {
-                $product['image_url'] = $mainProduct->addMedia($image)->toMediaCollection(
+                $product['image_url'] = $imageService->attachToMediaCollection(
+                    $mainProduct,
+                    $image,
                     MainProduct::PATH,
                     config('app.media_disc')
                 );
             }
         }
 
+        /** @var \App\Services\DynamicForm\DynamicFormConfigurationService $configService */
+        $configService = app(\App\Services\DynamicForm\DynamicFormConfigurationService::class);
+        $storeId = \App\Services\DynamicForm\DynamicFormValidationService::resolveStoreId(
+            $request->filled('store_id') ? (int) $request->input('store_id') : null
+        );
+
         $products = Product::with('variationType')->where('main_product_id', $id)->get();
 
         foreach ($products as $product) {
+            $productInput = $input;
             if ($mainProduct->product_type == MainProduct::VARIATION_PRODUCT) {
-                $input['code'] = $product->code ?? $input['product_code'];
+                $productInput['code'] = $product->code ?? $input['product_code'];
             } else {
-                $input['code'] = $input['product_code'];
+                $productInput['code'] = $input['product_code'];
             }
+
+            $productInput = $configService->preserveHiddenFields('product', $productInput, $product, $storeId);
+            if ($mainProduct->product_type == MainProduct::VARIATION_PRODUCT) {
+                $productInput = Arr::except($productInput, [
+                    'product_cost',
+                    'product_price',
+                    'showroom_price',
+                    'wholesale_price',
+                    'pack_size',
+                    'pack_size_unit',
+                ]);
+            }
+
             $productRepo = app(ProductRepository::class);
-            $product = $productRepo->updateProduct($input, $product->id);
+            $product = $productRepo->updateProduct($productInput, $product->id);
         }
 
         return new MainProductResource($product);

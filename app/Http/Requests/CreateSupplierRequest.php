@@ -2,7 +2,7 @@
 
 namespace App\Http\Requests;
 
-use App\Models\Supplier;
+use App\Services\DynamicForm\DynamicFormValidationService;
 use Illuminate\Foundation\Http\FormRequest;
 
 /**
@@ -23,6 +23,17 @@ class CreateSupplierRequest extends FormRequest
      */
     public function rules(): array
     {
-        return Supplier::rules();
+        /** @var DynamicFormValidationService $validationService */
+        $validationService = app(DynamicFormValidationService::class);
+        $storeId = $this->input('store_id') ? (int) $this->input('store_id') : null;
+
+        return $validationService->getRules('supplier', $storeId);
+    }
+
+    public function messages(): array
+    {
+        $messages['email.unique'] = __('messages.error.email_taken');
+
+        return $messages;
     }
 }

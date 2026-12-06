@@ -66,10 +66,45 @@ class PlanAPIController extends AppBaseController
 
     public function destroy(Plan $plan): JsonResponse
     {
+        return \Illuminate\Support\Facades\DB::transaction(function () use ($plan) {
+            $lockedPlan = Plan::whereKey($plan->id)->lockForUpdate()->first();
+            if (! $lockedPlan) {
+                return $this->sendError('Plan not found.', 404);
+            }
 
-        $this->planRepository->delete($plan->id);
+            $totalSubscriptions = \App\Models\Subscription::where('plan_id', $lockedPlan->id)->count();
+            if ($totalSubscriptions > 0) {
+                $activeSubscriptions = \App\Models\Subscription::where('plan_id', $lockedPlan->id)
+                    ->where('status', \App\Models\Subscription::ACTIVE)
+                    ->count();
 
-        return $this->sendSuccess('Plan deleted successfully');
+                return response()->json([
+                    'success' => false,
+                    'error_code' => 'PLAN_HAS_SUBSCRIPTIONS',
+                    'message' => $activeSubscriptions > 0
+                        ? "Cannot delete plan because {$activeSubscriptions} active subscription(s) reference it. Deactivate the plan instead to preserve subscription history."
+                        : "Cannot delete plan because {$totalSubscriptions} historical subscription record(s) reference it. Deactivate the plan instead to preserve subscription history.",
+                    'active_subscriptions' => $activeSubscriptions,
+                    'total_subscriptions' => $totalSubscriptions,
+                    'can_deactivate' => true,
+                ], 422);
+            }
+
+            if (\App\Models\PrivatePlanOffer::where('plan_id', $lockedPlan->id)->exists()) {
+                return response()->json([
+                    'success' => false,
+                    'error_code' => 'PLAN_HAS_OFFERS',
+                    'message' => 'Cannot delete plan because private plan offers reference it. Deactivate the plan instead.',
+                    'can_deactivate' => true,
+                ], 422);
+            }
+
+            $lockedPlan->limits()?->delete();
+            $lockedPlan->planFeature()?->delete();
+            $this->planRepository->delete($lockedPlan->id);
+
+            return $this->sendSuccess('Plan deleted successfully');
+        });
     }
 
     public function changeDefaultPlan(Plan $plan): JsonResponse
@@ -92,6 +127,60 @@ class PlanAPIController extends AppBaseController
             'roles_permission',
         ];
         return $this->sendResponse($features, 'Plan features retrieved successfully');
+    }
+
+    public function dashboard(): JsonResponse
+    {
+        $totalPlans = Plan::count();
+        $activePlans = Plan::where('is_active', true)->count();
+        $inactivePlans = Plan::where('is_active', false)->count();
+        $publicPlans = Plan::where('is_public', true)->count();
+        $privatePlans = Plan::where('is_public', false)->count();
+
+        $plansWithSubscribers = Plan::whereHas('subscriptions', function ($q) {
+            $q->where('status', Subscription::ACTIVE);
+        })->count();
+
+        $subscriptionsByPlan = Plan::withCount(['subscriptions' => function ($q) {
+            $q->where('status', Subscription::ACTIVE);
+        }])->get()->map(function ($plan) {
+            return [
+                'id' => $plan->id,
+                'name' => $plan->name,
+                'tier' => $plan->tier ?? 'standard',
+                'active_subscribers' => $plan->subscriptions_count,
+            ];
+        });
+
+        $tierCounts = Plan::selectRaw('tier, count(*) as count')
+            ->groupBy('tier')
+            ->pluck('count', 'tier')
+            ->all();
+
+        return $this->sendResponse([
+            'total_plans' => $totalPlans,
+            'active_plans' => $activePlans,
+            'inactive_plans' => $inactivePlans,
+            'public_plans' => $publicPlans,
+            'private_plans' => $privatePlans,
+            'plans_with_subscribers' => $plansWithSubscribers,
+            'active_subscriptions_by_plan' => $subscriptionsByPlan,
+            'tier_breakdown' => $tierCounts,
+        ], 'Plan dashboard statistics retrieved successfully');
+    }
+
+    public function toggleActive(Plan $plan): JsonResponse
+    {
+        $plan->update(['is_active' => ! $plan->is_active]);
+
+        return $this->sendResponse(new PlanResource($plan), 'Plan status updated successfully');
+    }
+
+    public function togglePublic(Plan $plan): JsonResponse
+    {
+        $plan->update(['is_public' => ! $plan->is_public]);
+
+        return $this->sendResponse(new PlanResource($plan), 'Plan visibility updated successfully');
     }
 
     public function changeUserPlan(Request $request)

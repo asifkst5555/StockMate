@@ -55,8 +55,14 @@ class StepAPIController extends AppBaseController
             ]);
 
             if (isset($validated['image']) && !empty($validated['image'])) {
-                $step->clearMediaCollection(Step::IMAGE);
-                $step->addMedia($validated['image'])->toMediaCollection(Step::IMAGE, config('app.media_disc'));
+                app(\App\Services\Media\ImageProcessingService::class)->attachToMediaCollection(
+                    $step,
+                    $validated['image'],
+                    Step::IMAGE,
+                    config('app.media_disc'),
+                    null,
+                    true
+                );
             }
 
             DB::commit();

@@ -127,12 +127,12 @@ class PaystackPaymentController extends AppBaseController
     {
         $reference = $request->query('reference');
         if (empty($reference) || ! is_string($reference)) {
-            return redirect('/app/user/payment-failed?status=false');
+            return redirect('/user/payment-failed?status=false');
         }
 
         $paystackSecret = $this->resolvePaystackSecret();
         if ($paystackSecret === '') {
-            return redirect('/app/user/payment-failed?status=false');
+            return redirect('/user/payment-failed?status=false');
         }
 
         try {
@@ -140,18 +140,18 @@ class PaystackPaymentController extends AppBaseController
             $data = $tranx->data ?? null;
 
             if (empty($tranx->status) || ! is_object($data) || strtolower((string) ($data->status ?? '')) !== 'success') {
-                return redirect('/app/user/payment-failed?status=false');
+                return redirect('/user/payment-failed?status=false');
             }
 
             // Verify returned reference matches requested reference
             $returnedRef = (string) ($data->reference ?? '');
             if ($returnedRef !== '' && $returnedRef !== $reference) {
-                return redirect('/app/user/payment-failed?status=false');
+                return redirect('/user/payment-failed?status=false');
             }
 
             $providerTxId = (string) ($data->id ?? $reference);
             if ($providerTxId === '') {
-                return redirect('/app/user/payment-failed?status=false');
+                return redirect('/user/payment-failed?status=false');
             }
 
             $metaData = (array) ($data->metadata ?? []);
@@ -166,7 +166,7 @@ class PaystackPaymentController extends AppBaseController
             if (! $intent) {
                 Log::warning('Paystack callback rejected: no matching server PaymentIntent.', ['reference' => $reference]);
 
-                return redirect('/app/user/payment-failed?status=false');
+                return redirect('/user/payment-failed?status=false');
             }
 
             $metaUserId = isset($metaData['user_id']) ? (int) $metaData['user_id'] : null;
@@ -185,14 +185,14 @@ class PaystackPaymentController extends AppBaseController
                 'paystack'
             );
 
-            return redirect('/app/user/payment-success?status=true');
+            return redirect('/user/payment-success?status=true');
         } catch (\Throwable $e) {
             Log::warning('Paystack callback verification failed.', [
                 'reference' => $reference,
                 'error' => $e->getMessage(),
             ]);
 
-            return redirect('/app/user/payment-failed?status=false');
+            return redirect('/user/payment-failed?status=false');
         }
     }
 }

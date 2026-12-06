@@ -51,7 +51,9 @@ class BrandRepository extends BaseRepository
             DB::beginTransaction();
             $brand = $this->create($input);
             if (isset($input['image']) && $input['image']) {
-                $media = $brand->addMedia($input['image'])->toMediaCollection(
+                $media = app(\App\Services\Media\ImageProcessingService::class)->attachToMediaCollection(
+                    $brand,
+                    $input['image'],
                     Brand::PATH,
                     config('app.media_disc')
                 );
@@ -71,10 +73,13 @@ class BrandRepository extends BaseRepository
             DB::beginTransaction();
             $brand = $this->update($input, $id);
             if (isset($input['image']) && $input['image']) {
-                $brand->clearMediaCollection(Brand::PATH);
-                $brand['image_url'] = $brand->addMedia($input['image'])->toMediaCollection(
+                $brand['image_url'] = app(\App\Services\Media\ImageProcessingService::class)->attachToMediaCollection(
+                    $brand,
+                    $input['image'],
                     Brand::PATH,
-                    config('app.media_disc')
+                    config('app.media_disc'),
+                    null,
+                    true
                 );
             }
             DB::commit();

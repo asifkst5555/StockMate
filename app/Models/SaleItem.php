@@ -59,9 +59,20 @@ class SaleItem extends BaseModel implements JsonResourceful
 
     public const JSON_API_TYPE = 'sales_items';
 
+    public const PRICE_TYPE_MRP = 'mrp';
+    public const PRICE_TYPE_SHOWROOM = 'showroom';
+    public const PRICE_TYPE_WHOLESALE = 'wholesale';
+    public const VALID_PRICE_TYPES = [
+        self::PRICE_TYPE_MRP,
+        self::PRICE_TYPE_SHOWROOM,
+        self::PRICE_TYPE_WHOLESALE,
+    ];
+
     protected $fillable = [
         'product_id',
+        'price_type',
         'product_price',
+        'product_cost',
         'net_unit_price',
         'tax_type',
         'tax_value',
@@ -76,7 +87,9 @@ class SaleItem extends BaseModel implements JsonResourceful
 
     public static $rules = [
         'product_id' => 'required|exists:products,id',
+        'price_type' => 'nullable|string|in:mrp,showroom,wholesale',
         'product_price' => 'nullable|numeric|min:0',
+        'product_cost' => 'nullable|numeric|min:0',
         'tax_type' => 'nullable|numeric',
         'tax_value' => 'nullable|numeric',
         'tax_amount' => 'nullable|numeric',
@@ -89,7 +102,9 @@ class SaleItem extends BaseModel implements JsonResourceful
     ];
 
     public $casts = [
+        'price_type' => 'string',
         'product_price' => 'double',
+        'product_cost' => 'double',
         'tax_amount' => 'double',
         'tax_value' => 'double',
         'discount_value' => 'double',
@@ -100,12 +115,24 @@ class SaleItem extends BaseModel implements JsonResourceful
 
     public function getSaleUnitAttribute($value): array
     {
-        $saleUnit = Unit::whereId($value)->first();
-        if ($saleUnit) {
-            return $saleUnit->toArray();
+        $tenantId = auth()->user()?->tenant_id;
+        if (! $tenantId && $this->relationLoaded('sale')) {
+            $tenantId = $this->sale?->tenant_id;
+        }
+        if (\App\Services\Unit\HishnaPiecesUnitService::isTargetTenant($tenantId)) {
+            $canonical = app(\App\Services\Unit\HishnaPiecesUnitService::class)
+                ->resolveCanonicalPieceUnit($tenantId);
+
+            return [
+                'id' => $canonical['unit_id'],
+                'name' => $canonical['unit']->name,
+                'short_name' => $canonical['unit']->short_name,
+                'base_unit' => $canonical['base_unit_id'],
+                'is_default' => (bool) $canonical['unit']->is_default,
+            ];
         }
 
-        return [];
+        return Unit::findCachedArray($value) ?? [];
     }
 
     public function prepareLinks(): array
@@ -119,6 +146,7 @@ class SaleItem extends BaseModel implements JsonResourceful
     {
         $fields = [
             'product_id' => $this->product_id,
+            'price_type' => $this->price_type,
             'net_unit_price' => $this->net_unit_price,
             'product_price' => $this->product_price,
             'tax_type' => $this->tax_type,
@@ -131,6 +159,10 @@ class SaleItem extends BaseModel implements JsonResourceful
             'quantity' => $this->quantity,
             'sub_total' => $this->sub_total,
         ];
+
+        if (Product::canViewProductCost()) {
+            $fields['product_cost'] = $this->product_cost;
+        }
 
         return $fields;
     }

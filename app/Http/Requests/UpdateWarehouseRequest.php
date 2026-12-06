@@ -22,8 +22,13 @@ class UpdateWarehouseRequest extends FormRequest
     public function rules(): array
     {
         $rules = Warehouse::rules();
-        $rules['name'] = 'required|unique:warehouses,name,' . $this->route('warehouse') . ',id,tenant_id,' . Auth::user()->tenant_id;
-        $rules['email'] = 'nullable|email|unique:warehouses,email,' . $this->route('warehouse') . ',id,tenant_id,' . Auth::user()->tenant_id;
+        $tenantId = Auth::user()?->tenant_id;
+        $warehouseId = $this->route('warehouse');
+        $rules['name'] = 'required|unique:warehouses,name,' . $warehouseId . ',id,tenant_id,' . $tenantId;
+        $rules['code'] = 'nullable|string|max:50|unique:warehouses,code,' . $warehouseId . ',id,tenant_id,' . $tenantId;
+        $rules['email'] = 'nullable|email|unique:warehouses,email,' . $warehouseId . ',id,tenant_id,' . $tenantId;
+        $rules['pos_enabled'] = ['sometimes', 'boolean'];
+        $rules['status'] = ['sometimes', 'boolean'];
 
         return $rules;
     }

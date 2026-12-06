@@ -146,11 +146,11 @@ class RazorpayPaymentController extends AppBaseController
         try {
             $creds = $this->resolveRazorpayCredentials();
             if ($creds['secret'] === '' || $creds['key'] === '') {
-                return redirect('/app/user/payment-failed?status=false');
+                return redirect('/user/payment-failed?status=false');
             }
 
             if (empty($input['razorpay_payment_id']) || empty($input['razorpay_order_id']) || empty($input['razorpay_signature'])) {
-                return redirect('/app/user/payment-failed?status=false');
+                return redirect('/user/payment-failed?status=false');
             }
 
             $paymentId = (string) $input['razorpay_payment_id'];
@@ -160,7 +160,7 @@ class RazorpayPaymentController extends AppBaseController
             // Constant-time HMAC-SHA256 verification before trusting callback
             $expectedSig = hash_hmac('sha256', $orderId . '|' . $paymentId, $creds['secret']);
             if (! hash_equals($expectedSig, $providedSig)) {
-                return redirect('/app/user/payment-failed?status=false');
+                return redirect('/user/payment-failed?status=false');
             }
 
             [$payment, $razorpayOrder] = $this->fetchRazorpayPaymentAndOrder($creds['key'], $creds['secret'], $paymentId, $orderId);
@@ -171,7 +171,7 @@ class RazorpayPaymentController extends AppBaseController
             $paymentStatus = strtolower((string) ($payment['status'] ?? ''));
 
             if ($paymentOrderId !== $orderId || $fetchedOrderId !== $orderId || $paymentStatus !== 'captured') {
-                return redirect('/app/user/payment-failed?status=false');
+                return redirect('/user/payment-failed?status=false');
             }
 
             // Cross-check provider order amount & currency against payment amount & currency
@@ -181,7 +181,7 @@ class RazorpayPaymentController extends AppBaseController
             $paymentCurrency = strtoupper((string) ($payment['currency'] ?? ''));
 
             if ($orderAmountMinor <= 0 || $paymentAmountMinor !== $orderAmountMinor || $paymentCurrency !== $orderCurrency) {
-                return redirect('/app/user/payment-failed?status=false');
+                return redirect('/user/payment-failed?status=false');
             }
 
             // Read notes strictly from the server-created Razorpay order (never untrusted payment notes)
@@ -200,7 +200,7 @@ class RazorpayPaymentController extends AppBaseController
             if (! $intent) {
                 Log::warning('Razorpay callback rejected: no matching server PaymentIntent.', ['order_id' => $orderId]);
 
-                return redirect('/app/user/payment-failed?status=false');
+                return redirect('/user/payment-failed?status=false');
             }
 
             $orderUserId = isset($orderNotes['user_id']) ? (int) $orderNotes['user_id'] : null;
@@ -220,14 +220,14 @@ class RazorpayPaymentController extends AppBaseController
                 'razorpay'
             );
 
-            return redirect('/app/user/payment-success?status=true');
+            return redirect('/user/payment-success?status=true');
         } catch (\Throwable $e) {
             Log::warning('Razorpay callback verification failed.', [
                 'order_id' => $input['razorpay_order_id'] ?? null,
                 'error' => $e->getMessage(),
             ]);
 
-            return redirect('/app/user/payment-failed?status=false');
+            return redirect('/user/payment-failed?status=false');
         }
     }
 
@@ -235,6 +235,6 @@ class RazorpayPaymentController extends AppBaseController
     {
         // V-06: Public GET failure redirect is strictly read-only (never mutates PaymentIntent state).
         // Authoritative transitions happen via signed webhooks and PaymentIntent TTL expiration.
-        return redirect('/app/user/payment-failed?status=false');
+        return redirect('/user/payment-failed?status=false');
     }
 }

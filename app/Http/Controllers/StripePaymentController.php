@@ -139,7 +139,7 @@ class StripePaymentController extends AppBaseController
 
         $sessionIdParam = $request->query('session_id') ?? $request->input('session_id');
         if (empty($sessionIdParam) || ! is_string($sessionIdParam)) {
-            return redirect('/app/user/payment-failed?status=false');
+            return redirect('/user/payment-failed?status=false');
         }
 
         try {
@@ -149,12 +149,12 @@ class StripePaymentController extends AppBaseController
             $sessionStatus = strtolower((string) ($sessionData->status ?? ''));
 
             if ($sessionID === '' || $sessionID !== $sessionIdParam) {
-                return redirect('/app/user/payment-failed?status=false');
+                return redirect('/user/payment-failed?status=false');
             }
 
             // Strictly require verified Stripe paid & complete status
             if ($paymentStatus !== 'paid' || $sessionStatus !== 'complete') {
-                return redirect('/app/user/payment-failed?status=false');
+                return redirect('/user/payment-failed?status=false');
             }
 
             $metadataObj = $sessionData->metadata ?? null;
@@ -172,7 +172,7 @@ class StripePaymentController extends AppBaseController
             if (! $intent) {
                 Log::warning('Stripe callback rejected: no matching server PaymentIntent.', ['session_id' => $sessionID]);
 
-                return redirect('/app/user/payment-failed?status=false');
+                return redirect('/user/payment-failed?status=false');
             }
 
             $providerUserId = isset($metadata['user_id']) ? (int) $metadata['user_id'] : null;
@@ -199,14 +199,14 @@ class StripePaymentController extends AppBaseController
                 $stripePaymentIntentId !== '' ? $stripePaymentIntentId : null
             );
 
-            return redirect('/app/user/payment-success?status=true');
+            return redirect('/user/payment-success?status=true');
         } catch (\Throwable $e) {
             Log::warning('Stripe callback verification failed.', [
                 'session_id' => $sessionIdParam,
                 'error' => $e->getMessage(),
             ]);
 
-            return redirect('/app/user/payment-failed?status=false');
+            return redirect('/user/payment-failed?status=false');
         }
     }
 
@@ -214,6 +214,6 @@ class StripePaymentController extends AppBaseController
     {
         // V-06: Public GET failure redirect is strictly read-only (never mutates PaymentIntent state).
         // Authoritative transitions happen via signed webhooks and PaymentIntent TTL expiration.
-        return redirect('/app/user/payment-failed?status=false');
+        return redirect('/user/payment-failed?status=false');
     }
 }

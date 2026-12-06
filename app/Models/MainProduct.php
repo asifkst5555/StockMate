@@ -60,7 +60,9 @@ class MainProduct extends Model implements HasMedia, JsonResourceful
 
     public function prepareAttributes(): array
     {
-        $this->load('products');
+        if (! $this->relationLoaded('products')) {
+            $this->load('products');
+        }
         $prices = collect($this->products)->pluck('product_price')->toArray();
         $prices = !empty($prices) ? $prices : [0];
 
@@ -81,7 +83,7 @@ class MainProduct extends Model implements HasMedia, JsonResourceful
         ];
 
         if ($this->product_type == self::VARIATION_PRODUCT) {
-            $fields['variation'] = $this->variations->prepareAttributes();
+            $fields['variation'] = $this->variations?->prepareAttributes();
             $fields['variation_types'] = $this->variationTypes->map(function ($variationType) {
                 return $variationType->only('id', 'name');
             });
@@ -138,21 +140,21 @@ class MainProduct extends Model implements HasMedia, JsonResourceful
      */
     public function getProductUnitName()
     {
-        $productUnit = BaseUnit::whereId($this->product_unit)->first();
+        $productUnit = BaseUnit::findCachedArray($this->product_unit);
         if ($productUnit) {
-            return $productUnit->toArray();
+            return $productUnit;
         }
 
-        $unit = Unit::whereId($this->product_unit)->first();
+        $unit = Unit::findCachedArray($this->product_unit);
         if ($unit) {
-            if ($unit->base_unit) {
-                $baseUnit = BaseUnit::whereId($unit->base_unit)->first();
+            if (! empty($unit['base_unit'])) {
+                $baseUnit = BaseUnit::findCachedArray($unit['base_unit']);
                 if ($baseUnit) {
-                    return $baseUnit->toArray();
+                    return $baseUnit;
                 }
             }
 
-            return $unit->toArray();
+            return $unit;
         }
 
         return '';

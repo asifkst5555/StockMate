@@ -219,8 +219,7 @@ class PurchaseReturnAPIController extends AppBaseController
             Storage::delete('pdf/purchase_return-' . $purchaseReturn->reference_code . '.pdf');
         }
 
-        $companyLogo = getStoreLogo();
-        $companyLogo = (string) Image::make($companyLogo)->encode('data-url');
+        $companyLogo = encodeStoreLogoDataUrl();
 
         $pdfViewPath = getLoginUserLanguage() == 'ar' ? 'pdf.ar.purchase-return-pdf' : 'pdf.purchase-return-pdf';
         

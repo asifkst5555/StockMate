@@ -57,8 +57,14 @@ class WhyChooseUsAPIController extends AppBaseController
             ]);
 
             if (isset($validated['image']) && !empty($validated['image'])) {
-                $whyChooseUs->clearMediaCollection(WhyChooseUs::IMAGE);
-                $whyChooseUs->addMedia($validated['image'])->toMediaCollection(WhyChooseUs::IMAGE, config('app.media_disc'));
+                app(\App\Services\Media\ImageProcessingService::class)->attachToMediaCollection(
+                    $whyChooseUs,
+                    $validated['image'],
+                    WhyChooseUs::IMAGE,
+                    config('app.media_disc'),
+                    null,
+                    true
+                );
             }
 
             DB::commit();

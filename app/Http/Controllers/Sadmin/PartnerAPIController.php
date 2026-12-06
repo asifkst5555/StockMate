@@ -42,7 +42,12 @@ class PartnerAPIController extends AppBaseController
             $partner = Partner::create([
                 'name' => $validated['name'],
             ]);
-            $partner->addMedia($validated['image'])->toMediaCollection(Partner::IMAGE, config('app.media_disc'));
+            app(\App\Services\Media\ImageProcessingService::class)->attachToMediaCollection(
+                $partner,
+                $validated['image'],
+                Partner::IMAGE,
+                config('app.media_disc')
+            );
 
             DB::commit();
 
@@ -78,8 +83,14 @@ class PartnerAPIController extends AppBaseController
                 'name' => $validated['name'],
             ]);
             if (isset($validated['image']) && !empty($validated['image'])) {
-                $partner->clearMediaCollection(Partner::IMAGE);
-                $partner->addMedia($validated['image'])->toMediaCollection(Partner::IMAGE, config('app.media_disc'));
+                app(\App\Services\Media\ImageProcessingService::class)->attachToMediaCollection(
+                    $partner,
+                    $validated['image'],
+                    Partner::IMAGE,
+                    config('app.media_disc'),
+                    null,
+                    true
+                );
             }
 
             DB::commit();

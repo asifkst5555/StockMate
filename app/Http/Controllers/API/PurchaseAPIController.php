@@ -44,32 +44,30 @@ class PurchaseAPIController extends AppBaseController
     public function index(Request $request): PurchaseCollection
     {
         $perPage = getPageSize($request);
-        $search = $request->filter['search'] ?? '';
-        $supplier = (Supplier::where('name', 'LIKE', "%$search%")->get()->count() != 0);
-        $warehouse = (Warehouse::where('name', 'LIKE', "%$search%")->get()->count() != 0);
-        $products = (Product::where('name', 'LIKE', "%$search%")->orWhere('code', 'LIKE', "%$search%")->get()->count() != 0);
+        $search = trim((string) ($request->filter['search'] ?? ''));
         $purchases = $this->purchaseRepository;
-        if ($supplier) {
-            $purchases->whereHas('supplier', function (Builder $q) use ($search, $supplier) {
-                if ($supplier) {
+        if ($search !== '') {
+            $supplier = Supplier::where('name', 'LIKE', "%$search%")->exists();
+            $warehouse = Warehouse::where('name', 'LIKE', "%$search%")->exists();
+            $products = Product::where('name', 'LIKE', "%$search%")->orWhere('code', 'LIKE', "%$search%")->exists();
+            if ($supplier) {
+                $purchases->whereHas('supplier', function (Builder $q) use ($search) {
                     $q->where('name', 'LIKE', "%$search%");
-                }
-            });
-        }
-        if ($warehouse) {
-            $purchases->whereHas('warehouse', function (Builder $q) use ($search, $warehouse) {
-                if ($warehouse) {
-                    $q->where('name', 'LIKE', "%$search%");
-                }
-            });
-        }
-        if ($products) {
-            $purchases->whereHas('purchaseItems', function (Builder $q) use ($search) {
-                $q->whereHas('product', function (Builder $q) use ($search) {
-                    $q->where('name', 'LIKE', "%$search%")
-                        ->orWhere('code', 'LIKE', "%$search%");
                 });
-            });
+            }
+            if ($warehouse) {
+                $purchases->whereHas('warehouse', function (Builder $q) use ($search) {
+                    $q->where('name', 'LIKE', "%$search%");
+                });
+            }
+            if ($products) {
+                $purchases->whereHas('purchaseItems', function (Builder $q) use ($search) {
+                    $q->whereHas('product', function (Builder $q) use ($search) {
+                        $q->where('name', 'LIKE', "%$search%")
+                            ->orWhere('code', 'LIKE', "%$search%");
+                    });
+                });
+            }
         }
 
         if ($request->get('start_date') && $request->get('end_date')) {
@@ -84,6 +82,12 @@ class PurchaseAPIController extends AppBaseController
             $purchases->where('status', $request->get('status'));
         }
 
+        $purchases->with([
+            'supplier',
+            'warehouse',
+            'purchaseItems.product',
+        ]);
+
         $purchases = $purchases->paginate($perPage);
 
         PurchaseResource::usingWithCollection();
@@ -95,6 +99,19 @@ class PurchaseAPIController extends AppBaseController
     {
         $input = $request->all();
         $purchase = $this->purchaseRepository->storePurchase($input);
+
+        app(\App\Services\NotificationService::class)->notify([
+            'tenant_id' => $purchase->tenant_id,
+            'category' => \App\Models\SystemNotification::CATEGORY_PURCHASES,
+            'event_type' => 'purchase_created',
+            'priority' => \App\Models\SystemNotification::PRIORITY_NORMAL,
+            'title' => 'Purchase Recorded',
+            'message' => sprintf('Purchase %s created for %s.', $purchase->reference_code ?? ('#' . $purchase->id), number_format((float) ($purchase->grand_total ?? 0), 2)),
+            'action_url' => '/user/purchases/detail/' . $purchase->id,
+            'entity_type' => 'purchase',
+            'entity_id' => $purchase->id,
+            'required_permission' => 'manage_purchase',
+        ]);
 
         return new PurchaseResource($purchase);
     }
@@ -276,9 +293,7 @@ class PurchaseAPIController extends AppBaseController
             Storage::delete('pdf.purchase-pdf-' . $purchase->reference_code . '.pdf');
         }
 
-        $companyLogo = getStoreLogo();
-
-        $companyLogo = (string) Image::make($companyLogo)->encode('data-url');
+        $companyLogo = encodeStoreLogoDataUrl();
         $purchasePaymentTypeName = $purchase->payment_type ? PaymentMethod::where('id', $purchase->payment_type)->first()->name : "";
         $purchase->payment_type_name = $purchasePaymentTypeName;
         $pdfViewPath = getLoginUserLanguage() == 'ar' ? 'pdf.ar.purchase-pdf' : 'pdf.purchase-pdf';
@@ -316,6 +331,12 @@ class PurchaseAPIController extends AppBaseController
         $purchases = $this->purchaseRepository->whereHas('purchaseItems', function ($q) use ($productId) {
             $q->where('product_id', '=', $productId);
         })->with(['purchaseItems.product', 'supplier']);
+
+        $purchases->with([
+            'supplier',
+            'warehouse',
+            'purchaseItems.product',
+        ]);
 
         $purchases = $purchases->paginate($perPage);
 

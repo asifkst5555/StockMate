@@ -220,4 +220,75 @@ class SadminSettingAPIController extends AppBaseController
 
         return $this->sendSuccess("Test email sent successfully to {$userEmail}");
     }
+
+    public function getTrialSettings(): JsonResponse
+    {
+        $keys = [
+            'trial_self_service_enabled',
+            'trial_admin_assign_enabled',
+            'trial_duration_3_enabled',
+            'trial_duration_5_enabled',
+            'trial_duration_7_enabled',
+            'trial_custom_enabled',
+            'trial_max_custom_days',
+            'trial_requires_plan',
+            'trial_allow_repeat',
+        ];
+
+        $settings = SadminSetting::whereIn('key', $keys)->pluck('value', 'key')->toArray();
+
+        $data = [
+            'trial_self_service_enabled' => isset($settings['trial_self_service_enabled']) ? (bool) $settings['trial_self_service_enabled'] : config('subscription.trial_self_service_enabled', true),
+            'trial_admin_assign_enabled' => isset($settings['trial_admin_assign_enabled']) ? (bool) $settings['trial_admin_assign_enabled'] : config('subscription.trial_admin_assign_enabled', true),
+            'trial_duration_3_enabled'   => isset($settings['trial_duration_3_enabled']) ? (bool) $settings['trial_duration_3_enabled'] : true,
+            'trial_duration_5_enabled'   => isset($settings['trial_duration_5_enabled']) ? (bool) $settings['trial_duration_5_enabled'] : true,
+            'trial_duration_7_enabled'   => isset($settings['trial_duration_7_enabled']) ? (bool) $settings['trial_duration_7_enabled'] : true,
+            'trial_custom_enabled'       => isset($settings['trial_custom_enabled']) ? (bool) $settings['trial_custom_enabled'] : true,
+            'trial_max_custom_days'      => isset($settings['trial_max_custom_days']) ? (int) $settings['trial_max_custom_days'] : config('subscription.max_trial_extension_days', 60),
+            'trial_requires_plan'        => isset($settings['trial_requires_plan']) ? (bool) $settings['trial_requires_plan'] : config('subscription.trial_requires_plan', true),
+            'trial_allow_repeat'         => isset($settings['trial_allow_repeat']) ? (bool) $settings['trial_allow_repeat'] : config('subscription.trial_allow_repeat', false),
+        ];
+
+        return $this->sendResponse($data, 'Trial settings retrieved successfully.');
+    }
+
+    public function updateTrialSettings(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'trial_self_service_enabled' => 'nullable|boolean',
+            'trial_admin_assign_enabled' => 'nullable|boolean',
+            'trial_duration_3_enabled'   => 'nullable|boolean',
+            'trial_duration_5_enabled'   => 'nullable|boolean',
+            'trial_duration_7_enabled'   => 'nullable|boolean',
+            'trial_custom_enabled'       => 'nullable|boolean',
+            'trial_max_custom_days'      => 'nullable|integer|min:1|max:365',
+            'trial_requires_plan'        => 'nullable|boolean',
+            'trial_allow_repeat'         => 'nullable|boolean',
+        ]);
+
+        $selfService = isset($validated['trial_self_service_enabled'])
+            ? (bool) $validated['trial_self_service_enabled']
+            : (bool) (getSadminSettingValue('trial_self_service_enabled', true) ?? config('subscription.trial_self_service_enabled', true));
+
+        if ($selfService) {
+            $d3 = isset($validated['trial_duration_3_enabled']) ? (bool) $validated['trial_duration_3_enabled'] : (bool) (getSadminSettingValue('trial_duration_3_enabled', true) ?? true);
+            $d5 = isset($validated['trial_duration_5_enabled']) ? (bool) $validated['trial_duration_5_enabled'] : (bool) (getSadminSettingValue('trial_duration_5_enabled', true) ?? true);
+            $d7 = isset($validated['trial_duration_7_enabled']) ? (bool) $validated['trial_duration_7_enabled'] : (bool) (getSadminSettingValue('trial_duration_7_enabled', true) ?? true);
+
+            if (! $d3 && ! $d5 && ! $d7) {
+                return $this->sendError('At least one trial duration (3, 5, or 7 days) must remain enabled when customer self-service trials are active.', 422);
+            }
+        }
+
+        foreach ($validated as $key => $value) {
+            if ($value !== null) {
+                SadminSetting::updateOrCreate(
+                    ['key' => $key],
+                    ['value' => is_bool($value) ? ($value ? '1' : '0') : (string) $value]
+                );
+            }
+        }
+
+        return $this->getTrialSettings();
+    }
 }

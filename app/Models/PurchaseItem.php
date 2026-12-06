@@ -104,12 +104,7 @@ class PurchaseItem extends BaseModel implements JsonResourceful
 
     public function getPurchaseUnitAttribute($value)
     {
-        $purchaseUnit = Unit::whereId($value)->first();
-        if ($purchaseUnit) {
-            return $purchaseUnit->toArray();
-        }
-
-        return [];
+        return Unit::findCachedArray($value) ?? [];
     }
 
     public function prepareLinks(): array

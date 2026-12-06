@@ -51,7 +51,12 @@ class TestimonialAPIController extends AppBaseController
                 'name' => $validated['name'],
                 'description' => $validated['description'],
             ]);
-            $testimonial->addMedia($validated['image'])->toMediaCollection(Testimonial::IMAGE, config('app.media_disc'));
+            app(\App\Services\Media\ImageProcessingService::class)->attachToMediaCollection(
+                $testimonial,
+                $validated['image'],
+                Testimonial::IMAGE,
+                config('app.media_disc')
+            );
 
             DB::commit();
 
@@ -91,8 +96,14 @@ class TestimonialAPIController extends AppBaseController
             ]);
 
             if (isset($validated['image']) && !empty($validated['image'])) {
-                $testimonial->clearMediaCollection(Testimonial::IMAGE);
-                $testimonial->addMedia($validated['image'])->toMediaCollection(Testimonial::IMAGE, config('app.media_disc'));
+                app(\App\Services\Media\ImageProcessingService::class)->attachToMediaCollection(
+                    $testimonial,
+                    $validated['image'],
+                    Testimonial::IMAGE,
+                    config('app.media_disc'),
+                    null,
+                    true
+                );
             }
 
             DB::commit();

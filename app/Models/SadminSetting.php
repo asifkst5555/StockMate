@@ -53,6 +53,72 @@ class SadminSetting extends Model implements HasMedia
         'value',
     ];
 
+    public const SECRET_KEYS = [
+        'stripe_secret',
+        'stripe_webhook_secret',
+        'paypal_secret',
+        'paypal_webhook_id',
+        'razorpay_secret',
+        'razorpay_webhook_secret',
+        'paystack_secret',
+    ];
+
+    public static function isSecretKey(string $key): bool
+    {
+        return in_array($key, self::SECRET_KEYS, true);
+    }
+
+    public static function looksLikeEncryptedPayload(?string $value): bool
+    {
+        if (! is_string($value) || $value === '') {
+            return false;
+        }
+        $decoded = json_decode((string) base64_decode($value, true), true);
+
+        return is_array($decoded)
+            && isset($decoded['iv'], $decoded['value'], $decoded['mac'])
+            && is_string($decoded['iv'])
+            && is_string($decoded['value'])
+            && is_string($decoded['mac']);
+    }
+
+    public static function encryptSecret(?string $value): ?string
+    {
+        if ($value === null || $value === '') {
+            return $value;
+        }
+
+        if (self::looksLikeEncryptedPayload($value)) {
+            try {
+                \Illuminate\Support\Facades\Crypt::decryptString($value);
+                return $value;
+            } catch (\Illuminate\Contracts\Encryption\DecryptException $e) {
+                // Re-encrypt if not a valid Laravel payload for current APP_KEY
+            }
+        }
+
+        return \Illuminate\Support\Facades\Crypt::encryptString($value);
+    }
+
+    public static function decryptSecretIfNeeded(?string $value): ?string
+    {
+        if ($value === null || $value === '') {
+            return $value;
+        }
+
+        try {
+            return \Illuminate\Support\Facades\Crypt::decryptString($value);
+        } catch (\Illuminate\Contracts\Encryption\DecryptException $e) {
+            if (self::looksLikeEncryptedPayload($value)) {
+                \Illuminate\Support\Facades\Log::warning('Unable to decrypt gateway secret setting; ignoring invalid ciphertext.');
+                return null;
+            }
+
+            // Legacy plaintext compatibility
+            return $value;
+        }
+    }
+
     public function getLogoAttribute(): string
     {
         /** @var Media $media */

@@ -184,7 +184,7 @@ class User extends Authenticatable implements HasMedia, JsonResourceful, CanRese
 
     public function sendPasswordResetNotification($token)
     {
-        $url = url('/app/reset-password/' . $token);
+        $url = url('/reset-password/' . $token);
 
         $this->notify(new ResetPasswordNotification($url));
     }
@@ -212,5 +212,20 @@ class User extends Authenticatable implements HasMedia, JsonResourceful, CanRese
     public function tenant()
     {
         return $this->belongsTo(MultiTenant::class);
+    }
+
+    public function privateOfferTargets(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(PrivatePlanTarget::class, 'user_id');
+    }
+
+    public function systemNotifications(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(SystemNotification::class, 'user_id');
+    }
+
+    public function subscriptionAuditLogs(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(SubscriptionAuditLog::class, 'user_id');
     }
 }

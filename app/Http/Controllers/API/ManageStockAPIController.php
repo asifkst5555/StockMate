@@ -27,24 +27,49 @@ class ManageStockAPIController extends AppBaseController
     {
         $request->request->remove('filter');
         $perPage = getPageSize($request);
-        $search = $request->get('search');
+        $search = trim((string) $request->get('search', ''));
         $warehouseId = $request->get('warehouse_id');
-        if ($search && $search != 'null') {
-            $stocks = $this->manageStockRepository
-                ->whereHas('warehouse')
-                ->whereHas('product.productCategory',
-                    function ($query) use ($search) {
-                        $query->where('products.code', 'like', '%'.$search.'%')
-                            ->orWhere('products.name', 'like', '%'.$search.'%')
-                            ->orWhere('products.product_cost', 'like', '%'.$search.'%')
-                            ->orWhere('products.product_price', 'like', '%'.$search.'%')
-                            ->orWhere('product_categories.name', 'like', '%'.$search.'%');
-                    })->where('warehouse_id', $warehouseId)->paginate($perPage);
-        } else {
-            $stocks = $this->manageStockRepository
-                ->whereHas('warehouse')
-                ->where('warehouse_id', $warehouseId)->paginate($perPage);
-        }
+
+        $hasWarehouseFilter = ! empty($warehouseId)
+            && ! in_array(strtolower((string) $warehouseId), ['null', 'undefined', 'all'], true);
+        $hasSearchFilter = $search !== '' && strtolower($search) !== 'null';
+
+        $stocks = $this->manageStockRepository
+            ->whereHas('warehouse', function ($query) {})
+            ->with([
+                'warehouse',
+                'product' => function ($query) {
+                    $query->with([
+                        'productCategory',
+                        'brand',
+                        'mainProduct.media',
+                        'media',
+                    ]);
+                },
+            ])
+            ->scopeQuery(function ($query) use ($hasWarehouseFilter, $warehouseId, $hasSearchFilter, $search) {
+                if ($hasWarehouseFilter) {
+                    $query->where('manage_stocks.warehouse_id', (int) $warehouseId);
+                }
+
+                if ($hasSearchFilter) {
+                    $query->whereHas('product', function ($productQuery) use ($search) {
+                        $productQuery->where(function ($subQuery) use ($search) {
+                            $subQuery->where('products.code', 'like', '%' . $search . '%')
+                                ->orWhere('products.name', 'like', '%' . $search . '%')
+                                ->orWhere('products.product_cost', 'like', '%' . $search . '%')
+                                ->orWhere('products.product_price', 'like', '%' . $search . '%')
+                                ->orWhereHas('productCategory', function ($catQuery) use ($search) {
+                                    $catQuery->where('product_categories.name', 'like', '%' . $search . '%');
+                                });
+                        });
+                    });
+                }
+
+                return $query;
+            })
+            ->paginate($perPage);
+
         ManageStockResource::usingWithCollection();
 
         return new ManageStockCollection($stocks);
@@ -53,13 +78,26 @@ class ManageStockAPIController extends AppBaseController
     public function stockMovements(Request $request): JsonResponse
     {
         $perPage = getPageSize($request);
-        $query = StockMovement::with(['warehouse:id,name', 'product:id,name,code', 'user:id,first_name,last_name'])
-            ->latest('id');
+        $query = StockMovement::with([
+            'warehouse:id,name',
+            'product:id,name,code,main_product_id',
+            'product.mainProduct:id,name',
+            'product.variationProduct',
+            'user:id,first_name,last_name',
+        ])->latest('id');
 
         if ($request->filled('warehouse_id')) {
             $query->where('warehouse_id', $request->get('warehouse_id'));
         }
-        if ($request->filled('product_id')) {
+        if ($request->filled('product_ids')) {
+            $ids = is_array($request->get('product_ids'))
+                ? $request->get('product_ids')
+                : explode(',', (string) $request->get('product_ids'));
+            $ids = array_values(array_filter(array_map('intval', $ids), fn ($id) => $id > 0));
+            if (! empty($ids)) {
+                $query->whereIn('product_id', $ids);
+            }
+        } elseif ($request->filled('product_id')) {
             $query->where('product_id', $request->get('product_id'));
         }
         if ($request->filled('type')) {

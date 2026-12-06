@@ -61,21 +61,30 @@ class ProductImport implements ToCollection, WithChunkReading, WithStartRow, Wit
                 $productCategory = ProductCategory::whereName($row[2])->first();
                 $brand = Brand::whereName($row[3])->first();
 
-                $baseUnit = BaseUnit::whereName(strtolower($row[7]))->first();
-
-                if ($baseUnit) {
-                    $productUnitId = $baseUnit->id;
+                $tenantId = auth()->user()?->tenant_id;
+                if (\App\Services\Unit\HishnaPiecesUnitService::isTargetTenant($tenantId)) {
+                    $canonicalPiece = app(\App\Services\Unit\HishnaPiecesUnitService::class)
+                        ->resolveCanonicalPieceUnit($tenantId);
+                    $productUnitId = $canonicalPiece['unit_id'];
+                    $saleUnit = $canonicalPiece['unit'];
+                    $purchaseUnit = $canonicalPiece['unit'];
                 } else {
-                    throw new UnprocessableEntityHttpException('Product unit ' . $row[7] . ' is not found.');
-                }
+                    $baseUnit = BaseUnit::whereName(strtolower($row[7]))->first();
 
-                $saleUnit = Unit::whereName(strtolower($row[8]))->whereBaseUnit($productUnitId)->first();
-                $purchaseUnit = Unit::whereName(strtolower($row[9]))->whereBaseUnit($productUnitId)->first();
-                if (!$saleUnit) {
-                    throw new UnprocessableEntityHttpException('Sale unit ' . $row[8] . ' is not found.');
-                }
-                if (!$purchaseUnit) {
-                    throw new UnprocessableEntityHttpException('Purchase unit ' . $row[9] . ' is not found.');
+                    if ($baseUnit) {
+                        $productUnitId = $baseUnit->id;
+                    } else {
+                        throw new UnprocessableEntityHttpException('Product unit ' . $row[7] . ' is not found.');
+                    }
+
+                    $saleUnit = Unit::whereName(strtolower($row[8]))->whereBaseUnit($productUnitId)->first();
+                    $purchaseUnit = Unit::whereName(strtolower($row[9]))->whereBaseUnit($productUnitId)->first();
+                    if (!$saleUnit) {
+                        throw new UnprocessableEntityHttpException('Sale unit ' . $row[8] . ' is not found.');
+                    }
+                    if (!$purchaseUnit) {
+                        throw new UnprocessableEntityHttpException('Purchase unit ' . $row[9] . ' is not found.');
+                    }
                 }
 
                 if ($productCategory) {
@@ -135,6 +144,8 @@ class ProductImport implements ToCollection, WithChunkReading, WithStartRow, Wit
                     'barcode_symbol' => $barcodeSymbol,
                     'product_cost' => $row[5],
                     'product_price' => $row[6],
+                    'showroom_price' => isset($row[20]) && $row[20] !== '' && is_numeric($row[20]) ? (float) $row[20] : null,
+                    'wholesale_price' => isset($row[21]) && $row[21] !== '' && is_numeric($row[21]) ? (float) $row[21] : null,
                     'product_unit' => $productUnitId,
                     'sale_unit' => !empty($saleUnit) ? $saleUnit->id : null,
                     'purchase_unit' => !empty($purchaseUnit) ? $purchaseUnit->id : null,

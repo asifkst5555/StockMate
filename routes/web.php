@@ -19,17 +19,43 @@ use Illuminate\Support\Facades\Route;
 |
 */
 
-// Route::get('/', function () {
-//     return view('web.app');
-// });
+// Redirect root URL directly to POS login
+Route::get('/', function () {
+    return redirect('/login');
+})->name('home');
 
-Route::any('/app', function () {
+// Root-level React SPA entry & catch-all routes
+Route::any('/login', function () {
     return view('web.app');
 })->name('app');
 
-// Catch-all route for React SPA - handles all /app/* routes
-Route::any('/app/{any}', function () {
+Route::any('/register', function () {
     return view('web.app');
+});
+
+Route::any('/forgot-password', function () {
+    return view('web.app');
+});
+
+Route::any('/reset-password/{any?}', function () {
+    return view('web.app');
+})->where('any', '.*');
+
+Route::any('/user/{any?}', function () {
+    return view('web.app');
+})->where('any', '.*');
+
+Route::any('/admin/{any?}', function () {
+    return view('web.app');
+})->where('any', '.*');
+
+// Backward-compatible redirect from legacy /app/* URLs
+Route::any('/app', function () {
+    return redirect('/login', 301);
+});
+
+Route::any('/app/{any}', function ($any) {
+    return redirect('/' . ltrim($any, '/'), 301);
 })->where('any', '.*');
 
 Route::get('/email/verify/{id}', [AuthController::class, 'emailVerification'])
@@ -39,7 +65,6 @@ Route::get('/email/verify/{id}', [AuthController::class, 'emailVerification'])
 Route::get('/email-verify', [AuthController::class, 'viewEmailVerification'])->name('email-verify');
 
 Route::middleware(['set_language'])->group(function () {
-    Route::any('/', [HomeController::class, 'index'])->name('home');
     Route::get('/faqs', [HomeController::class, 'faqs'])->name('faqs');
     Route::get('/terms-and-conditions', [HomeController::class, 'termsAndConditions'])->name('terms-and-conditions');
     Route::get('/privacy-policy', [HomeController::class, 'privacyPolicy'])->name('privacy-policy');

@@ -1,0 +1,481 @@
+<?php
+
+namespace App\Services\Documents;
+
+use App\Models\Expense;
+use App\Models\Purchase;
+use App\Models\PurchaseReturn;
+use App\Models\Quotation;
+use App\Models\Sale;
+use App\Models\SaleReturn;
+use App\Models\Setting;
+use App\Models\Store;
+use App\Models\Transfer;
+use App\Models\User;
+use Illuminate\Auth\Access\AuthorizationException;
+
+class DocumentDataService
+{
+    /**
+     * Resolve a normalized, tenant-isolated document payload for PDF generation
+     * with branding resolved strictly from the transaction's owning store/tenant.
+     *
+     * @throws AuthorizationException
+     */
+    public function resolve(
+        string $documentType,
+        ?int $documentId,
+        ?array $reportPayload,
+        User $user,
+        ?int $storeId = null
+    ): array {
+        return match ($documentType) {
+            'sale' => $this->buildFromRecord(
+                $this->findTenantScoped(Sale::class, $documentId, $user, ['customer', 'saleItems.product', 'payments']),
+                fn (Sale $r, array $store) => $this->fromSale($r, $store)
+            ),
+            'purchase' => $this->buildFromRecord(
+                $this->findTenantScoped(Purchase::class, $documentId, $user, ['supplier', 'purchaseItems.product']),
+                fn (Purchase $r, array $store) => $this->fromPurchase($r, $store)
+            ),
+            'quotation' => $this->buildFromRecord(
+                $this->findTenantScoped(Quotation::class, $documentId, $user, ['customer', 'quotationItems.product']),
+                fn (Quotation $r, array $store) => $this->fromQuotation($r, $store)
+            ),
+            'sale_return' => $this->buildFromRecord(
+                $this->findTenantScoped(SaleReturn::class, $documentId, $user, ['customer', 'saleReturnItems.product']),
+                fn (SaleReturn $r, array $store) => $this->fromSaleReturn($r, $store)
+            ),
+            'purchase_return' => $this->buildFromRecord(
+                $this->findTenantScoped(PurchaseReturn::class, $documentId, $user, ['supplier', 'purchaseReturnItems.product']),
+                fn (PurchaseReturn $r, array $store) => $this->fromPurchaseReturn($r, $store)
+            ),
+            'transfer' => $this->buildFromRecord(
+                $this->findTenantScoped(Transfer::class, $documentId, $user, ['fromWarehouse', 'toWarehouse', 'transferItems.product']),
+                fn (Transfer $r, array $store) => $this->fromTransfer($r, $store)
+            ),
+            'expense' => $this->buildFromRecord(
+                $this->findTenantScoped(Expense::class, $documentId, $user, ['warehouse', 'expenseCategory']),
+                fn (Expense $r, array $store) => $this->fromExpense($r, $store)
+            ),
+            'report' => $this->fromReportPayload(
+                $reportPayload ?? [],
+                $this->resolveStoreMetaForReport($user, $storeId)
+            ),
+            default => abort(422, 'Unsupported document type.'),
+        };
+    }
+
+    private function buildFromRecord($record, callable $mapper): array
+    {
+        $storeMeta = $this->resolveStoreMeta((string) ($record->tenant_id ?? ''), $record->store_id ?? null);
+        return $mapper($record, $storeMeta);
+    }
+
+    private function findTenantScoped(string $modelClass, ?int $id, User $user, array $with = [])
+    {
+        if (! $id) {
+            abort(422, 'Document ID is required.');
+        }
+
+        $record = $modelClass::with($with)->findOrFail($id);
+
+        if (! $user->hasRole('superadmin') && (string) ($record->tenant_id ?? '') !== (string) ($user->tenant_id ?? '')) {
+            throw new AuthorizationException('Cross-tenant document access is forbidden.');
+        }
+
+        return $record;
+    }
+
+    /**
+     * Resolve branding for report exports, honoring explicit store_id for Super Admin
+     * while enforcing tenant isolation for store users.
+     *
+     * @throws AuthorizationException
+     */
+    private function resolveStoreMetaForReport(User $user, ?int $storeId): array
+    {
+        if ($storeId) {
+            $store = Store::findOrFail($storeId);
+            if (! $user->hasRole('superadmin') && (string) ($store->tenant_id ?? '') !== (string) ($user->tenant_id ?? '')) {
+                throw new AuthorizationException('Cross-tenant store branding access is forbidden.');
+            }
+            return $this->resolveStoreMeta((string) ($store->tenant_id ?? ''), $store->id);
+        }
+
+        return $this->resolveStoreMeta((string) ($user->tenant_id ?? ''), null);
+    }
+
+    /**
+     * Resolve store branding strictly from the owning tenant/store's settings.
+     * Never falls back to another tenant's logo or static session cache.
+     */
+    public function resolveStoreMeta(string $tenantId = '', ?int $storeId = null): array
+    {
+        $resolvedTenantId = $tenantId;
+        $storeModel = null;
+
+        if ($storeId && class_exists(Store::class)) {
+            $storeModel = Store::find($storeId);
+            if ($storeModel && $resolvedTenantId === '') {
+                $resolvedTenantId = (string) ($storeModel->tenant_id ?? '');
+            }
+        } elseif ($resolvedTenantId !== '' && class_exists(Store::class)) {
+            $storeModel = Store::where('tenant_id', $resolvedTenantId)->first();
+        }
+
+        $settings = [];
+        if ($resolvedTenantId !== '' && class_exists(Setting::class)) {
+            $settings = Setting::withoutGlobalScopes()
+                ->where('tenant_id', $resolvedTenantId)
+                ->whereIn('key', [
+                    'company_name',
+                    'store_name',
+                    'store_address',
+                    'address',
+                    'store_phone',
+                    'phone',
+                    'store_email',
+                    'email',
+                    'store_postcode',
+                    'city',
+                    'country',
+                    'website',
+                    'tax_number',
+                    'vat_number',
+                    'store_logo',
+                    'currency',
+                    'currency_symbol',
+                    'notes',
+                    'show_logo_in_receipt',
+                    'show_address',
+                    'show_phone',
+                    'show_email',
+                ])
+                ->pluck('value', 'key')
+                ->all();
+        }
+
+        $showLogo = $storeModel?->show_logo !== null
+            ? (bool) $storeModel->show_logo
+            : (($settings['show_logo_in_receipt'] ?? '1') == '1');
+        $showAddress = $storeModel?->show_address !== null
+            ? (bool) $storeModel->show_address
+            : (($settings['show_address'] ?? '1') == '1');
+        $showContact = $storeModel?->show_contact !== null
+            ? (bool) $storeModel->show_contact
+            : ((($settings['show_phone'] ?? '1') == '1') || (($settings['show_email'] ?? '1') == '1'));
+
+        $rawLogo = trim((string) ($storeModel?->logo_path ?: ($settings['store_logo'] ?? '')));
+        $safeLogo = '';
+        if ($showLogo && $rawLogo !== '' && ! str_contains($rawLogo, '..') && function_exists('encodeStoreLogoDataUrl')) {
+            $safeLogo = encodeStoreLogoDataUrl($rawLogo);
+        }
+
+        $name = trim((string) (
+            $storeModel?->display_name
+            ?: ($settings['company_name'] ?? '')
+            ?: $storeModel?->name
+            ?: ($settings['store_name'] ?? '')
+        ));
+
+        $address = $storeModel
+            ? $storeModel->formattedAddress($settings)
+            : trim((string) ($settings['store_address'] ?? $settings['address'] ?? ''));
+
+        $phone = trim((string) ($storeModel?->phone ?: ($settings['store_phone'] ?? $settings['phone'] ?? '')));
+        $altPhone = trim((string) ($storeModel?->alt_phone ?? ''));
+        $email = trim((string) ($storeModel?->email ?: ($settings['store_email'] ?? $settings['email'] ?? '')));
+        $website = trim((string) ($storeModel?->website ?: ($settings['website'] ?? '')));
+        $taxNumber = trim((string) ($storeModel?->bin_vat_number ?: $storeModel?->tin_number ?: ($settings['vat_number'] ?? $settings['tax_number'] ?? '')));
+        $currencySymbol = trim((string) (
+            $storeModel?->currency?->symbol
+            ?: (! empty($settings['currency']) && class_exists(\App\Models\Currency::class) ? \App\Models\Currency::where('id', $settings['currency'])->value('symbol') : '')
+            ?: ($settings['currency_symbol'] ?? '')
+        ));
+
+        return [
+            'name' => $name !== '' ? $name : 'Store',
+            'address' => $showAddress ? $address : '',
+            'phone' => $showContact ? $phone : '',
+            'alt_phone' => $showContact ? $altPhone : '',
+            'email' => $showContact ? $email : '',
+            'website' => $website,
+            'tax_number' => $taxNumber,
+            'business_registration_number' => trim((string) ($storeModel?->business_registration_number ?? '')),
+            'logo' => $safeLogo,
+            'currency' => $currencySymbol ?: '৳',
+            'header_text' => trim((string) ($storeModel?->invoice_header_text ?? '')),
+            'footer_text' => trim((string) ($storeModel?->invoice_footer_text ?: ($settings['notes'] ?? ''))),
+            'show_logo' => $showLogo,
+            'show_address' => $showAddress,
+            'show_contact' => $showContact,
+            'default_print_format' => $storeModel?->default_print_format ?: 'a4',
+        ];
+    }
+
+    private function fromSale(Sale $sale, array $store): array
+    {
+        $items = $sale->saleItems->map(fn ($item) => [
+            'name' => $item->product?->name ?? 'Item',
+            'sku' => $item->product?->code ?? '',
+            'quantity' => (float) $item->quantity,
+            'unit_price' => (float) $item->product_price,
+            'discount' => (float) ($item->discount_amount ?? 0),
+            'tax' => (float) ($item->tax_amount ?? 0),
+            'subtotal' => (float) $item->sub_total,
+        ])->values()->all();
+
+        $paid = (float) ($sale->paid_amount ?? $sale->payments?->sum('amount') ?? 0);
+
+        return [
+            'title' => 'SALES INVOICE',
+            'reference' => $sale->reference_code ?? ('SA-' . $sale->id),
+            'date' => (string) ($sale->date ?? $sale->created_at?->format('Y-m-d')),
+            'status' => $paid >= (float) $sale->grand_total ? 'Paid' : ($paid > 0 ? 'Partial' : 'Unpaid'),
+            'store' => $store,
+            'party' => $sale->customer ? [
+                'label' => 'Customer',
+                'name' => $sale->customer->name,
+                'phone' => $sale->customer->phone ?? '',
+                'email' => $sale->customer->email ?? '',
+                'address' => $sale->customer->address ?? '',
+            ] : null,
+            'items' => $items,
+            'summary' => [
+                'subtotal' => (float) collect($items)->sum('subtotal'),
+                'discount' => (float) ($sale->discount ?? 0),
+                'tax' => (float) ($sale->tax_amount ?? 0),
+                'shipping' => (float) ($sale->shipping ?? 0),
+                'grandTotal' => (float) $sale->grand_total,
+            ],
+            'payment' => [
+                'paid' => $paid,
+                'due' => max(0, (float) $sale->grand_total - $paid),
+            ],
+            'notes' => $sale->note ?? '',
+        ];
+    }
+
+    private function fromPurchase(Purchase $purchase, array $store): array
+    {
+        $items = $purchase->purchaseItems->map(fn ($item) => [
+            'name' => $item->product?->name ?? 'Item',
+            'sku' => $item->product?->code ?? '',
+            'quantity' => (float) $item->quantity,
+            'unit_price' => (float) $item->product_cost,
+            'discount' => (float) ($item->discount_amount ?? 0),
+            'tax' => (float) ($item->tax_amount ?? 0),
+            'subtotal' => (float) $item->sub_total,
+        ])->values()->all();
+
+        return [
+            'title' => 'PURCHASE ORDER',
+            'reference' => $purchase->reference_code ?? ('PU-' . $purchase->id),
+            'date' => (string) ($purchase->date ?? $purchase->created_at?->format('Y-m-d')),
+            'status' => 'Purchase',
+            'store' => $store,
+            'party' => $purchase->supplier ? [
+                'label' => 'Supplier',
+                'name' => $purchase->supplier->name,
+                'phone' => $purchase->supplier->phone ?? '',
+                'email' => $purchase->supplier->email ?? '',
+                'address' => $purchase->supplier->address ?? '',
+            ] : null,
+            'items' => $items,
+            'summary' => [
+                'subtotal' => (float) collect($items)->sum('subtotal'),
+                'discount' => (float) ($purchase->discount ?? 0),
+                'tax' => (float) ($purchase->tax_amount ?? 0),
+                'shipping' => (float) ($purchase->shipping ?? 0),
+                'grandTotal' => (float) $purchase->grand_total,
+            ],
+            'notes' => $purchase->note ?? '',
+        ];
+    }
+
+    private function fromQuotation(Quotation $quotation, array $store): array
+    {
+        $items = $quotation->quotationItems->map(fn ($item) => [
+            'name' => $item->product?->name ?? 'Item',
+            'sku' => $item->product?->code ?? '',
+            'quantity' => (float) $item->quantity,
+            'unit_price' => (float) $item->product_price,
+            'discount' => (float) ($item->discount_amount ?? 0),
+            'tax' => (float) ($item->tax_amount ?? 0),
+            'subtotal' => (float) $item->sub_total,
+        ])->values()->all();
+
+        return [
+            'title' => 'QUOTATION',
+            'reference' => $quotation->reference_code ?? ('QT-' . $quotation->id),
+            'date' => (string) ($quotation->date ?? $quotation->created_at?->format('Y-m-d')),
+            'status' => 'Quotation',
+            'store' => $store,
+            'party' => $quotation->customer ? [
+                'label' => 'Customer',
+                'name' => $quotation->customer->name,
+                'phone' => $quotation->customer->phone ?? '',
+                'email' => $quotation->customer->email ?? '',
+                'address' => $quotation->customer->address ?? '',
+            ] : null,
+            'items' => $items,
+            'summary' => [
+                'subtotal' => (float) collect($items)->sum('subtotal'),
+                'discount' => (float) ($quotation->discount ?? 0),
+                'tax' => (float) ($quotation->tax_amount ?? 0),
+                'shipping' => (float) ($quotation->shipping ?? 0),
+                'grandTotal' => (float) $quotation->grand_total,
+            ],
+            'notes' => $quotation->note ?? '',
+        ];
+    }
+
+    private function fromSaleReturn(SaleReturn $saleReturn, array $store): array
+    {
+        $items = $saleReturn->saleReturnItems->map(fn ($item) => [
+            'name' => $item->product?->name ?? 'Item',
+            'sku' => $item->product?->code ?? '',
+            'quantity' => (float) $item->quantity,
+            'unit_price' => (float) $item->product_price,
+            'discount' => (float) ($item->discount_amount ?? 0),
+            'tax' => (float) ($item->tax_amount ?? 0),
+            'subtotal' => (float) $item->sub_total,
+        ])->values()->all();
+
+        return [
+            'title' => 'SALES RETURN',
+            'reference' => $saleReturn->reference_code ?? ('SR-' . $saleReturn->id),
+            'date' => (string) ($saleReturn->date ?? $saleReturn->created_at?->format('Y-m-d')),
+            'status' => 'Returned',
+            'store' => $store,
+            'party' => $saleReturn->customer ? [
+                'label' => 'Customer',
+                'name' => $saleReturn->customer->name,
+                'phone' => $saleReturn->customer->phone ?? '',
+            ] : null,
+            'items' => $items,
+            'summary' => [
+                'subtotal' => (float) collect($items)->sum('subtotal'),
+                'discount' => (float) ($saleReturn->discount ?? 0),
+                'tax' => (float) ($saleReturn->tax_amount ?? 0),
+                'shipping' => (float) ($saleReturn->shipping ?? 0),
+                'grandTotal' => (float) $saleReturn->grand_total,
+            ],
+            'notes' => $saleReturn->note ?? '',
+        ];
+    }
+
+    private function fromPurchaseReturn(PurchaseReturn $purchaseReturn, array $store): array
+    {
+        $items = $purchaseReturn->purchaseReturnItems->map(fn ($item) => [
+            'name' => $item->product?->name ?? 'Item',
+            'sku' => $item->product?->code ?? '',
+            'quantity' => (float) $item->quantity,
+            'unit_price' => (float) $item->product_cost,
+            'discount' => (float) ($item->discount_amount ?? 0),
+            'tax' => (float) ($item->tax_amount ?? 0),
+            'subtotal' => (float) $item->sub_total,
+        ])->values()->all();
+
+        return [
+            'title' => 'PURCHASE RETURN',
+            'reference' => $purchaseReturn->reference_code ?? ('PR-' . $purchaseReturn->id),
+            'date' => (string) ($purchaseReturn->date ?? $purchaseReturn->created_at?->format('Y-m-d')),
+            'status' => 'Returned',
+            'store' => $store,
+            'party' => $purchaseReturn->supplier ? [
+                'label' => 'Supplier',
+                'name' => $purchaseReturn->supplier->name,
+                'phone' => $purchaseReturn->supplier->phone ?? '',
+            ] : null,
+            'items' => $items,
+            'summary' => [
+                'subtotal' => (float) collect($items)->sum('subtotal'),
+                'discount' => (float) ($purchaseReturn->discount ?? 0),
+                'tax' => (float) ($purchaseReturn->tax_amount ?? 0),
+                'shipping' => (float) ($purchaseReturn->shipping ?? 0),
+                'grandTotal' => (float) $purchaseReturn->grand_total,
+            ],
+            'notes' => $purchaseReturn->note ?? '',
+        ];
+    }
+
+    private function fromTransfer(Transfer $transfer, array $store): array
+    {
+        $items = $transfer->transferItems->map(fn ($item) => [
+            'name' => $item->product?->name ?? 'Item',
+            'sku' => $item->product?->code ?? '',
+            'quantity' => (float) $item->quantity,
+            'unit_price' => (float) ($item->product_price ?? 0),
+            'discount' => (float) ($item->discount_amount ?? 0),
+            'tax' => (float) ($item->tax_amount ?? 0),
+            'subtotal' => (float) ($item->sub_total ?? 0),
+        ])->values()->all();
+
+        return [
+            'title' => 'WAREHOUSE TRANSFER',
+            'reference' => $transfer->reference_code ?? ('TR-' . $transfer->id),
+            'date' => (string) ($transfer->date ?? $transfer->created_at?->format('Y-m-d')),
+            'status' => 'Transfer',
+            'store' => $store,
+            'party' => [
+                'label' => 'Route',
+                'name' => trim(($transfer->fromWarehouse?->name ?? 'Source') . ' -> ' . ($transfer->toWarehouse?->name ?? 'Destination')),
+            ],
+            'items' => $items,
+            'summary' => [
+                'subtotal' => (float) collect($items)->sum('subtotal'),
+                'discount' => (float) ($transfer->discount ?? 0),
+                'tax' => (float) ($transfer->tax_amount ?? 0),
+                'shipping' => (float) ($transfer->shipping ?? 0),
+                'grandTotal' => (float) ($transfer->grand_total ?? 0),
+            ],
+            'notes' => $transfer->note ?? '',
+        ];
+    }
+
+    private function fromExpense(Expense $expense, array $store): array
+    {
+        return [
+            'title' => 'EXPENSE VOUCHER',
+            'reference' => $expense->reference_code ?? ('EX-' . $expense->id),
+            'date' => (string) ($expense->date ?? $expense->created_at?->format('Y-m-d')),
+            'status' => $expense->expenseCategory?->name ?? 'Expense',
+            'store' => $store,
+            'party' => $expense->warehouse ? [
+                'label' => 'Warehouse',
+                'name' => $expense->warehouse->name,
+            ] : null,
+            'items' => [[
+                'name' => $expense->title ?: ($expense->expenseCategory?->name ?? 'Expense Entry'),
+                'sku' => $expense->reference_code ?? '',
+                'quantity' => 1,
+                'unit_price' => (float) $expense->amount,
+                'discount' => 0,
+                'tax' => 0,
+                'subtotal' => (float) $expense->amount,
+            ]],
+            'summary' => [
+                'subtotal' => (float) $expense->amount,
+                'grandTotal' => (float) $expense->amount,
+            ],
+            'notes' => $expense->details ?? '',
+        ];
+    }
+
+    private function fromReportPayload(array $payload, array $store): array
+    {
+        return [
+            'title' => $payload['title'] ?? 'REPORT',
+            'reference' => $payload['reference'] ?? '',
+            'date' => $payload['date'] ?? now()->format('Y-m-d'),
+            'store' => $store,
+            'filters' => $payload['filters'] ?? [],
+            'columns' => $payload['columns'] ?? [],
+            'rows' => $payload['rows'] ?? [],
+            'summary' => $payload['summary'] ?? [],
+            'notes' => $payload['notes'] ?? '',
+        ];
+    }
+}

@@ -17,6 +17,8 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Spatie\Permission\PermissionRegistrar;
 
 class RoleAPIController extends AppBaseController
 {
@@ -121,11 +123,20 @@ class RoleAPIController extends AppBaseController
             return $this->sendError($e->getMessage(), 403);
         }
 
-        $usersCount = User::withoutGlobalScope('tenant')->role($role->name)->count();
-        if ($role->users->count() > 0 || $usersCount > 0) {
+        if (in_array(strtolower((string) $role->name), [Role::SUPER_ADMIN, Role::ADMIN], true)) {
+            return $this->sendError('Protected system roles cannot be deleted.', 403);
+        }
+
+        $modelHasRolesTable = config('permission.table_names.model_has_roles', 'model_has_roles');
+        $assignedUsersCount = DB::table($modelHasRolesTable)
+            ->where('role_id', $role->id)
+            ->count();
+
+        if ($assignedUsersCount > 0) {
             return $this->sendError(__('messages.error.role_cant_delete', ['role' => $role->display_name]));
         }
         $role->delete();
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
 
         return $this->sendSuccess('Role deleted successfully');
     }

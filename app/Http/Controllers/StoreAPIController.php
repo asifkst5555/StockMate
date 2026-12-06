@@ -65,7 +65,17 @@ class StoreAPIController extends AppBaseController
             return $this->sendError('Store limit reached for your current subscription plan.', 403);
         }
 
-        $input = $request->only(['name']);
+        app(\App\Services\Subscription\SubscriptionQuotaService::class)->assertCanCreate(
+            $user,
+            \App\Services\Subscription\SubscriptionQuotaService::RESOURCE_STORES
+        );
+
+        $input = $request->only(array_merge(['name', 'remove_logo'], Store::PROFILE_FIELDS));
+        if ($request->hasFile('logo')) {
+            $input['logo'] = $request->file('logo');
+        } elseif ($request->hasFile('store_logo')) {
+            $input['store_logo'] = $request->file('store_logo');
+        }
 
         $store = $this->storeRepository->store($input);
 
@@ -77,7 +87,13 @@ class StoreAPIController extends AppBaseController
      */
     private function authorizeStoreAccess(Store $store, bool $requireOwner = false): ?\Illuminate\Http\JsonResponse
     {
-        $userId = auth()->id();
+        /** @var User|null $user */
+        $user = auth()->user();
+        $userId = $user?->id;
+
+        if ($user && $user->hasRole(Role::SUPER_ADMIN)) {
+            return null;
+        }
 
         if ((int) $store->user_id === (int) $userId) {
             return null;

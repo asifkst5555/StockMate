@@ -3,7 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Support\Str;
-use App\Traits\Multitenantable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Auth;
 use App\Traits\HasJsonResourcefulData;
@@ -40,9 +40,34 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
  */
 class Role extends roleModal
 {
-    use HasFactory, HasJsonResourcefulData, BelongsToTenant, Multitenantable;
+    use HasFactory, HasJsonResourcefulData, BelongsToTenant;
 
     protected $table = 'roles';
+
+    protected static function booted()
+    {
+        static::addGlobalScope('tenant', function (Builder $builder) {
+            if (Auth::hasUser()) {
+                $tenantId = Auth::user()->tenant_id;
+                $builder->where(function (Builder $query) use ($tenantId) {
+                    $query->whereNull('roles.tenant_id');
+                    if ($tenantId !== null && $tenantId !== '') {
+                        $query->orWhere('roles.tenant_id', $tenantId);
+                    }
+                });
+            }
+        });
+
+        static::saving(function ($model) {
+            if (
+                Auth::hasUser()
+                && empty($model->tenant_id)
+                && ! in_array(strtolower((string) $model->name), [self::SUPER_ADMIN, self::ADMIN], true)
+            ) {
+                $model->tenant_id = Auth::user()->tenant_id;
+            }
+        });
+    }
 
     const JSON_API_TYPE = 'roles';
 
@@ -88,15 +113,32 @@ class Role extends roleModal
             $assignedPermissions = $this->permissions->keyBy('id');
             $assignedPermissionIds = $assignedPermissions->keys()->all();
 
-            $allChildPermissions = Permission::whereIn('name', function ($query) {
-                $query->select(DB::raw("DISTINCT name"))
-                    ->from('permissions')
-                    ->where('name', 'regexp', '^(edit|create|view|delete)_');
+            $allChildPermissions = Permission::where(function ($query) {
+                $query->where('name', 'like', 'edit_%')
+                    ->orWhere('name', 'like', 'create_%')
+                    ->orWhere('name', 'like', 'view_%')
+                    ->orWhere('name', 'like', 'delete_%');
             })->get()->keyBy('name');
 
-            $managePermissions = $this->permissions->filter(function ($permission) {
-                return Str::startsWith($permission->name, 'manage_');
-            });
+            $assignedManageNames = $this->permissions
+                ->filter(fn ($permission) => Str::startsWith($permission->name, 'manage_'))
+                ->pluck('name')
+                ->all();
+
+            $inferredManageNames = $this->permissions
+                ->map(function ($permission) {
+                    if (preg_match('/^(edit|create|view|delete)_(.+)$/', $permission->name, $matches)) {
+                        return 'manage_' . $matches[2];
+                    }
+
+                    return null;
+                })
+                ->filter()
+                ->all();
+
+            $allManageNames = array_values(array_unique(array_merge($assignedManageNames, $inferredManageNames)));
+
+            $managePermissions = Permission::whereIn('name', $allManageNames)->get();
 
             $groupedPermissions = $managePermissions->map(function ($permission) use ($assignedPermissionIds, $assignedPermissions, $allChildPermissions) {
                 $module = Str::after($permission->name, 'manage_');
@@ -131,11 +173,19 @@ class Role extends roleModal
                     'name' => $permission->name,
                     'display_name' => $permission->display_name,
                     'guard_name' => $permission->guard_name,
+                    'selected' => in_array($permission->id, $assignedPermissionIds),
                     'child_permissions' => $childPermissions->values(),
                 ];
             });
 
             $fields['permissions'] = $groupedPermissions->values();
+            $fields['assigned_permissions'] = $this->permissions->map(function ($perm) {
+                return [
+                    'id' => $perm->id,
+                    'name' => $perm->name,
+                    'display_name' => $perm->display_name,
+                ];
+            })->values();
         }
 
         return $fields;

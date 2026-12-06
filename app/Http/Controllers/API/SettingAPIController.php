@@ -29,6 +29,19 @@ class SettingAPIController extends AppBaseController
         $this->settingRepository = $productRepository;
     }
 
+    private const POS_SETTING_DEFAULTS = [
+        'pos_grid_columns' => '6',
+        'pos_show_product_image' => 'true',
+        'pos_show_product_name' => 'true',
+        'pos_show_product_price' => 'true',
+        'pos_show_stock_badge' => 'true',
+        'pos_show_sku' => 'false',
+        'pos_show_brand' => 'true',
+        'pos_show_category_filter' => 'true',
+        'pos_show_brand_filter' => 'true',
+        'pos_use_default_warehouse' => 'true',
+    ];
+
     private const TENANT_SECRET_KEYS = [
         'stripe_secret',
         'stripe_webhook_secret',
@@ -53,10 +66,22 @@ class SettingAPIController extends AppBaseController
         }
         $settings['store_logo'] = getStoreLogo();
         $settings['store_name'] = getActiveStoreName() ? getActiveStoreName() : ($settings['store_name'] ?? null);
-        $settings['warehouse_name'] = Warehouse::whereId($settings['default_warehouse'])->first()->name ?? '';
+        $settings['click_audio'] = $this->resolveClickAudioUrl($settings['click_audio'] ?? null);
+        $defaultWarehouse = ! empty($settings['default_warehouse'])
+            ? Warehouse::whereId($settings['default_warehouse'])->first(['id', 'name', 'pos_enabled'])
+            : null;
+        $settings['warehouse_name'] = $defaultWarehouse->name ?? '';
+        $settings['default_warehouse_pos_enabled'] = $defaultWarehouse
+            ? ((bool) ($defaultWarehouse->pos_enabled ?? true) ? 'true' : 'false')
+            : 'false';
         $settings['customer_name'] = Customer::whereId($settings['default_customer'])->first()->name ?? '';
         $settings['currency_symbol'] = Currency::whereId($settings['currency'])->first()->symbol ?? '';
         $settings['countries'] = Country::all();
+        foreach (self::POS_SETTING_DEFAULTS as $posKey => $posDefault) {
+            if (! array_key_exists($posKey, $settings) || $settings[$posKey] === null || $settings[$posKey] === '') {
+                $settings[$posKey] = $posDefault;
+            }
+        }
 
         return $this->sendResponse(
             new SettingResource(['type' => 'settings', 'attributes' => $settings]),
@@ -114,16 +139,53 @@ class SettingAPIController extends AppBaseController
             'default_customer',
             'default_warehouse',
             'date_format',
-            'store_name'
+            'store_name',
+            'company_name',
+            'store_address',
+            'address',
+            'store_phone',
+            'phone',
+            'store_email',
+            'email',
+            'website',
+            'tax_number',
+            'vat_number',
+            'notes',
         ];
 
         if (Auth::guard('sanctum')->user() && !Auth::guard('sanctum')->user()->hasRole('superadmin')) {
             $user = Auth::guard('sanctum')->user();
             $settings = Setting::whereIn('key', $keyName)->where('tenant_id', $user->tenant_id)->pluck('value', 'key')->toArray();
-            $settings['warehouse_name'] = Warehouse::whereId($settings['default_warehouse'])->first()->name ?? '';
+            $defaultWarehouse = ! empty($settings['default_warehouse'])
+            ? Warehouse::whereId($settings['default_warehouse'])->first(['id', 'name', 'pos_enabled'])
+            : null;
+        $settings['warehouse_name'] = $defaultWarehouse->name ?? '';
+        $settings['default_warehouse_pos_enabled'] = $defaultWarehouse
+            ? ((bool) ($defaultWarehouse->pos_enabled ?? true) ? 'true' : 'false')
+            : 'false';
             $settings['customer_name'] = Customer::whereId($settings['default_customer'])->first()->name ?? '';
             $settings['currency_symbol'] = Currency::whereId($settings['currency'])->first()->symbol ?? '';
             $settings['store_name'] = getActiveStoreName() ? getActiveStoreName() : ($settings['store_name'] ?? null);
+
+            $activeStore = \App\Models\Store::where('tenant_id', $user->tenant_id)->first();
+            if ($activeStore) {
+                $storeMeta = app(\App\Services\Documents\DocumentDataService::class)->resolveStoreMeta((string) $user->tenant_id, (int) $activeStore->id);
+                $settings['company_name'] = $storeMeta['name'];
+                $settings['store_address'] = $storeMeta['address'];
+                $settings['address'] = $storeMeta['address'];
+                $settings['store_phone'] = $storeMeta['phone'];
+                $settings['phone'] = $storeMeta['phone'];
+                $settings['store_email'] = $storeMeta['email'];
+                $settings['email'] = $storeMeta['email'];
+                $settings['website'] = $storeMeta['website'];
+                $settings['tax_number'] = $storeMeta['tax_number'];
+                $settings['invoice_header_text'] = $storeMeta['header_text'];
+                $settings['invoice_footer_text'] = $storeMeta['footer_text'];
+                $settings['show_logo'] = $storeMeta['show_logo'];
+                $settings['show_address'] = $storeMeta['show_address'];
+                $settings['show_contact'] = $storeMeta['show_contact'];
+                $settings['default_print_format'] = $storeMeta['default_print_format'];
+            }
         }
         if (Auth::guard('sanctum')->user() && Auth::guard('sanctum')->user()->hasRole('superadmin')) {
             $settings['admin_default_currency_symbol'] = getSadminSettingValue('admin_default_currency_symbol');
@@ -184,19 +246,37 @@ class SettingAPIController extends AppBaseController
 
     public function getPosSettings(): JsonResponse
     {
-        $getArray = [
+        $getArray = array_merge([
             'enable_pos_click_audio',
             'click_audio',
             'show_pos_stock_product',
-        ];
+        ], array_keys(self::POS_SETTING_DEFAULTS));
 
         $settings = Setting::whereIn('key', $getArray)->pluck('value', 'key')->toArray();
         $settings['enable_pos_click_audio'] = $settings['enable_pos_click_audio'] ?? false;
         $settings['show_pos_stock_product'] = $settings['show_pos_stock_product'] ?? false;
+        foreach (self::POS_SETTING_DEFAULTS as $posKey => $posDefault) {
+            if (! array_key_exists($posKey, $settings) || $settings[$posKey] === null || $settings[$posKey] === '') {
+                $settings[$posKey] = $posDefault;
+            }
+        }
         if (!isset($settings['click_audio'])) {
             $settings['click_audio'] = asset('images/click_audio.mp3');
             Setting::updateOrCreate(['key' => 'click_audio'], ['value' => $settings['click_audio']]);
+        } else {
+            $settings['click_audio'] = $this->resolveClickAudioUrl($settings['click_audio']);
         }
+
+        $settings['warehouses'] = Warehouse::query()
+            ->orderBy('name')
+            ->get(['id', 'name', 'pos_enabled'])
+            ->map(fn (Warehouse $wh) => [
+                'id' => (int) $wh->id,
+                'name' => $wh->name,
+                'pos_enabled' => (bool) ($wh->pos_enabled ?? true),
+            ])
+            ->values()
+            ->all();
 
         return $this->sendResponse(
             new SettingResource(['type' => 'settings', 'attributes' => $settings]),
@@ -206,15 +286,59 @@ class SettingAPIController extends AppBaseController
 
     public function updatePosSettings(Request $request): JsonResponse
     {
+        $booleanLikeRule = function (string $attribute, mixed $value, \Closure $fail): void {
+            if ($value === null || $value === '') {
+                return;
+            }
+            if (is_bool($value) || in_array($value, [0, 1, '0', '1', 'true', 'false', 'TRUE', 'FALSE'], true)) {
+                return;
+            }
+            $fail("The {$attribute} field must be true or false.");
+        };
+
+        $rules = [
+            'pos_grid_columns' => ['nullable', 'integer', 'in:2,3,4,5,6'],
+            'pos_show_product_image' => ['nullable', $booleanLikeRule],
+            'pos_show_product_name' => ['nullable', $booleanLikeRule],
+            'pos_show_product_price' => ['nullable', $booleanLikeRule],
+            'pos_show_stock_badge' => ['nullable', $booleanLikeRule],
+            'pos_show_sku' => ['nullable', $booleanLikeRule],
+            'pos_show_brand' => ['nullable', $booleanLikeRule],
+            'pos_show_category_filter' => ['nullable', $booleanLikeRule],
+            'pos_show_brand_filter' => ['nullable', $booleanLikeRule],
+            'pos_use_default_warehouse' => ['nullable', $booleanLikeRule],
+            'pos_warehouses' => ['nullable', 'array'],
+            'pos_warehouses.*.id' => ['required_with:pos_warehouses', 'integer', new \App\Rules\TenantExists('warehouses')],
+            'pos_warehouses.*.pos_enabled' => ['required_with:pos_warehouses', 'boolean'],
+        ];
         if ($request->hasFile('click_audio')) {
-            $request->validate([
-                'click_audio' => 'file|mimes:mp3,wav,ogg|mimetypes:audio/mpeg,audio/mp3,audio/wav,audio/x-wav,audio/ogg|max:2048',
-            ]);
+            $rules['click_audio'] = 'file|mimes:mp3,wav,ogg|mimetypes:audio/mpeg,audio/mp3,audio/wav,audio/x-wav,audio/ogg|max:2048';
         }
+        $request->validate($rules);
 
         $input = $request->all();
         $this->settingRepository->updatePosSettings($input);
         return $this->sendSuccess(__('messages.success.pos_settings_updated'));
+    }
+
+    /**
+     * Normalize stale localhost/127.0.0.1 click_audio URLs to the active application URL.
+     */
+    private function resolveClickAudioUrl(?string $value): string
+    {
+        $trimmed = trim((string) $value);
+        if ($trimmed === '') {
+            return asset('images/click_audio.mp3');
+        }
+
+        $parsed = parse_url($trimmed);
+        $host = strtolower((string) ($parsed['host'] ?? ''));
+        if ($host === '127.0.0.1' || $host === 'localhost') {
+            $path = ltrim((string) ($parsed['path'] ?? ''), '/');
+            return asset($path !== '' ? $path : 'images/click_audio.mp3');
+        }
+
+        return $trimmed;
     }
 
     public function getDualScreenSettings(): JsonResponse

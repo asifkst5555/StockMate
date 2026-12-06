@@ -45,6 +45,39 @@ class Unit extends BaseModel
         'base_unit',
     ];
 
+    protected static array $requestUnitCache = [];
+
+    protected static function booted(): void
+    {
+        static::saved(function () {
+            static::$requestUnitCache = [];
+        });
+        static::deleted(function () {
+            static::$requestUnitCache = [];
+        });
+    }
+
+    /**
+     * Resolve a unit row as an array using per-request tenant-scoped memoization.
+     */
+    public static function findCachedArray($id): ?array
+    {
+        if (empty($id)) {
+            return null;
+        }
+
+        $tenantKey = (string) (Auth::user()?->tenant_id ?? '');
+        if (! isset(static::$requestUnitCache[$tenantKey])) {
+            static::$requestUnitCache[$tenantKey] = static::query()
+                ->get()
+                ->keyBy('id')
+                ->map(fn (self $unit) => $unit->toArray())
+                ->all();
+        }
+
+        return static::$requestUnitCache[$tenantKey][$id] ?? null;
+    }
+
     public static function rules(): array
     {
         return [
@@ -79,11 +112,6 @@ class Unit extends BaseModel
      */
     public function getBaseUnitName()
     {
-        $productUnit = BaseUnit::whereId($this->base_unit)->first();
-        if ($productUnit) {
-            return $productUnit->toArray();
-        }
-
-        return '';
+        return BaseUnit::findCachedArray($this->base_unit) ?? '';
     }
 }

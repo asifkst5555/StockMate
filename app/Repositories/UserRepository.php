@@ -67,10 +67,13 @@ class UserRepository extends BaseRepository
             ];
             $user = $this->create($safeUserData);
             if (isset($input['role_id'])) {
-                $user->assignRole((int) $input['role_id']);
+                $assignedRole = Role::withoutGlobalScope('tenant')->findOrFail((int) $input['role_id']);
+                $user->assignRole($assignedRole);
             }
             if (isset($input['image']) && ! empty($input['image'])) {
-                $user->addMedia($input['image'])->toMediaCollection(
+                app(\App\Services\Media\ImageProcessingService::class)->attachToMediaCollection(
+                    $user,
+                    $input['image'],
                     User::PATH,
                     config('app.media_disc')
                 );
@@ -124,13 +127,17 @@ class UserRepository extends BaseRepository
             $user->update($safeUserData);
 
             if (isset($input['role_id'])) {
-                $user->syncRoles([(int) $input['role_id']]);
+                $assignedRole = Role::withoutGlobalScope('tenant')->findOrFail((int) $input['role_id']);
+                $user->syncRoles([$assignedRole]);
             }
             if (isset($input['image']) && $input['image']) {
-                $user->clearMediaCollection(User::PATH);
-                $user['image_url'] = $user->addMedia($input['image'])->toMediaCollection(
+                $user['image_url'] = app(\App\Services\Media\ImageProcessingService::class)->attachToMediaCollection(
+                    $user,
+                    $input['image'],
                     User::PATH,
-                    config('app.media_disc')
+                    config('app.media_disc'),
+                    null,
+                    true
                 );
             }
 
@@ -186,23 +193,14 @@ class UserRepository extends BaseRepository
             $user->update($safeProfileData);
 
             if (! empty($input['image']) && $input['image'] instanceof UploadedFile && $input['image']->isValid()) {
-                $existingMedia = $user->getMedia(User::PATH);
-                $extension = strtolower($input['image']->guessExtension() ?: $input['image']->getClientOriginalExtension() ?: 'jpg');
-                if (! in_array($extension, ['jpg', 'jpeg', 'png', 'webp'], true)) {
-                    $extension = 'jpg';
-                }
-                $safeFileName = 'avatar_' . $user->id . '_' . Str::uuid()->toString() . '.' . $extension;
-
-                $newMedia = $user->addMedia($input['image'])
-                    ->usingName('user_avatar_' . $user->id)
-                    ->usingFileName($safeFileName)
-                    ->toMediaCollection(User::PATH, config('app.media_disc'));
-
-                foreach ($existingMedia as $oldMedia) {
-                    if ($oldMedia->id !== $newMedia->id) {
-                        $oldMedia->delete();
-                    }
-                }
+                app(\App\Services\Media\ImageProcessingService::class)->attachToMediaCollection(
+                    $user,
+                    $input['image'],
+                    User::PATH,
+                    config('app.media_disc'),
+                    null,
+                    true
+                );
             }
             DB::commit();
 

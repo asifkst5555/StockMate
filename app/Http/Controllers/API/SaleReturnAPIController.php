@@ -91,6 +91,19 @@ class SaleReturnAPIController extends AppBaseController
         $input = $request->all();
         $saleReturn = $this->saleReturnRepository->storeSaleReturn($input);
 
+        app(\App\Services\NotificationService::class)->notify([
+            'tenant_id' => $saleReturn->tenant_id,
+            'category' => \App\Models\SystemNotification::CATEGORY_SALES,
+            'event_type' => 'sale_return_created',
+            'priority' => \App\Models\SystemNotification::PRIORITY_HIGH,
+            'title' => 'Sales Return Created',
+            'message' => sprintf('Sales return %s recorded for %s.', $saleReturn->reference_code ?? ('#' . $saleReturn->id), number_format((float) ($saleReturn->grand_total ?? 0), 2)),
+            'action_url' => '/user/sale-return',
+            'entity_type' => 'sale_return',
+            'entity_id' => $saleReturn->id,
+            'required_permission' => 'manage_sale_return',
+        ]);
+
         return new SaleReturnResource($saleReturn);
     }
 
@@ -220,9 +233,7 @@ class SaleReturnAPIController extends AppBaseController
         if (Storage::exists('pdf/sale_return-' . $saleReturn->reference_code . '.pdf')) {
             Storage::delete('pdf/sale_return-' . $saleReturn->reference_code . '.pdf');
         }
-        $companyLogo = getStoreLogo();
-
-        $companyLogo = (string) Image::make($companyLogo)->encode('data-url');
+        $companyLogo = encodeStoreLogoDataUrl();
 
         $taxes = Taxes::where('status', 1)->get();
 

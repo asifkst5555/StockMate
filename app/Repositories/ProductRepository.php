@@ -25,8 +25,12 @@ class ProductRepository extends BaseRepository
     protected $fieldSearchable = [
         'name',
         'code',
+        'product_code',
+        'variationProduct.variationType.name',
         'product_cost',
         'product_price',
+        'showroom_price',
+        'wholesale_price',
         'product_unit',
         'sale_unit',
         'purchase_unit',
@@ -44,6 +48,8 @@ class ProductRepository extends BaseRepository
         'code',
         'product_cost',
         'product_price',
+        'showroom_price',
+        'wholesale_price',
         'product_unit',
         'sale_unit',
         'purchase_unit',
@@ -74,12 +80,38 @@ class ProductRepository extends BaseRepository
     }
 
     /**
+     * Normalize empty optional selling prices to null and default hidden required base prices on create.
+     */
+    private function normalizeOptionalPrices(array $input, bool $isCreate = false): array
+    {
+        foreach (['showroom_price', 'wholesale_price', 'pack_size', 'pack_size_unit'] as $field) {
+            if (array_key_exists($field, $input) && ($input[$field] === '' || $input[$field] === null)) {
+                $input[$field] = null;
+            }
+        }
+        if (array_key_exists('pack_size', $input) && $input['pack_size'] === null) {
+            $input['pack_size_unit'] = null;
+        }
+
+        if ($isCreate) {
+            foreach (['product_cost', 'product_price'] as $requiredField) {
+                if (! array_key_exists($requiredField, $input) || $input[$requiredField] === '' || $input[$requiredField] === null) {
+                    $input[$requiredField] = 0;
+                }
+            }
+        }
+
+        return $input;
+    }
+
+    /**
      * @return LengthAwarePaginator|Collection|mixed
      */
     public function storeProduct($input)
     {
         try {
             DB::beginTransaction();
+            $input = $this->normalizeOptionalPrices($input, true);
             $product = $this->create($input);
             $reference_code = 'PR_' . $product->id;
             $this->generateBarcode($input, $reference_code);
@@ -214,6 +246,7 @@ class ProductRepository extends BaseRepository
     {
         try {
             DB::beginTransaction();
+            $input = $this->normalizeOptionalPrices($input);
             $input['expiry_date'] = $input['expiry_date'] ?? null;
             // Phase B (BAR-05): Never overwrite an existing product_code with SKU when omitted
             if (empty($input['product_code'])) {

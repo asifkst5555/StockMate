@@ -6,11 +6,15 @@ use App\Http\Controllers\StoreAPIController;
 use App\Http\Controllers\API\HoldAPIController;
 use App\Http\Controllers\API\RoleAPIController;
 use App\Http\Controllers\API\SaleAPIController;
+use App\Http\Controllers\API\UniversalDocumentController;
+use App\Http\Controllers\API\UniversalReportController;
 use App\Http\Controllers\API\SecureFileController;
 use App\Http\Controllers\API\UnitAPIController;
 use App\Http\Controllers\API\UserAPIController;
 use App\Http\Controllers\API\BrandAPIController;
 use App\Http\Controllers\API\TaxesAPIController;
+use App\Http\Controllers\API\CustomReportAPIController;
+use App\Http\Controllers\API\ImportJobAPIController;
 use App\Http\Controllers\API\ReportAPIController;
 use App\Http\Controllers\PaypalPaymentController;
 use App\Http\Controllers\PaymentWebhookController;
@@ -29,6 +33,8 @@ use App\Http\Controllers\MailTemplateAPIController;
 use App\Http\Controllers\PaystackPaymentController;
 use App\Http\Controllers\RazorpayPaymentController;
 use App\Http\Controllers\API\DashboardAPIController;
+use App\Http\Controllers\API\StoreDashboardController;
+use App\Http\Controllers\API\FormFieldSettingController;
 use App\Http\Controllers\API\QuotationAPIController;
 use App\Http\Controllers\API\VariationAPIController;
 use App\Http\Controllers\API\WarehouseAPIController;
@@ -45,6 +51,7 @@ use App\Http\Controllers\Sadmin\CurrencyAPIController;
 use App\Http\Controllers\Sadmin\LanguageAPIController;
 use App\Http\Controllers\API\SalesPaymentAPIController;
 use App\Http\Controllers\API\SubscriptionAPIController;
+use App\Http\Controllers\API\CustomerSubscriptionPortalController;
 use App\Http\Controllers\API\PurchaseReturnAPIController;
 use App\Http\Controllers\API\ExpenseCategoryAPIController;
 use App\Http\Controllers\API\ProductCategoryAPIController;
@@ -68,17 +75,43 @@ Route::get('languages', [LanguageAPIController::class, 'index']);
 
 Route::middleware(['auth:sanctum', 'verified', 'active_user'])->group(function () {
     Route::post('logout', [AuthController::class, 'logout']);
-    Route::get('subscriptions', [SubscriptionAPIController::class, 'index']);
-    Route::get('plans', [SubscriptionAPIController::class, 'getPlans']);
-    Route::get('current-plan', [SubscriptionAPIController::class, 'getCurrentPlan']);
-    Route::get('compare/{plan}', [SubscriptionAPIController::class, 'getComparePlans']);
-    Route::get('subscription/payment-methods', [SubscriptionAPIController::class, 'getPaymentMethods']);
-    Route::post('subscription', [SubscriptionAPIController::class, 'createSubscription']);
 
-    Route::post('stripe/generate-session', [StripePaymentController::class, 'generateSession'])->name('stripe-generate-session');
-    Route::post('paypal/generate-session', [PaypalPaymentController::class, 'generateSession'])->name('paypal-generate-session');
-    Route::post('razorpay/generate-session', [RazorpayPaymentController::class, 'generateSession'])->name('razorpay-generate-session');
-    Route::post('paystack/generate-session', [PaystackPaymentController::class, 'generateSession'])->name('paystack-generate-session');
+    // Global In-App Notification Center & Preferences (strictly scoped to auth user & tenant)
+    Route::get('notifications', [\App\Http\Controllers\API\NotificationAPIController::class, 'index']);
+    Route::get('notifications/unread-count', [\App\Http\Controllers\API\NotificationAPIController::class, 'unreadCount']);
+    Route::patch('notifications/{id}/read', [\App\Http\Controllers\API\NotificationAPIController::class, 'markAsRead'])->whereNumber('id');
+    Route::post('notifications/mark-all-read', [\App\Http\Controllers\API\NotificationAPIController::class, 'markAllRead']);
+    Route::delete('notifications/{id}', [\App\Http\Controllers\API\NotificationAPIController::class, 'destroy'])->whereNumber('id');
+    Route::delete('notifications', [\App\Http\Controllers\API\NotificationAPIController::class, 'clearAll']);
+    Route::get('notification-preferences', [\App\Http\Controllers\API\NotificationAPIController::class, 'getPreferences']);
+    Route::put('notification-preferences', [\App\Http\Controllers\API\NotificationAPIController::class, 'updatePreferences']);
+    Route::middleware('subscription_owner')->group(function () {
+        Route::get('subscriptions', [SubscriptionAPIController::class, 'index']);
+        Route::get('subscriptions/{subscription}/attachment', [SubscriptionAPIController::class, 'downloadAttachment'])->name('subscription.attachment');
+        Route::get('plans', [SubscriptionAPIController::class, 'getPlans']);
+        Route::get('current-plan', [SubscriptionAPIController::class, 'getCurrentPlan']);
+        Route::get('compare/{plan}', [SubscriptionAPIController::class, 'getComparePlans']);
+        Route::get('subscription/payment-methods', [SubscriptionAPIController::class, 'getPaymentMethods']);
+        Route::post('subscription', [SubscriptionAPIController::class, 'createSubscription']);
+        Route::post('stripe/generate-session', [StripePaymentController::class, 'generateSession'])->name('stripe-generate-session');
+        Route::post('paypal/generate-session', [PaypalPaymentController::class, 'generateSession'])->name('paypal-generate-session');
+        Route::post('razorpay/generate-session', [RazorpayPaymentController::class, 'generateSession'])->name('razorpay-generate-session');
+        Route::post('paystack/generate-session', [PaystackPaymentController::class, 'generateSession'])->name('paystack-generate-session');
+    });
+
+    // ─── Phase 4: Customer Subscription Portal ───────────────────────────────
+    Route::prefix('account')->middleware('subscription_owner')->group(function () {
+        Route::get('subscription', [CustomerSubscriptionPortalController::class, 'currentSubscription']);
+        Route::get('subscription/usage', [CustomerSubscriptionPortalController::class, 'usageMetrics']);
+        Route::get('subscription/plans', [CustomerSubscriptionPortalController::class, 'publicPlanCatalog']);
+        Route::post('subscription/validate-offer', [CustomerSubscriptionPortalController::class, 'validateOffer']);
+        Route::post('subscription/redeem-offer', [CustomerSubscriptionPortalController::class, 'redeemOffer']);
+        Route::get('subscription/trial-options', [CustomerSubscriptionPortalController::class, 'trialOptions']);
+        Route::post('subscription/start-trial', [CustomerSubscriptionPortalController::class, 'startTrial']);
+        Route::get('subscription/history', [CustomerSubscriptionPortalController::class, 'subscriptionHistory']);
+        Route::get('subscription/payments', [CustomerSubscriptionPortalController::class, 'paymentHistory']);
+    });
+    // ─────────────────────────────────────────────────────────────────────────
 
     Route::middleware(['check_subscription'])->group(function () {
         Route::resource('stores', StoreAPIController::class);
@@ -113,12 +146,27 @@ Route::middleware(['auth:sanctum', 'verified', 'active_user'])->group(function (
             Route::get('top-customers', [DashboardAPIController::class, 'getTopCustomer']);
             Route::get('stock-alerts', [DashboardAPIController::class, 'stockAlerts']);
         });
+
+        // Store Dashboard & Customization (Super Admin or authorized store manager with manage_dashboard or manage_setting)
+        Route::middleware('role_or_permission:superadmin|manage_dashboard|manage_setting')->group(function () {
+            Route::get('dashboard-store-config', [StoreDashboardController::class, 'getDashboardConfig']);
+            Route::get('dashboard-customization', [StoreDashboardController::class, 'getCustomizationData']);
+            Route::post('dashboard-customization/banner', [StoreDashboardController::class, 'saveBanner']);
+            Route::post('dashboard-customization/categories', [StoreDashboardController::class, 'storeCategory']);
+            Route::post('dashboard-customization/categories/{id}', [StoreDashboardController::class, 'updateCategory']);
+            Route::delete('dashboard-customization/categories/{id}', [StoreDashboardController::class, 'deleteCategory']);
+            Route::post('dashboard-customization/categories/{id}/toggle-status', [StoreDashboardController::class, 'toggleCategoryStatus']);
+            Route::post('dashboard-customization/categories/reorder', [StoreDashboardController::class, 'reorderCategories']);
+        });
         // get all permission
         Route::get('/permissions', [PermissionController::class, 'getPermissions'])->name('get-permissions');
 
         // roles route (fine-grained backend permission & plan_feature enforcement)
         Route::middleware(['permission:create_roles|manage_roles', 'plan_feature:roles_permission'])->group(function () {
             Route::post('roles', [RoleAPIController::class, 'store']);
+        });
+        Route::middleware(['permission:view_roles|manage_roles|create_users|edit_users|manage_users', 'plan_feature:roles_permission'])->group(function () {
+            Route::get('roles', [RoleAPIController::class, 'index']);
         });
         Route::middleware(['permission:view_roles|manage_roles', 'plan_feature:roles_permission'])->group(function () {
             Route::get('roles/{role}', [RoleAPIController::class, 'show'])->name('roles.show');
@@ -130,7 +178,6 @@ Route::middleware(['auth:sanctum', 'verified', 'active_user'])->group(function (
         Route::middleware(['permission:delete_roles|manage_roles', 'plan_feature:roles_permission'])->group(function () {
             Route::delete('roles/{role}', [RoleAPIController::class, 'destroy']);
         });
-        Route::get('roles', [RoleAPIController::class, 'index']);
 
         // product category route (B2-01: plan_feature:inventory_management)
         Route::middleware(['permission:manage_product_categories', 'plan_feature:inventory_management'])->group(function () {
@@ -148,20 +195,21 @@ Route::middleware(['auth:sanctum', 'verified', 'active_user'])->group(function (
         Route::get('currencies', [CurrencyAPIController::class, 'index']);
 
         // warehouses route (B2-01: plan_feature:inventory_management)
-        Route::middleware(['permission:view_warehouses|manage_warehouses|manage_reports', 'plan_feature:inventory_management'])->group(function () {
+        Route::middleware(['permission:view_warehouses|manage_warehouses|manage_reports|manage_products|manage_purchase|manage_sale|manage_pos_screen|manage_transfers|manage_adjustments|manage_quotations', 'plan_feature:inventory_management'])->group(function () {
             Route::resource('warehouses', WarehouseAPIController::class)->only(['index', 'show']);
             Route::get('warehouse-details/{id}', [WarehouseAPIController::class, 'warehouseDetails']);
+            Route::get('warehouse-overview/{id}', [WarehouseAPIController::class, 'warehouseOverview']);
         });
         Route::middleware(['permission:create_warehouses|manage_warehouses', 'plan_feature:inventory_management'])->group(function () {
             Route::resource('warehouses', WarehouseAPIController::class)->only(['store']);
         });
         Route::middleware(['permission:edit_warehouses|manage_warehouses', 'plan_feature:inventory_management'])->group(function () {
             Route::resource('warehouses', WarehouseAPIController::class)->only(['edit', 'update']);
+            Route::post('warehouses/{id}/toggle-status', [WarehouseAPIController::class, 'toggleStatus']);
         });
         Route::middleware(['permission:delete_warehouses|manage_warehouses', 'plan_feature:inventory_management'])->group(function () {
             Route::resource('warehouses', WarehouseAPIController::class)->only(['destroy']);
         });
-        Route::get('warehouses', [WarehouseAPIController::class, 'index']);
 
         // units route (B2-01: plan_feature:inventory_management, B5-06 & B5-07)
         Route::middleware(['permission:view_units|manage_units|manage_products|manage_purchase|manage_sale', 'plan_feature:inventory_management'])->group(function () {
@@ -186,12 +234,27 @@ Route::middleware(['auth:sanctum', 'verified', 'active_user'])->group(function (
         Route::middleware(['permission:create_products|manage_products', 'plan_feature:inventory_management'])->group(function () {
             Route::resource('products', ProductAPIController::class)->only(['store']);
             Route::resource('main-products', MainProductAPIController::class)->only(['store']);
+            Route::post('main-products/{mainProduct}/variations', [ProductAPIController::class, 'addVariation']);
+            Route::post('main-products/{mainProduct}/variations/bulk', [ProductAPIController::class, 'bulkAddVariations']);
             Route::post('import-products', [ProductAPIController::class, 'importProducts']);
+            Route::get('import-products/active', [ProductAPIController::class, 'getActiveImport']);
+            Route::get('import-products/history', [ProductAPIController::class, 'getImportHistory']);
+            Route::get('import-products/{id}/status', [ProductAPIController::class, 'getImportStatus']);
+            Route::post('import-products/{id}/cancel', [ProductAPIController::class, 'cancelImport']);
+            Route::get('import-products/{id}/errors', [ProductAPIController::class, 'getImportErrors']);
+            Route::get('import-products/{id}/export-errors', [ProductAPIController::class, 'exportFailedRowsCsv']);
+            Route::post('warehouse-stock-import/preview', [ProductAPIController::class, 'previewWarehouseStockImport']);
         });
         Route::middleware(['permission:edit_products|manage_products', 'plan_feature:inventory_management'])->group(function () {
             Route::resource('products', ProductAPIController::class)->only(['edit', 'update']);
             Route::resource('main-products', MainProductAPIController::class)->only(['edit', 'update']);
+            Route::get('main-products/{mainProduct}/conversion-preview', [ProductAPIController::class, 'conversionPreview']);
+            Route::post('main-products/{mainProduct}/convert-to-variable', [ProductAPIController::class, 'convertToVariable']);
+            Route::post('products/bulk-variation-status', [ProductAPIController::class, 'bulkVariationStatus']);
+            Route::post('products/{product}/variation', [ProductAPIController::class, 'updateVariation']);
+            Route::patch('products/{product}/archive', [ProductAPIController::class, 'toggleVariationArchive']);
             Route::post('products/{product}', [ProductAPIController::class, 'update']);
+            Route::patch('products/{product}/quick-prices', [ProductAPIController::class, 'quickUpdatePrices']);
             Route::post('main-products/{product}', [MainProductAPIController::class, 'update']);
             Route::delete('products-image-delete/{mediaId}', [ProductAPIController::class, 'productImageDelete'])->name('products-image-delete');
         });
@@ -299,6 +362,13 @@ Route::middleware(['auth:sanctum', 'verified', 'active_user'])->group(function (
             Route::get('sale-info/{sale}', [SaleAPIController::class, 'saleInfo'])->name('sale-info');
             Route::get('sales/{sale}/payments', [SalesPaymentAPIController::class, 'getAllPayments']);
         });
+        Route::post('documents/pdf', [UniversalDocumentController::class, 'generatePdf'])->name('documents.pdf');
+        Route::post('reports/preview', [UniversalReportController::class, 'preview'])->name('reports.preview');
+        Route::post('reports/export', [UniversalReportController::class, 'export'])->name('reports.export');
+        Route::get('reports/templates', [UniversalReportController::class, 'listTemplates'])->name('reports.templates.index');
+        Route::post('reports/templates', [UniversalReportController::class, 'saveTemplate'])->name('reports.templates.store');
+        Route::put('reports/templates/{id}', [UniversalReportController::class, 'updateTemplate'])->name('reports.templates.update');
+        Route::delete('reports/templates/{id}', [UniversalReportController::class, 'deleteTemplate'])->name('reports.templates.destroy');
 
         Route::middleware(['permission:manage_pos_screen|manage_sale', 'plan_feature:pos_management'])->group(function () {
             Route::resource('holds', HoldAPIController::class);
@@ -388,6 +458,16 @@ Route::middleware(['auth:sanctum', 'verified', 'active_user'])->group(function (
             Route::post('payment-methods/status-change/{payment_method}', [PaymentMethodAPIController::class, 'changeStatus']);
         });
 
+        // Dynamic Form Field Settings (Super Admin or authorized Store Admin with manage_setting)
+        Route::middleware('role_or_permission:superadmin|manage_setting')->group(function () {
+            Route::get('form-field-settings/forms', [FormFieldSettingController::class, 'getForms']);
+            Route::get('form-field-settings', [FormFieldSettingController::class, 'getConfiguration']);
+            Route::post('form-field-settings', [FormFieldSettingController::class, 'saveConfiguration']);
+            Route::post('form-field-settings/reset', [FormFieldSettingController::class, 'resetConfiguration']);
+        });
+
+        Route::get('form-field-settings/config', [FormFieldSettingController::class, 'getConfiguration']);
+
         Route::get('payment-methods', [PaymentMethodAPIController::class, 'index']);
 
         Route::middleware(['permission:manage_sms_apis', 'plan_feature:sms_support'])->group(function () {
@@ -422,6 +502,7 @@ Route::middleware(['auth:sanctum', 'verified', 'active_user'])->group(function (
         });
         Route::middleware(['permission:create_adjustments|manage_adjustments', 'plan_feature:adjustments'])->group(function () {
             Route::resource('adjustments', AdjustmentAPIController::class)->only(['store']);
+            Route::post('warehouse-stock-import/apply', [ProductAPIController::class, 'applyWarehouseStockImport']);
         });
         Route::middleware(['permission:edit_adjustments|manage_adjustments', 'plan_feature:adjustments'])->group(function () {
             Route::resource('adjustments', AdjustmentAPIController::class)->only(['edit', 'update']);
@@ -460,6 +541,7 @@ Route::middleware(['auth:sanctum', 'verified', 'active_user'])->group(function (
         // Reports (protected with backward-compatible report/dashboard/POS permissions + plan_feature:reports)
         Route::middleware(['permission:manage_reports|manage_dashboard|manage_pos_screen', 'plan_feature:reports'])->group(function () {
             Route::get('warehouse-report', [WarehouseAPIController::class, 'warehouseReport'])->name('report-warehouse');
+            Route::get('warehouse-inventory-valuation', [WarehouseAPIController::class, 'inventoryValuation'])->name('report-warehouse-inventory-valuation');
             Route::get('sales-report-excel', [ReportAPIController::class, 'getWarehouseSaleReportExcel'])->name('report-getSaleReportExcel');
             Route::get('purchases-report-excel', [ReportAPIController::class, 'getWarehousePurchaseReportExcel']);
             Route::get('sales-return-report-excel', [ReportAPIController::class, 'getWarehouseSaleReturnReportExcel'])->name('report-getSaleReturnReportExcel');
@@ -500,6 +582,34 @@ Route::middleware(['auth:sanctum', 'verified', 'active_user'])->group(function (
             Route::get('get-product-sale-return-report-excel', [ReportAPIController::class, 'getSaleReturnProductReportExport']);
             Route::get('get-product-purchase-return-report-excel', [ReportAPIController::class, 'getPurchaseReturnProductReportExport']);
             Route::get('get-product-count', [ReportAPIController::class, 'getProductQuantity']);
+
+            // Phase 4B-4 Custom Data Export, Custom Report Builder, Templates & Schedules
+            Route::get('custom-reports/modules', [CustomReportAPIController::class, 'modules']);
+            Route::post('custom-reports/preview', [CustomReportAPIController::class, 'preview']);
+            Route::post('custom-reports/export', [CustomReportAPIController::class, 'export']);
+            Route::get('custom-reports/exports', [CustomReportAPIController::class, 'listExports']);
+            Route::get('custom-reports/exports/{id}', [CustomReportAPIController::class, 'exportStatus']);
+            Route::get('custom-reports/exports/{id}/download', [CustomReportAPIController::class, 'downloadExport']);
+            Route::get('custom-reports/templates', [CustomReportAPIController::class, 'listTemplates']);
+            Route::post('custom-reports/templates', [CustomReportAPIController::class, 'createTemplate']);
+            Route::put('custom-reports/templates/{id}', [CustomReportAPIController::class, 'updateTemplate']);
+            Route::post('custom-reports/templates/{id}/duplicate', [CustomReportAPIController::class, 'duplicateTemplate']);
+            Route::delete('custom-reports/templates/{id}', [CustomReportAPIController::class, 'deleteTemplate']);
+            Route::get('custom-reports/schedules', [CustomReportAPIController::class, 'listSchedules']);
+            Route::post('custom-reports/schedules', [CustomReportAPIController::class, 'createSchedule']);
+            Route::delete('custom-reports/schedules/{id}', [CustomReportAPIController::class, 'deleteSchedule']);
+
+            // Phase 4B-5 Unified Import Wizard API
+            Route::get('import-jobs/modules', [ImportJobAPIController::class, 'modules']);
+            Route::get('import-jobs', [ImportJobAPIController::class, 'index']);
+            Route::post('import-jobs', [ImportJobAPIController::class, 'store']);
+            Route::post('import-jobs/{id}/preview', [ImportJobAPIController::class, 'preview']);
+            Route::post('import-jobs/{id}/process', [ImportJobAPIController::class, 'process']);
+            Route::get('import-jobs/{id}', [ImportJobAPIController::class, 'show']);
+            Route::get('import-jobs/{id}/errors', [ImportJobAPIController::class, 'errors']);
+            Route::get('import-jobs/{id}/failed-csv', [ImportJobAPIController::class, 'failedCsv']);
+            Route::get('import-jobs/{id}/reconcile', [ImportJobAPIController::class, 'reconcile']);
+            Route::post('import-jobs/{id}/rollback', [ImportJobAPIController::class, 'rollback']);
         });
 
         Route::get('config', [UserAPIController::class, 'config']);

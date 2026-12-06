@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import ReactECharts from 'echarts-for-react';
+import { echarts, ReactEChartsCore } from '../../shared/echartsPieCore';
 import './DashboardCharts.css';
 
 const CHART_COLORS = ['#F47716', '#092B48', '#FDBA74', '#94A3B8', '#FF8A00'];
@@ -155,8 +155,9 @@ const TopSellingProductChart = ({ yearTopProduct }) => {
       <div className="stockmate-pie-chart__divider" />
 
       <div className="stockmate-pie-chart__canvas">
-        <ReactECharts
+        <ReactEChartsCore
           ref={chartRef}
+          echarts={echarts}
           option={option}
           notMerge={true}
           style={{ height: '100%', width: '100%' }}

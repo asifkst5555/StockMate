@@ -1,4 +1,5 @@
 const mix = require('laravel-mix');
+const webpack = require('webpack');
 
 /*
  |--------------------------------------------------------------------------
@@ -29,6 +30,12 @@ mix.webpackConfig({
         publicPath: '/',
         chunkFilename: 'js/chunks/[name].[contenthash:8].js',
     },
+    plugins: [
+        new webpack.IgnorePlugin({
+            resourceRegExp: /^\.\/locale$/,
+            contextRegExp: /moment$/,
+        }),
+    ],
 }).react();
 
 mix.js('resources/pos/src/index.js', 'public/js/app.js').version();

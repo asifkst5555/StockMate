@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Button, Card, Col, Row } from "react-bootstrap";
-import ReactECharts from "echarts-for-react";
+import { echarts, ReactEChartsCore } from "../../../shared/echartsPieCore";
 import apiConfig from "../../../config/apiConfig";
 import Spinner from "../../../shared/components/loaders/Spinner";
 
@@ -118,7 +118,8 @@ const PlanDistributionChart = () => {
                         ) : (
                             <Row className="g-4 align-items-center">
                                 <Col lg={6} xs={12}>
-                                    <ReactECharts
+                                    <ReactEChartsCore
+                                        echarts={echarts}
                                         option={option}
                                         style={{ height: "260px", width: "100%" }}
                                     />

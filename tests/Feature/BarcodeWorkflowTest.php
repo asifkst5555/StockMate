@@ -56,6 +56,8 @@ class BarcodeWorkflowTest extends TestCase
     {
         parent::setUp();
 
+        Storage::fake(app(BarcodeService::class)->storageDisk());
+
         $this->token = Str::lower(Str::random(8));
         $this->tenantAId = 'phb_tA_' . $this->token;
         $this->tenantBId = 'phb_tB_' . $this->token;

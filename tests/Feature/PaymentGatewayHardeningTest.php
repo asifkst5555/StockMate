@@ -460,7 +460,7 @@ class PaymentGatewayHardeningTest extends TestCase
 
         // 1. Missing capture resource rejected even if order status is COMPLETED
         $nextCapture = ['id' => $orderId, 'status' => 'COMPLETED', 'purchase_units' => [['reference_id' => $intent->reference]]];
-        $this->get('/paypal/paypal-success?token=' . $orderId)->assertRedirect('/app/user/payment-failed?status=false');
+        $this->get('/paypal/paypal-success?token=' . $orderId)->assertRedirect('/user/payment-failed?status=false');
 
         // 2. 1-cent amount tampering (98.99 vs 99.00) rejected (no 0.01 float tolerance!)
         $nextCapture = [
@@ -471,11 +471,11 @@ class PaymentGatewayHardeningTest extends TestCase
                 'payments' => ['captures' => [['id' => $captureId, 'status' => 'COMPLETED', 'amount' => ['value' => '98.99', 'currency_code' => 'USD']]]],
             ]],
         ];
-        $this->get('/paypal/paypal-success?token=' . $orderId)->assertRedirect('/app/user/payment-failed?status=false');
+        $this->get('/paypal/paypal-success?token=' . $orderId)->assertRedirect('/user/payment-failed?status=false');
 
         // 3. Currency mismatch rejected
         $nextCapture['purchase_units'][0]['payments']['captures'][0]['amount'] = ['value' => '99.00', 'currency_code' => 'EUR'];
-        $this->get('/paypal/paypal-success?token=' . $orderId)->assertRedirect('/app/user/payment-failed?status=false');
+        $this->get('/paypal/paypal-success?token=' . $orderId)->assertRedirect('/user/payment-failed?status=false');
 
         // 4. Unknown provider reference (no server intent) rejected
         $nextCapture = [
@@ -486,7 +486,7 @@ class PaymentGatewayHardeningTest extends TestCase
                 'payments' => ['captures' => [['id' => 'CAP_UNK', 'status' => 'COMPLETED', 'amount' => ['value' => '99.00', 'currency_code' => 'USD']]]],
             ]],
         ];
-        $this->get('/paypal/paypal-success?token=PP_UNKNOWN_' . $this->token)->assertRedirect('/app/user/payment-failed?status=false');
+        $this->get('/paypal/paypal-success?token=PP_UNKNOWN_' . $this->token)->assertRedirect('/user/payment-failed?status=false');
 
         // 5. Expired intent rejected
         $expiredOrderId = 'PP_EXP_' . $this->token;
@@ -499,7 +499,7 @@ class PaymentGatewayHardeningTest extends TestCase
                 'payments' => ['captures' => [['id' => 'CAP_EXP_' . $this->token, 'status' => 'COMPLETED', 'amount' => ['value' => '99.00', 'currency_code' => 'USD']]]],
             ]],
         ];
-        $this->get('/paypal/paypal-success?token=' . $expiredOrderId)->assertRedirect('/app/user/payment-failed?status=false');
+        $this->get('/paypal/paypal-success?token=' . $expiredOrderId)->assertRedirect('/user/payment-failed?status=false');
         $this->assertSame(PaymentIntent::STATUS_EXPIRED, $expiredIntent->fresh()->status);
 
         // 6. Valid COMPLETED capture activates subscription
@@ -511,12 +511,12 @@ class PaymentGatewayHardeningTest extends TestCase
                 'payments' => ['captures' => [['id' => $captureId, 'status' => 'COMPLETED', 'amount' => ['value' => '99.00', 'currency_code' => 'USD']]]],
             ]],
         ];
-        $this->get('/paypal/paypal-success?token=' . $orderId)->assertRedirect('/app/user/payment-success?status=true');
+        $this->get('/paypal/paypal-success?token=' . $orderId)->assertRedirect('/user/payment-success?status=true');
         $this->assertCount(1, Subscription::where('user_id', $this->adminA->id)->where('status', Subscription::ACTIVE)->get());
         $this->assertSame(PaymentIntent::STATUS_PAID, $intent->fresh()->status);
 
         // 7. Duplicate/replay callback is idempotent (still 1 subscription, 1 transaction)
-        $this->get('/paypal/paypal-success?token=' . $orderId)->assertRedirect('/app/user/payment-success?status=true');
+        $this->get('/paypal/paypal-success?token=' . $orderId)->assertRedirect('/user/payment-success?status=true');
         $this->assertCount(1, Subscription::where('user_id', $this->adminA->id)->get());
         $this->assertCount(1, Transaction::withoutGlobalScope('tenant')->where('transaction_id', $captureId)->get());
     }
@@ -553,7 +553,7 @@ class PaymentGatewayHardeningTest extends TestCase
             ['id' => $orderId, 'amount' => 9900, 'currency' => 'USD', 'notes' => ['intent_ref' => $intent->reference, 'user_id' => $this->adminA->id, 'plan_id' => $this->paidPlan->id]],
         ];
         $this->post('/razorpay/success', ['razorpay_order_id' => $orderId, 'razorpay_payment_id' => $paymentId, 'razorpay_signature' => $sig])
-            ->assertRedirect('/app/user/payment-failed?status=false');
+            ->assertRedirect('/user/payment-failed?status=false');
 
         // 2. Wrong user in order notes rejected
         $nextPair = [
@@ -561,12 +561,12 @@ class PaymentGatewayHardeningTest extends TestCase
             ['id' => $orderId, 'amount' => 9900, 'currency' => 'USD', 'notes' => ['intent_ref' => $intent->reference, 'user_id' => $this->adminB->id, 'plan_id' => $this->paidPlan->id]],
         ];
         $this->post('/razorpay/success', ['razorpay_order_id' => $orderId, 'razorpay_payment_id' => $paymentId, 'razorpay_signature' => $sig])
-            ->assertRedirect('/app/user/payment-failed?status=false');
+            ->assertRedirect('/user/payment-failed?status=false');
 
         // 3. Wrong plan in order notes rejected
         $nextPair[1]['notes'] = ['intent_ref' => $intent->reference, 'user_id' => $this->adminA->id, 'plan_id' => $this->altPlan->id];
         $this->post('/razorpay/success', ['razorpay_order_id' => $orderId, 'razorpay_payment_id' => $paymentId, 'razorpay_signature' => $sig])
-            ->assertRedirect('/app/user/payment-failed?status=false');
+            ->assertRedirect('/user/payment-failed?status=false');
 
         // 4. Non-captured status ('authorized') rejected
         $nextPair = [
@@ -574,7 +574,7 @@ class PaymentGatewayHardeningTest extends TestCase
             ['id' => $orderId, 'amount' => 9900, 'currency' => 'USD', 'notes' => ['intent_ref' => $intent->reference, 'user_id' => $this->adminA->id, 'plan_id' => $this->paidPlan->id]],
         ];
         $this->post('/razorpay/success', ['razorpay_order_id' => $orderId, 'razorpay_payment_id' => $paymentId, 'razorpay_signature' => $sig])
-            ->assertRedirect('/app/user/payment-failed?status=false');
+            ->assertRedirect('/user/payment-failed?status=false');
 
         // 5. Untrusted tampered payment.notes ignored when order.notes are valid -> activates adminA (NOT adminB!)
         $nextPair = [
@@ -594,14 +594,14 @@ class PaymentGatewayHardeningTest extends TestCase
             ],
         ];
         $this->post('/razorpay/success', ['razorpay_order_id' => $orderId, 'razorpay_payment_id' => $paymentId, 'razorpay_signature' => $sig])
-            ->assertRedirect('/app/user/payment-success?status=true');
+            ->assertRedirect('/user/payment-success?status=true');
 
         $this->assertCount(1, Subscription::where('user_id', $this->adminA->id)->where('plan_id', $this->paidPlan->id)->where('status', Subscription::ACTIVE)->get());
         $this->assertCount(0, Subscription::where('user_id', $this->adminB->id)->get());
 
         // 6. Replay is idempotent
         $this->post('/razorpay/success', ['razorpay_order_id' => $orderId, 'razorpay_payment_id' => $paymentId, 'razorpay_signature' => $sig])
-            ->assertRedirect('/app/user/payment-success?status=true');
+            ->assertRedirect('/user/payment-success?status=true');
         $this->assertCount(1, Subscription::where('user_id', $this->adminA->id)->get());
     }
 
@@ -633,24 +633,24 @@ class PaymentGatewayHardeningTest extends TestCase
             'status' => true,
             'data' => (object) ['id' => 'ps_tx_1_' . $this->token, 'reference' => 'different_ref', 'status' => 'success', 'amount' => 9900, 'currency' => 'USD', 'metadata' => ['intent_ref' => $ref]],
         ];
-        $this->get('/paystack/payment-success?reference=' . $ref)->assertRedirect('/app/user/payment-failed?status=false');
+        $this->get('/paystack/payment-success?reference=' . $ref)->assertRedirect('/user/payment-failed?status=false');
 
         // 2. Amount tampered rejected
         $nextVerify = (object) [
             'status' => true,
             'data' => (object) ['id' => 'ps_tx_2_' . $this->token, 'reference' => $ref, 'status' => 'success', 'amount' => 500, 'currency' => 'USD', 'metadata' => ['intent_ref' => $ref]],
         ];
-        $this->get('/paystack/payment-success?reference=' . $ref)->assertRedirect('/app/user/payment-failed?status=false');
+        $this->get('/paystack/payment-success?reference=' . $ref)->assertRedirect('/user/payment-failed?status=false');
 
         // 3. Currency mismatch rejected
         $nextVerify->data->amount = 9900;
         $nextVerify->data->currency = 'NGN';
-        $this->get('/paystack/payment-success?reference=' . $ref)->assertRedirect('/app/user/payment-failed?status=false');
+        $this->get('/paystack/payment-success?reference=' . $ref)->assertRedirect('/user/payment-failed?status=false');
 
         // 4. Wrong user rejected
         $nextVerify->data->currency = 'USD';
         $nextVerify->data->metadata = ['intent_ref' => $ref, 'user_id' => $this->adminB->id, 'plan_id' => $this->paidPlan->id];
-        $this->get('/paystack/payment-success?reference=' . $ref)->assertRedirect('/app/user/payment-failed?status=false');
+        $this->get('/paystack/payment-success?reference=' . $ref)->assertRedirect('/user/payment-failed?status=false');
 
         // 5. Valid success activates subscription
         $txId = 'ps_tx_ok_' . $this->token;
@@ -665,11 +665,11 @@ class PaymentGatewayHardeningTest extends TestCase
                 'metadata' => ['intent_ref' => $ref, 'user_id' => $this->adminA->id, 'plan_id' => $this->paidPlan->id],
             ],
         ];
-        $this->get('/paystack/payment-success?reference=' . $ref)->assertRedirect('/app/user/payment-success?status=true');
+        $this->get('/paystack/payment-success?reference=' . $ref)->assertRedirect('/user/payment-success?status=true');
         $this->assertCount(1, Subscription::where('user_id', $this->adminA->id)->where('status', Subscription::ACTIVE)->get());
 
         // 6. Duplicate/replay callback is idempotent
-        $this->get('/paystack/payment-success?reference=' . $ref)->assertRedirect('/app/user/payment-success?status=true');
+        $this->get('/paystack/payment-success?reference=' . $ref)->assertRedirect('/user/payment-success?status=true');
         $this->assertCount(1, Subscription::where('user_id', $this->adminA->id)->get());
         $this->assertCount(1, Transaction::withoutGlobalScope('tenant')->where('transaction_id', $txId)->get());
     }

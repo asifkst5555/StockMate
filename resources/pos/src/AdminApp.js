@@ -1,9 +1,10 @@
-import React, { useEffect } from "react";
+import React, { Suspense, useEffect } from "react";
 import { Route, Navigate, Routes } from "react-router-dom";
 import { ROLES, Tokens } from "./constants";
 import { ProtectedRoute } from "./shared/sharedMethod";
 import { route } from "./routes";
 import TopProgressBar from "./shared/components/loaders/TopProgressBar";
+import ChunkErrorBoundary from "./shared/components/ChunkErrorBoundary";
 import { useSelector } from "react-redux";
 import SubscriptionAccountGuard from "./components/subscription-portal/SubscriptionAccountGuard";
 
@@ -51,7 +52,9 @@ function AdminApp(props) {
     const routes = config && prepareRoutes(config);
 
     return (
-        <Routes>
+        <ChunkErrorBoundary>
+            <Suspense fallback={<TopProgressBar isLoading={true} />}>
+                <Routes>
             {routes.map((route, index) => {
                 return route.ele ? (
                     <Route
@@ -76,7 +79,9 @@ function AdminApp(props) {
                 ) : null;
             })}
             <Route path="*" element={<Navigate replace to={"/login"} />} />
-        </Routes>
+                </Routes>
+            </Suspense>
+        </ChunkErrorBoundary>
     );
 }
 

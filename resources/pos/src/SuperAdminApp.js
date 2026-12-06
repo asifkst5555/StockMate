@@ -1,9 +1,11 @@
-import React, { useEffect } from "react";
+import React, { Suspense, useEffect } from "react";
 import { Route, Navigate, Routes } from "react-router-dom";
 import { ROLES, Tokens } from "./constants";
 import { ProtectedRoute } from "./shared/sharedMethod";
-import { adminRoute } from "./routes";
+import { adminRoute } from "./adminRoutes";
 import { useSelector } from "react-redux";
+import TopProgressBar from "./shared/components/loaders/TopProgressBar";
+import ChunkErrorBoundary from "./shared/components/ChunkErrorBoundary";
 
 function SuperAdminApp() {
     const token = localStorage.getItem(Tokens.ADMIN);
@@ -16,7 +18,9 @@ function SuperAdminApp() {
     }, [loginUser]);
 
     return (
-        <Routes>
+        <ChunkErrorBoundary>
+            <Suspense fallback={<TopProgressBar isLoading={true} />}>
+                <Routes>
             {adminRoute.map((route, index) => {
                 return route.ele ? (
                     <Route
@@ -36,7 +40,9 @@ function SuperAdminApp() {
                 ) : null;
             })}
             <Route path="*" element={<Navigate replace to={"/login"} />} />
-        </Routes>
+                </Routes>
+            </Suspense>
+        </ChunkErrorBoundary>
     );
 }
 

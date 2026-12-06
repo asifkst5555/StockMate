@@ -1,5 +1,6 @@
+import { lazy } from "react";
 import { Navigate } from "react-router-dom";
-import Dashboard from "./components/dashboard/Dashboard";
+const Dashboard = lazy(() => import(/* webpackChunkName: "dashboard" */ "./components/dashboard/Dashboard"));
 import Brands from "./components/brands/Brands";
 import Currencies from "./components/currency/Currencies";
 import Warehouses from "./components/warehouse/Warehouses";
@@ -28,7 +29,7 @@ import ProductDetail from "./components/product/ProductDetail";
 import Settings from "./components/settings/Settings";
 import DashboardCustomization from "./components/dashboardCustomization/DashboardCustomization";
 import FormFieldSetting from "./components/formFieldSetting/FormFieldSetting";
-import StoreBackup from "./components/store_backup/StoreBackup";
+const StoreBackup = lazy(() => import(/* webpackChunkName: "store-backup" */ "./components/store_backup/StoreBackup"));
 import ExpenseCategory from "./components/expense-category/ExpenseCategory";
 import Expenses from "./components/expense/Expenses";
 import CreateExpense from "./components/expense/CreateExpense";
@@ -51,12 +52,12 @@ import PurchaseReturn from "./components/purchaseReturn/PurchaseReturn";
 import CreatePurchaseReturn from "./components/purchaseReturn/CreatePurchaseReturn";
 import EditPurchaseReturn from "./components/purchaseReturn/EditPurchaseReturn";
 import PurchaseReturnDetails from "./components/purchaseReturn/PurchaseReturnDetails";
-import WarehouseReport from "./components/report/warehouseReport/WarehouseReport";
-import SaleReport from "./components/report/saleReport/SaleReport";
-import StockReport from "./components/report/stockReport/StockReport";
-import StockDetails from "./components/report/stockReport/StockDetails";
-import TopSellingProductsReport from "./components/report/topSellingReport/TopSellingProductsReport";
-import PurchaseReport from "./components/report/purchaseReport/PurchaseReport";
+const WarehouseReport = lazy(() => import(/* webpackChunkName: "reports" */ "./components/report/warehouseReport/WarehouseReport"));
+const SaleReport = lazy(() => import(/* webpackChunkName: "reports" */ "./components/report/saleReport/SaleReport"));
+const StockReport = lazy(() => import(/* webpackChunkName: "reports" */ "./components/report/stockReport/StockReport"));
+const StockDetails = lazy(() => import(/* webpackChunkName: "reports" */ "./components/report/stockReport/StockDetails"));
+const TopSellingProductsReport = lazy(() => import(/* webpackChunkName: "reports" */ "./components/report/topSellingReport/TopSellingProductsReport"));
+const PurchaseReport = lazy(() => import(/* webpackChunkName: "reports" */ "./components/report/purchaseReport/PurchaseReport"));
 import PrintBarcode from "./components/printBarcode/PrintBarcode";
 import { Permissions } from "./constants";
 import Role from "./components/roles/Role";
@@ -66,79 +67,46 @@ import Adjustments from "./components/adjustments/Adjustments";
 import CreateAdjustment from "./components/adjustments/CreateAdjustment";
 import EditAdjustMent from "./components/adjustments/EditAdjustMent";
 import WarehouseDetail from "./components/warehouse/WarehouseDetail";
-import ProductQuantityReport from "./components/report/productQuantityReport/ProductQuantityReport";
-import ImportWizardPage from "./components/importExport/ImportWizardPage";
-import CustomExportPage from "./components/importExport/CustomExportPage";
-import CustomReportBuilderPage from "./components/importExport/CustomReportBuilderPage";
+const ProductQuantityReport = lazy(() => import(/* webpackChunkName: "reports" */ "./components/report/productQuantityReport/ProductQuantityReport"));
+const ImportWizardPage = lazy(() => import(/* webpackChunkName: "import-export" */ "./components/importExport/ImportWizardPage"));
+const CustomExportPage = lazy(() => import(/* webpackChunkName: "import-export" */ "./components/importExport/CustomExportPage"));
+const CustomReportBuilderPage = lazy(() => import(/* webpackChunkName: "reports" */ "./components/importExport/CustomReportBuilderPage"));
 import Transfers from "./components/transfers/Transfers";
 import EditTransfer from "./components/transfers/EditTransfer";
 import CreateTransfer from "./components/transfers/CreateTransfer";
 import Prefixes from "./components/settings/Prefixes";
-import SuppliersReport from "./components/report/supplier-report/SuppliersReport";
-import SupplierReportDetails from "./components/report/supplier-report/SupplierReportDetails";
-import EmailTemplates from "./components/Email-templates/EmailTemplates";
-import EditEmailTemplate from "./components/Email-templates/EditEmailTemplate";
+const SuppliersReport = lazy(() => import(/* webpackChunkName: "reports" */ "./components/report/supplier-report/SuppliersReport"));
+const SupplierReportDetails = lazy(() => import(/* webpackChunkName: "reports" */ "./components/report/supplier-report/SupplierReportDetails"));
+const EmailTemplates = lazy(() => import(/* webpackChunkName: "email-templates" */ "./components/Email-templates/EmailTemplates"));
+const EditEmailTemplate = lazy(() => import(/* webpackChunkName: "email-templates" */ "./components/Email-templates/EditEmailTemplate"));
 import Quotations from "./components/quotations/Quotations";
 import CreateQuotation from "./components/quotations/CreateQuotation";
 import EditQuotation from "./components/quotations/EditQuotation";
 import CreateQuotationSale from "./components/quotations/CreateQuotationSale";
 import QuotationDetails from "./components/quotations/QuotationDetails";
-import MailSettings from "./components/admin/AdminSettings/MailSettings";
+const MailSettings = lazy(() => import(/* webpackChunkName: "superadmin-settings" */ "./components/admin/AdminSettings/MailSettings"));
 import SmsTemplates from "./components/sms-templates/SmsTemplates";
 import EditSmsTemplate from "./components/sms-templates/EditSmsTemplate";
-import BestCustomerReport from "./components/report/best-customerReport/BestCustomerReport";
-import ProfitLossReport from "./components/report/ProfitLossReport/ProfitLossReport";
-import CustomerReportDetails from "./components/report/customer-report/CustomerReportDetails";
-import CustomersReport from "./components/report/customer-report/CustomersReport";
+const BestCustomerReport = lazy(() => import(/* webpackChunkName: "reports" */ "./components/report/best-customerReport/BestCustomerReport"));
+const ProfitLossReport = lazy(() => import(/* webpackChunkName: "reports" */ "./components/report/ProfitLossReport/ProfitLossReport"));
+const CustomerReportDetails = lazy(() => import(/* webpackChunkName: "reports" */ "./components/report/customer-report/CustomerReportDetails"));
+const CustomersReport = lazy(() => import(/* webpackChunkName: "reports" */ "./components/report/customer-report/CustomersReport"));
 import SmsApi from "./components/sms-api/SmsApi";
 import EditSaleReturnFromSale from "./components/saleReturn/EditSaleReturnFromSale";
 import Language from "./components/languages/Language";
 import EditLanguageData from "./components/languages/EditLanguageData";
 import BaseUnits from "./components/base-unit/BaseUnits";
-import RegisterReport from "./components/report/registerReport/RegisterReport";
+const RegisterReport = lazy(() => import(/* webpackChunkName: "reports" */ "./components/report/registerReport/RegisterReport"));
 import Variation from "./components/variation/Variation";
 import ReceiptSettings from "./components/settings/ReceiptSettings";
-import AdminDashboard from "./components/admin/dashboard/AdminDashboard"
-import Users from "./components/admin/users";
-import AdminSettings from "./components/admin/AdminSettings";
-import Subscriptions from "./components/admin/subscriptions";
-import CashPayments from "./components/admin/cash-payments";
-import Plans from "./components/admin/plans";
-import CreateAdminUser from "./components/admin/users/CreateAdminUser";
-import EditAdminUser from "./components/admin/users/EditAdminUser";
-import CreatePlan from "./components/admin/plans/CreatePlan";
-import EditPlan from "./components/admin/plans/EditPlan";
-import PrivateOffers from "./components/admin/private-offers";
-import SubscriptionAuditLogs from "./components/admin/audit-logs";
-import ModuleRegistry from "./components/admin/modules/ModuleRegistry";
-import FeaturesRegistry from "./components/admin/modules/FeaturesRegistry";
-import TenantEntitlements from "./components/admin/modules/TenantEntitlements";
-import PaymentSettings from "./components/admin/AdminSettings/PaymentSettings";
-import AuthSettings from "./components/admin/AdminSettings/AuthSettings";
-import TrialSettings from "./components/admin/AdminSettings/TrialSettings";
-import UpgradePlan from "./components/manage-subscription/upgrade-plan";
-import ComparePlan from "./components/manage-subscription/ComparePlan";
+const UpgradePlan = lazy(() => import(/* webpackChunkName: "subscription-portal" */ "./components/manage-subscription/upgrade-plan"));
+const ComparePlan = lazy(() => import(/* webpackChunkName: "subscription-portal" */ "./components/manage-subscription/ComparePlan"));
 // Phase 4 — Customer Subscription Portal
-import SubscriptionPortal from "./components/subscription-portal";
-import PortalPublicPlanCatalog from "./components/subscription-portal/PublicPlanCatalog";
-import PortalPrivateOfferSection from "./components/subscription-portal/PrivateOfferSection";
-import PaymentSuccess from "./components/PaymentVerify/PaymentSuccess";
-import PaymentFailed from "./components/PaymentVerify/PaymentFailed";
-import Transactions from "./components/admin/transactions";
-import AdminUserDetail from "./components/admin/users/AdminUserDetail";
-import HeroSection from "./components/admin/front-cms/heroSection";
-import Services from "./components/admin/front-cms/services";
-import Partners from "./components/admin/front-cms/partners";
-import WhyChooseUs from "./components/admin/front-cms/why-choose-us";
-import Testimonials from "./components/admin/front-cms/testimonials";
-import FAQs from "./components/admin/front-cms/FAQs";
-import ServicesForm from "./components/admin/front-cms/services/ServicesForm";
-import PrivacyPolicy from "./components/admin/front-cms/pages/PrivacyPolicy";
-import RefundPolicy from "./components/admin/front-cms/pages/RefundPolicy";
-import TermsAndConditions from "./components/admin/front-cms/pages/TermsAndConditions";
-import Inquiries from "./components/admin/Inquiries";
-import Features from "./components/admin/front-cms/features";
-import Steps from "./components/admin/front-cms/steps";
+const SubscriptionPortal = lazy(() => import(/* webpackChunkName: "subscription-portal" */ "./components/subscription-portal"));
+const PortalPublicPlanCatalog = lazy(() => import(/* webpackChunkName: "subscription-portal" */ "./components/subscription-portal/PublicPlanCatalog"));
+const PortalPrivateOfferSection = lazy(() => import(/* webpackChunkName: "subscription-portal" */ "./components/subscription-portal/PrivateOfferSection"));
+const PaymentSuccess = lazy(() => import(/* webpackChunkName: "subscription-portal" */ "./components/PaymentVerify/PaymentSuccess"));
+const PaymentFailed = lazy(() => import(/* webpackChunkName: "subscription-portal" */ "./components/PaymentVerify/PaymentFailed"));
 import Store from "./components/store";
 import EditPurchaseReturnForm from "./components/purchaseReturn/EditPurchaseReturnForm";
 import Taxes from "./components/settings/Taxes/Taxes";
@@ -722,205 +690,4 @@ export const route = [
     },
 ];
 
-export const adminRoute = [
-    {
-        path: "dashboard",
-        ele: <AdminDashboard />,
-        permission: "",
-    },
-    {
-        path: "users",
-        ele: <Users />,
-        permission: "",
-    },
-    {
-        path: "users/create",
-        ele: <CreateAdminUser />,
-        permission: "",
-    },
-    {
-        path: "users/edit/:id",
-        ele: <EditAdminUser />,
-        permission: "",
-    },
-    {
-        path: "users/detail/:id",
-        ele: <AdminUserDetail />,
-        permission: "",
-    },
-    {
-        path: "subscriptions",
-        ele: <Subscriptions />,
-        permission: "",
-    },
-    {
-        path: "transactions",
-        ele: <Transactions />,
-        permission: "",
-    },
-    {
-        path: "cash-payments",
-        ele: <CashPayments />,
-        permission: "",
-    },
-    {
-        path: "languages",
-        ele: <Language />,
-        permission: "",
-    },
-    {
-        path: "languages/:id",
-        ele: <EditLanguageData />,
-        permission: "",
-    },
-    {
-        path: "currencies",
-        ele: <Currencies />,
-        permission: "",
-    },
-    {
-        path: "plans",
-        ele: <Plans />,
-        permission: "",
-    },
-    {
-        path: "plans/create",
-        ele: <CreatePlan />,
-        permission: "",
-    },
-    {
-        path: "plans/edit/:id",
-        ele: <EditPlan />,
-        permission: "",
-    },
-    {
-        path: "private-offers",
-        ele: <PrivateOffers />,
-        permission: "",
-    },
-    {
-        path: "subscription-audit-logs",
-        ele: <SubscriptionAuditLogs />,
-        permission: "",
-    },
-    {
-        path: "settings",
-        ele: <AdminSettings />,
-        permission: "",
-    },
-    {
-        path: "front-cms/hero-section",
-        ele: <HeroSection />,
-        permission: "",
-    },
-    {
-        path: "front-cms/services",
-        ele: <Services />,
-        permission: "",
-    },
-    {
-        path: "front-cms/services/edit/:id",
-        ele: <ServicesForm />,
-        permission: "",
-    },
-    {
-        path: "front-cms/partners",
-        ele: <Partners />,
-        permission: "",
-    },
-    {
-        path: "front-cms/why-choose-us",
-        ele: <WhyChooseUs />,
-        permission: "",
-    },
-    {
-        path: "front-cms/testimonials",
-        ele: <Testimonials />,
-        permission: "",
-    },
-    {
-        path: "front-cms/faqs",
-        ele: <FAQs />,
-        permission: "",
-    },
-    {
-        path: "front-cms/steps",
-        ele: <Steps />,
-        permission: "",
-    },
-    {
-        path: "mail-settings",
-        ele: <MailSettings />,
-        permission: "",
-    },
-    {
-        path: "auth-settings",
-        ele: <AuthSettings />,
-        permission: "",
-    },
-    {
-        path: "payment-settings",
-        ele: <PaymentSettings />,
-        permission: "",
-    },
-    {
-        path: "trial-settings",
-        ele: <TrialSettings />,
-        permission: "",
-    },
-    {
-        path: "modules",
-        ele: <ModuleRegistry />,
-        permission: "",
-    },
-    {
-        path: "features",
-        ele: <FeaturesRegistry />,
-        permission: "",
-    },
-    {
-        path: "tenant-entitlements",
-        ele: <TenantEntitlements />,
-        permission: "",
-    },
-    {
-        path: "profile/edit",
-        ele: <UpdateProfile />,
-        permission: "",
-    },
-    {
-        path: "notifications",
-        ele: <NotificationsPage />,
-        permission: "",
-    },
-    {
-        path: "notification-settings",
-        ele: <NotificationSettingsPage />,
-        permission: "",
-    },
-    {
-        path: "front-cms/pages/privacy-policy",
-        ele: <PrivacyPolicy />,
-        permission: "",
-    },
-    {
-        path: "front-cms/pages/refund-policy",
-        ele: <RefundPolicy />,
-        permission: "",
-    },
-    {
-        path: "front-cms/pages/terms-conditions",
-        ele: <TermsAndConditions />,
-        permission: "",
-    },
-    {
-        path: "front-cms/features",
-        ele: <Features />,
-        permission: "",
-    },
-    {
-        path: "inquiries",
-        ele: <Inquiries />,
-        permission: "",
-    },
-]
+export { adminRoute } from "./adminRoutes";

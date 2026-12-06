@@ -292,12 +292,12 @@ Route::middleware(['auth:sanctum', 'verified', 'active_user'])->group(function (
             Route::resource('transfers', TransferAPIController::class)->only(['destroy']);
         });
 
-        Route::middleware('permission:manage_customers')->group(function () {
+        Route::middleware(['permission:manage_customers', 'plan_feature:pos_management'])->group(function () {
             Route::post('import-customers', [CustomerAPIController::class, 'importCustomers']);
         });
 
-        // customers route
-        Route::middleware('permission:manage_customers')->group(function () {
+        // customers route (H2-B: plan_feature:pos_management)
+        Route::middleware(['permission:manage_customers', 'plan_feature:pos_management'])->group(function () {
             Route::resource('customers', CustomerAPIController::class);
         });
         Route::get('customers', [CustomerAPIController::class, 'index']);
@@ -326,36 +326,36 @@ Route::middleware(['auth:sanctum', 'verified', 'active_user'])->group(function (
         Route::post('update-profile', [UserAPIController::class, 'updateProfile'])->name('update-profile');
         Route::patch('/change-password', [UserAPIController::class, 'changePassword'])->name('user.changePassword');
 
-        //suppliers route (B5-06)
-        Route::middleware('permission:view_suppliers|manage_suppliers|manage_purchase|manage_purchase_return|manage_reports')->group(function () {
+        //suppliers route (B5-06, H2-B: plan_feature:inventory_management)
+        Route::middleware(['permission:view_suppliers|manage_suppliers|manage_purchase|manage_purchase_return|manage_reports', 'plan_feature:inventory_management'])->group(function () {
             Route::resource('suppliers', SupplierAPIController::class)->only(['index', 'show']);
         });
-        Route::middleware('permission:create_suppliers|manage_suppliers')->group(function () {
+        Route::middleware(['permission:create_suppliers|manage_suppliers', 'plan_feature:inventory_management'])->group(function () {
             Route::resource('suppliers', SupplierAPIController::class)->only(['store']);
             Route::post('import-suppliers', [SupplierAPIController::class, 'importSuppliers']);
         });
-        Route::middleware('permission:edit_suppliers|manage_suppliers')->group(function () {
+        Route::middleware(['permission:edit_suppliers|manage_suppliers', 'plan_feature:inventory_management'])->group(function () {
             Route::resource('suppliers', SupplierAPIController::class)->only(['edit', 'update']);
         });
-        Route::middleware('permission:delete_suppliers|manage_suppliers')->group(function () {
+        Route::middleware(['permission:delete_suppliers|manage_suppliers', 'plan_feature:inventory_management'])->group(function () {
             Route::resource('suppliers', SupplierAPIController::class)->only(['destroy']);
         });
         Route::get('suppliers', [SupplierAPIController::class, 'index']);
 
-        //sale (C1.2: manage_reports is strictly read-only, B5-06)
-        Route::middleware('permission:create_sale|manage_sale|manage_pos_screen')->group(function () {
+        //sale (C1.2: manage_reports is strictly read-only, B5-06, H2-B: plan_feature:pos_management)
+        Route::middleware(['permission:create_sale|manage_sale|manage_pos_screen', 'plan_feature:pos_management'])->group(function () {
             Route::resource('sales', SaleAPIController::class)->only(['store']);
             Route::post('sales/{sale}/capture-payment', [SalesPaymentAPIController::class, 'createSalePayment']);
         });
-        Route::middleware('permission:edit_sale|manage_sale|manage_pos_screen')->group(function () {
+        Route::middleware(['permission:edit_sale|manage_sale|manage_pos_screen', 'plan_feature:pos_management'])->group(function () {
             Route::resource('sales', SaleAPIController::class)->only(['edit', 'update']);
             Route::post('sales/{salesPayment}/payment', [SalesPaymentAPIController::class, 'updateSalePayment']);
             Route::delete('sales/{id}/payment', [SalesPaymentAPIController::class, 'deletePayment']);
         });
-        Route::middleware('permission:delete_sale|manage_sale')->group(function () {
+        Route::middleware(['permission:delete_sale|manage_sale', 'plan_feature:pos_management'])->group(function () {
             Route::resource('sales', SaleAPIController::class)->only(['destroy']);
         });
-        Route::middleware('permission:view_sale|manage_sale|manage_pos_screen|manage_reports')->group(function () {
+        Route::middleware(['permission:view_sale|manage_sale|manage_pos_screen|manage_reports', 'plan_feature:pos_management'])->group(function () {
             Route::get('sales', [SaleAPIController::class, 'index']);
             Route::get('sales/{sale}', [SaleAPIController::class, 'show'])->name('sales.show');
             Route::get('sale-pdf-download/{sale}', [SaleAPIController::class, 'pdfDownload'])->name('sale-pdf-download');
@@ -374,11 +374,11 @@ Route::middleware(['auth:sanctum', 'verified', 'active_user'])->group(function (
             Route::resource('holds', HoldAPIController::class);
         });
 
-        // Quotation (C1.2: manage_reports is strictly read-only)
-        Route::middleware('permission:manage_quotations')->group(function () {
+        // Quotation (C1.2: manage_reports is strictly read-only, H2-B: plan_feature:pos_management)
+        Route::middleware(['permission:manage_quotations', 'plan_feature:pos_management'])->group(function () {
             Route::resource('quotations', QuotationAPIController::class)->except(['index', 'show']);
         });
-        Route::middleware('permission:manage_quotations|manage_reports')->group(function () {
+        Route::middleware(['permission:manage_quotations|manage_reports', 'plan_feature:pos_management'])->group(function () {
             Route::get('quotations', [QuotationAPIController::class, 'index']);
             Route::get('quotations/{quotation}', [QuotationAPIController::class, 'show'])->name('quotations.show');
             Route::get('quotation-info/{quotation}', [QuotationAPIController::class, 'quotationInfo']);
@@ -395,8 +395,8 @@ Route::middleware(['auth:sanctum', 'verified', 'active_user'])->group(function (
             Route::post('sms-template-status/{id}', [SmsTemplateAPIController::class, 'changeActiveStatus']);
         });
 
-        //sale return (C1.2: manage_reports is strictly read-only, B5-06)
-        Route::middleware('permission:view_sale_return|manage_sale_return|manage_reports')->group(function () {
+        //sale return (C1.2: manage_reports is strictly read-only, B5-06, H2-B: plan_feature:pos_management)
+        Route::middleware(['permission:view_sale_return|manage_sale_return|manage_reports', 'plan_feature:pos_management'])->group(function () {
             Route::get('sales-return', [SaleReturnAPIController::class, 'index']);
             Route::get('sales-return/{sales_return}', [SaleReturnAPIController::class, 'show'])->name('sales-return.show');
             Route::get(
@@ -408,15 +408,15 @@ Route::middleware(['auth:sanctum', 'verified', 'active_user'])->group(function (
                 [SaleReturnAPIController::class, 'pdfDownload']
             )->name('sale-return-pdf-download');
         });
-        Route::middleware('permission:create_sale_return|manage_sale_return')->group(function () {
+        Route::middleware(['permission:create_sale_return|manage_sale_return', 'plan_feature:pos_management'])->group(function () {
             Route::resource('sales-return', SaleReturnAPIController::class)->only(['store']);
         });
-        Route::middleware('permission:edit_sale_return|manage_sale_return')->group(function () {
+        Route::middleware(['permission:edit_sale_return|manage_sale_return', 'plan_feature:pos_management'])->group(function () {
             Route::resource('sales-return', SaleReturnAPIController::class)->only(['edit', 'update']);
             Route::get('sales-return/paid/{id}', [SaleReturnAPIController::class, 'markAsPaid']);
             Route::get('sales-return-edit/{id}', [SaleReturnAPIController::class, 'editBySale']);
         });
-        Route::middleware('permission:delete_sale_return|manage_sale_return')->group(function () {
+        Route::middleware(['permission:delete_sale_return|manage_sale_return', 'plan_feature:pos_management'])->group(function () {
             Route::resource('sales-return', SaleReturnAPIController::class)->only(['destroy']);
         });
 
@@ -477,8 +477,8 @@ Route::middleware(['auth:sanctum', 'verified', 'active_user'])->group(function (
 
         Route::get('settings', [SettingAPIController::class, 'index']);
 
-        //purchase routes (C1.2: manage_reports is strictly read-only, B5-06)
-        Route::middleware('permission:view_purchase|manage_purchase|manage_reports')->group(function () {
+        //purchase routes (C1.2: manage_reports is strictly read-only, B5-06, H2-B: plan_feature:inventory_management)
+        Route::middleware(['permission:view_purchase|manage_purchase|manage_reports', 'plan_feature:inventory_management'])->group(function () {
             Route::get('purchases', [PurchaseAPIController::class, 'index']);
             Route::get('purchases/{purchase}', [PurchaseAPIController::class, 'show'])->name('purchases.show');
             Route::get(
@@ -487,13 +487,13 @@ Route::middleware(['auth:sanctum', 'verified', 'active_user'])->group(function (
             )->name('purchase-pdf-download');
             Route::get('purchase-info/{purchase}', [PurchaseAPIController::class, 'purchaseInfo'])->name('purchase-info');
         });
-        Route::middleware('permission:create_purchase|manage_purchase')->group(function () {
+        Route::middleware(['permission:create_purchase|manage_purchase', 'plan_feature:inventory_management'])->group(function () {
             Route::resource('purchases', PurchaseAPIController::class)->only(['store']);
         });
-        Route::middleware('permission:edit_purchase|manage_purchase')->group(function () {
+        Route::middleware(['permission:edit_purchase|manage_purchase', 'plan_feature:inventory_management'])->group(function () {
             Route::resource('purchases', PurchaseAPIController::class)->only(['edit', 'update']);
         });
-        Route::middleware('permission:delete_purchase|manage_purchase')->group(function () {
+        Route::middleware(['permission:delete_purchase|manage_purchase', 'plan_feature:inventory_management'])->group(function () {
             Route::resource('purchases', PurchaseAPIController::class)->only(['destroy']);
         });
 
@@ -511,8 +511,8 @@ Route::middleware(['auth:sanctum', 'verified', 'active_user'])->group(function (
             Route::resource('adjustments', AdjustmentAPIController::class)->only(['destroy']);
         });
 
-        //purchase return routes (C1.2: manage_reports is strictly read-only, B5-06)
-        Route::middleware('permission:view_purchase_return|manage_purchase_return|manage_reports')->group(function () {
+        //purchase return routes (C1.2: manage_reports is strictly read-only, B5-06, H2-B: plan_feature:inventory_management)
+        Route::middleware(['permission:view_purchase_return|manage_purchase_return|manage_reports', 'plan_feature:inventory_management'])->group(function () {
             Route::get('purchases-return', [PurchaseReturnAPIController::class, 'index']);
             Route::get('purchases-return/{purchases_return}', [PurchaseReturnAPIController::class, 'show'])->name('purchases-return.show');
             Route::get(
@@ -524,14 +524,14 @@ Route::middleware(['auth:sanctum', 'verified', 'active_user'])->group(function (
                 [PurchaseReturnAPIController::class, 'pdfDownload']
             )->name('purchase-return-pdf-download');
         });
-        Route::middleware('permission:create_purchase_return|manage_purchase_return')->group(function () {
+        Route::middleware(['permission:create_purchase_return|manage_purchase_return', 'plan_feature:inventory_management'])->group(function () {
             Route::resource('purchases-return', PurchaseReturnAPIController::class)->only(['store']);
         });
-        Route::middleware('permission:edit_purchase_return|manage_purchase_return')->group(function () {
+        Route::middleware(['permission:edit_purchase_return|manage_purchase_return', 'plan_feature:inventory_management'])->group(function () {
             Route::resource('purchases-return', PurchaseReturnAPIController::class)->only(['edit', 'update']);
             Route::get('purchase-return-edit/{id}', [PurchaseReturnAPIController::class, 'editByPurchase']);
         });
-        Route::middleware('permission:delete_purchase_return|manage_purchase_return')->group(function () {
+        Route::middleware(['permission:delete_purchase_return|manage_purchase_return', 'plan_feature:inventory_management'])->group(function () {
             Route::resource('purchases-return', PurchaseReturnAPIController::class)->only(['destroy']);
         });
 

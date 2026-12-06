@@ -5,7 +5,8 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { IntlProvider } from 'react-intl';
 import { Provider } from 'react-redux';
-import { createStore } from 'redux';
+import { applyMiddleware, createStore } from 'redux';
+import thunk from 'redux-thunk';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import ProductCategory from '../components/productCategory/ProductCategory';
 import CategoryProductsPage from '../components/productCategory/CategoryProductsPage';
@@ -46,6 +47,12 @@ jest.mock('../config/apiConfig', () => ({
 describe('Product Category Management & Dedicated Category Products Page', () => {
     beforeEach(() => {
         jest.clearAllMocks();
+        require('../store/action/productCategoryAction').fetchProductCategories.mockImplementation(() => ({ type: 'FETCH_PRODUCT_CATEGORIES' }));
+        require('../store/action/productAction').fetchAllMainProducts.mockImplementation(() => ({ type: 'FETCH_ALL_MAIN_PRODUCTS' }));
+        require('../store/action/warehouseAction').fetchAllWarehouses.mockImplementation(() => ({ type: 'FETCH_ALL_WAREHOUSES' }));
+        require('../store/action/productExcelAction').productExcelAction.mockImplementation(() => ({ type: 'PRODUCT_EXCEL' }));
+        require('../store/action/baseUnitsAction').fetchAllBaseUnits.mockImplementation(() => ({ type: 'FETCH_BASE_UNITS' }));
+        require('../store/action/brandsAction').fetchAllBrands.mockImplementation(() => ({ type: 'FETCH_BRANDS' }));
     });
 
     test('ProductCategory renders summary cards, single SearchInput, navigable category links, and View Products action', () => {

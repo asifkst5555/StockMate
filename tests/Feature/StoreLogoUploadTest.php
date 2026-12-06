@@ -51,11 +51,16 @@ class StoreLogoUploadTest extends TestCase
             'language' => 'en',
             'tenant_id' => $this->store->tenant_id,
         ]);
+        \Illuminate\Support\Facades\DB::table('stores')
+            ->where('id', $this->store->id)
+            ->update(['user_id' => $this->tenantAdmin->id]);
 
         \Spatie\Permission\Models\Permission::findOrCreate('manage_setting', 'web');
         $role = \Spatie\Permission\Models\Role::findOrCreate(Role::ADMIN, 'web');
         $role->givePermissionTo('manage_setting');
         $this->tenantAdmin->assignRole($role);
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+        $this->tenantAdmin->unsetRelation('roles')->unsetRelation('permissions');
 
         Setting::create([
             'key' => 'currency',
@@ -71,6 +76,17 @@ class StoreLogoUploadTest extends TestCase
             'key' => 'default_warehouse',
             'value' => '1',
             'tenant_id' => $this->store->tenant_id,
+        ]);
+
+        \Illuminate\Support\Facades\DB::table('plans')->insert([
+            'id' => 1,
+            'name' => 'Test Plan',
+            'price' => 0,
+            'frequency' => 1,
+            'no_of_stores' => 1,
+            'is_active' => 1,
+            'created_at' => now(),
+            'updated_at' => now(),
         ]);
 
         \App\Models\Subscription::create([
@@ -147,7 +163,18 @@ class StoreLogoUploadTest extends TestCase
             $table->id();
             $table->string('name');
             $table->string('tenant_id')->nullable();
+            $table->unsignedBigInteger('user_id')->nullable();
             $table->tinyInteger('status')->default(1);
+            $table->timestamps();
+        });
+
+        Schema::create('plans', function (Blueprint $table) {
+            $table->id();
+            $table->string('name')->default('Test Plan');
+            $table->double('price')->default(0);
+            $table->integer('frequency')->default(1);
+            $table->integer('no_of_stores')->default(1);
+            $table->tinyInteger('is_active')->default(1);
             $table->timestamps();
         });
 
@@ -231,6 +258,7 @@ class StoreLogoUploadTest extends TestCase
             $table->string('name');
             $table->string('display_name')->nullable();
             $table->string('guard_name')->default('web');
+            $table->string('tenant_id')->nullable();
             $table->timestamps();
         });
 

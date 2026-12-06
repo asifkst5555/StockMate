@@ -2,7 +2,8 @@ import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { Provider } from 'react-redux';
-import { createStore } from 'redux';
+import { applyMiddleware, createStore } from 'redux';
+import thunk from 'redux-thunk';
 import { MemoryRouter } from 'react-router-dom';
 import SubscriptionPortal from '../components/subscription-portal';
 import UsageQuotaCard from '../components/subscription-portal/UsageQuotaCard';
@@ -74,8 +75,17 @@ const samplePortalState = (overrides = {}) => ({
 });
 
 describe('Subscription Portal Redesign & Usage Loading Fix', () => {
+    beforeEach(() => {
+        const actions = require('../store/action/subscriptionPortalAction');
+        actions.fetchPortalSubscription.mockImplementation(() => ({ type: 'FETCH_PORTAL_SUBSCRIPTION_MOCK' }));
+        actions.fetchPortalUsage.mockImplementation(() => ({ type: 'FETCH_PORTAL_USAGE_MOCK' }));
+        actions.fetchPortalPlans.mockImplementation(() => ({ type: 'FETCH_PORTAL_PLANS_MOCK' }));
+        actions.fetchPortalHistory.mockImplementation(() => ({ type: 'FETCH_PORTAL_HISTORY_MOCK' }));
+        actions.fetchPortalPayments.mockImplementation(() => ({ type: 'FETCH_PORTAL_PAYMENTS_MOCK' }));
+    });
+
     test('renders Subscription & Billing header, 5 tabs, status card, and real usage quotas (not stuck loading)', () => {
-        const store = createStore(() => samplePortalState());
+        const store = createStore(() => samplePortalState(), applyMiddleware(thunk));
 
         render(
             <Provider store={store}>

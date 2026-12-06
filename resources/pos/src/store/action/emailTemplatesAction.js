@@ -9,6 +9,7 @@ import { addToast } from "./toastAction";
 import { setTotalRecord } from "./totalRecordAction";
 import { setLoading } from "./loadingAction";
 import { getFormattedMessage } from "../../shared/sharedMethod";
+import isEmpty from "lodash/isEmpty";
 
 export const fetchEmailTemplates =
     (filter = {}, isLoading = true) =>
@@ -18,7 +19,7 @@ export const fetchEmailTemplates =
         }
         let url = apiBaseURL.EMAIL_TEMPLATES;
         if (
-            !_.isEmpty(filter) &&
+            !isEmpty(filter) &&
             (filter.page || filter.pageSize || filter.search || filter.order_By)
         ) {
             url += requestParam(filter, false, false, true, url);

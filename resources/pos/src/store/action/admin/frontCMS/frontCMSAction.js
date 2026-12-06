@@ -8,6 +8,7 @@ import requestParam from "../../../../shared/requestParam";
 import { setLoading } from "../../loadingAction";
 import { addToast } from "../../toastAction";
 import { setTotalRecord } from "../../totalRecordAction";
+import isEmpty from "lodash/isEmpty";
 
 export const fetchFrontCMS =
     (URL, ACTION, filter = {}, isLoading = true) =>
@@ -18,7 +19,7 @@ export const fetchFrontCMS =
 
             let url = URL;
             if (
-                !_.isEmpty(filter) &&
+                !isEmpty(filter) &&
                 (filter.page ||
                     filter.pageSize ||
                     filter.search ||

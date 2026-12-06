@@ -1,6 +1,4 @@
 import React from 'react';
-import _ from 'lodash';
-global._ = _;
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { IntlProvider } from 'react-intl';

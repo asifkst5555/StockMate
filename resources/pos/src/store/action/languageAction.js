@@ -6,6 +6,7 @@ import { setTotalRecord } from "./totalRecordAction";
 import { setLoading } from "./loadingAction";
 import { getFormattedMessage } from "../../shared/sharedMethod";
 import { fetchSelectedLanguageData } from "./updateLanguageAction";
+import isEmpty from "lodash/isEmpty";
 
 export const fetchLanguages =
     (filter = {}, isLoading = true) =>
@@ -15,7 +16,7 @@ export const fetchLanguages =
         }
         let url = apiBaseURL.LANGUAGES;
         if (
-            !_.isEmpty(filter) &&
+            !isEmpty(filter) &&
             (filter.page ||
                 filter.pageSize ||
                 filter.search ||

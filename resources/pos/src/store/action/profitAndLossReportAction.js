@@ -7,6 +7,7 @@ import {
 import requestParam from "../../shared/requestParam";
 import { addToast } from "./toastAction";
 import { setLoading } from "./loadingAction";
+import isEmpty from "lodash/isEmpty";
 
 export const fetchProfitAndLossReports =
     (filter = {}, isLoading = true) =>
@@ -16,7 +17,7 @@ export const fetchProfitAndLossReports =
         }
         let url = apiBaseURL.PROFIT_AND_LOSS_REPORT;
         if (
-            !_.isEmpty(filter) &&
+            !isEmpty(filter) &&
             (filter.page ||
                 filter.pageSize ||
                 filter.search ||

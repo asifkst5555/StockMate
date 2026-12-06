@@ -4,6 +4,7 @@ import requestParam from "../../shared/requestParam";
 import { setLoading } from "./loadingAction";
 import { addToast } from "./toastAction";
 import { setTotalRecord } from "./totalRecordAction";
+import isEmpty from "lodash/isEmpty";
 
 export const fetchPlans =
     (filter = {}, isLoading = true) =>
@@ -13,7 +14,7 @@ export const fetchPlans =
             }
             let url = apiBaseURL.PLANS;
             if (
-                !_.isEmpty(filter) &&
+                !isEmpty(filter) &&
                 (filter.page ||
                     filter.pageSize ||
                     filter.search ||
@@ -104,7 +105,7 @@ export const getUserSubscriptions =
             }
             let url = apiBaseURL.SUBSCRIPTIONS;
             if (
-                !_.isEmpty(filter) &&
+                !isEmpty(filter) &&
                 (filter.page ||
                     filter.pageSize ||
                     filter.search ||

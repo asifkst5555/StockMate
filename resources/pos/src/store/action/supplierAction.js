@@ -17,6 +17,7 @@ import { getFormattedMessage } from "../../shared/sharedMethod";
 import { setSavingButton } from "./saveButtonAction";
 import { callImportProductApi } from "./importProductApiAction";
 import { callFetchDataApi } from "./updateBrand";
+import isEmpty from "lodash/isEmpty";
 
 export const fetchSuppliers =
     (filter = {}, isLoading = true) =>
@@ -26,7 +27,7 @@ export const fetchSuppliers =
         }
         let url = apiBaseURL.SUPPLIERS;
         if (
-            !_.isEmpty(filter) &&
+            !isEmpty(filter) &&
             (filter.page ||
                 filter.pageSize ||
                 filter.search ||

@@ -6,6 +6,7 @@ import { addInToTotalRecord, removeFromTotalRecord, setTotalRecord } from "./tot
 import requestParam from "../../shared/requestParam";
 import { getFormattedMessage } from "../../shared/sharedMethod";
 import { callFetchDataApi } from "./updateBrand";
+import isEmpty from "lodash/isEmpty";
 
 export const fetchVariations =
     (filter = {}, isLoading = true) =>
@@ -15,7 +16,7 @@ export const fetchVariations =
             }
             let url = apiBaseURL.VARIATIONS;
             if (
-                !_.isEmpty(filter) &&
+                !isEmpty(filter) &&
                 (filter.page ||
                     filter.pageSize ||
                     filter.search ||

@@ -3,7 +3,6 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { IntlProvider } from "react-intl";
 
-global._ = require("lodash");
 import ActionButton from "../shared/action-buttons/ActionButton";
 import QuickPriceEditModal from "../components/product/QuickPriceEditModal";
 import apiConfig from "../config/apiConfig";

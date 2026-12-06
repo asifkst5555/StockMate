@@ -11,6 +11,7 @@ import { setLoading } from "./loadingAction";
 import { getFormattedMessage } from "../../shared/sharedMethod";
 import { setSavingButton } from "./saveButtonAction";
 import { callFetchDataApi } from "./updateBrand";
+import isEmpty from "lodash/isEmpty";
 
 export const fetchWarehouses =
     (filter = {}, isLoading = true) =>
@@ -21,7 +22,7 @@ export const fetchWarehouses =
             let url = apiBaseURL.WAREHOUSES;
             const queryParts = [];
             if (
-                !_.isEmpty(filter) &&
+                !isEmpty(filter) &&
                 (filter.page ||
                     filter.pageSize ||
                     filter.search ||

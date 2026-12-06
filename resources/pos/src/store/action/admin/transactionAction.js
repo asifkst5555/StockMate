@@ -6,6 +6,7 @@ import {
 import requestParam from "../../../shared/requestParam";
 import { setLoading } from "../loadingAction";
 import { setTotalRecord } from "../totalRecordAction";
+import isEmpty from "lodash/isEmpty";
 
 export const fetchTransaction =
     (filter = {}, isLoading = true) =>
@@ -15,7 +16,7 @@ export const fetchTransaction =
         }
         let url = adminApiBaseURL.TRANSACTIONS;
         if (
-            !_.isEmpty(filter) &&
+            !isEmpty(filter) &&
             (filter.page || filter.pageSize || filter.search)
         ) {
             url += requestParam(filter, null, null, null, url, false);

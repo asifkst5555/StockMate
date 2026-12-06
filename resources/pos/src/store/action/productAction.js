@@ -13,6 +13,7 @@ import { getFormattedMessage } from "../../shared/sharedMethod";
 import { setSavingButton } from "./saveButtonAction";
 import { callImportProductApi } from "./importProductApiAction";
 import { callFetchDataApi } from "./updateBrand";
+import isEmpty from "lodash/isEmpty";
 
 export const fetchProducts =
     (filter = {}, isLoading = true) =>
@@ -22,7 +23,7 @@ export const fetchProducts =
             }
             let url = apiBaseURL.PRODUCTS;
             if (
-                !_.isEmpty(filter) &&
+                !isEmpty(filter) &&
                 (filter.page ||
                     filter.pageSize ||
                     filter.search ||
@@ -331,7 +332,7 @@ export const fetchAllMainProducts = (filter = {}, isLoading = true) => async (di
     }
     let url = apiBaseURL.MAIN_PRODUCTS;
     if (
-        !_.isEmpty(filter) &&
+        !isEmpty(filter) &&
         (filter.page ||
             filter.pageSize ||
             filter.search ||

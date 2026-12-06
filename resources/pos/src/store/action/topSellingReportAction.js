@@ -4,6 +4,7 @@ import { addToast } from "./toastAction";
 import requestParam from "../../shared/requestParam";
 import { setLoading } from "./loadingAction";
 import { setTotalRecord } from "./totalRecordAction";
+import isEmpty from "lodash/isEmpty";
 
 export const fetchTopSellingReport =
     (filter = {}, isLoading = true) =>
@@ -13,7 +14,7 @@ export const fetchTopSellingReport =
         }
         let url = apiBaseURL.TOP_SELLING_PRODUCT_REPORT;
         if (
-            !_.isEmpty(filter) &&
+            !isEmpty(filter) &&
             (filter.page ||
                 filter.pageSize ||
                 filter.search ||

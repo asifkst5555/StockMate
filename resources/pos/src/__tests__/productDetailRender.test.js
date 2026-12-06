@@ -7,7 +7,6 @@ import { Provider } from "react-redux";
 import ProductDetail from "../components/product/ProductDetail";
 import { Permissions } from "../constants";
 
-global._ = require("lodash");
 
 jest.mock("../assets/images/brand_logo.png", () => "brand_logo.png");
 jest.mock("../components/MasterLayout", () => ({ children }) => (

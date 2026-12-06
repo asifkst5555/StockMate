@@ -3,12 +3,13 @@ import { apiBaseURL, dashboardActionType, toastType } from "../../constants";
 import { addToast } from "./toastAction";
 import { setLoading } from "./loadingAction";
 import requestParam from "../../shared/requestParam";
+import isEmpty from "lodash/isEmpty";
 
 export const fetchAllSalePurchaseCount = (filter) => async (dispatch) => {
     dispatch(setLoading(true));
     let url = apiBaseURL.ALL_SALE_PURCHASE
     if (
-        !_.isEmpty(filter)
+        !isEmpty(filter)
     ) {
         url += requestParam(filter, null, null, null, url);
     }

@@ -4,6 +4,7 @@ import { Navigate } from "react-router-dom";
 import { discountType, frequencies, paymentMethods, Tokens } from "../constants";
 import moment from "moment";
 import { calculateSubTotal } from "./calculation/calculation";
+import cloneDeep from "lodash/cloneDeep";
 
 export const getAvatarName = (name) => {
     if (name) {
@@ -48,7 +49,7 @@ export const getFormattedMessage = (id) => {
 
 export const getFormattedOptions = (options) => {
     const intl = useIntl();
-    const copyOptions = _.cloneDeep(options);
+    const copyOptions = cloneDeep(options);
     copyOptions.map(
         (option) =>
             (option.name = intl.formatMessage({

@@ -3,6 +3,7 @@ import { apiBaseURL, stockReportActionType } from "../../constants";
 import apiConfig from "../../config/apiConfig";
 import { setTotalRecord } from "./totalRecordAction";
 import requestParam from "../../shared/requestParam";
+import isEmpty from "lodash/isEmpty";
 
 export const stockReportAction =
     (id, filter = {}, isLoading = true) =>
@@ -13,7 +14,7 @@ export const stockReportAction =
         const stockReport = true;
         let url = apiBaseURL.STOCK_REPORT + "?warehouse_id=" + id;
         if (
-            !_.isEmpty(filter) &&
+            !isEmpty(filter) &&
             (filter.page ||
                 filter.pageSize ||
                 filter.search ||

@@ -8,6 +8,7 @@ import requestParam from "../../../shared/requestParam";
 import { setLoading } from "../loadingAction";
 import { addToast } from "../toastAction";
 import { setTotalRecord } from "../totalRecordAction";
+import isEmpty from "lodash/isEmpty";
 
 export const fetchInquries =
     (filter, isLoading = true) =>
@@ -17,7 +18,7 @@ export const fetchInquries =
         }
         let url = adminApiBaseURL.INQURIES;
         if (
-            !_.isEmpty(filter) &&
+            !isEmpty(filter) &&
             (filter.page ||
                 filter.pageSize ||
                 filter.search ||

@@ -8,6 +8,7 @@ import apiConfig from "../../config/apiConfig";
 import { setTotalRecord } from "./totalRecordAction";
 import { addToast } from "./toastAction";
 import requestParam from "../../shared/requestParam";
+import isEmpty from "lodash/isEmpty";
 
 export const fetchSupplierPurchaseReport =
     (id, filter = {}, isLoading = true) =>
@@ -17,7 +18,7 @@ export const fetchSupplierPurchaseReport =
         }
         let url = apiBaseURL.SUPPLIER_PURCHASE_REPORT + "/" + id;
         if (
-            !_.isEmpty(filter) &&
+            !isEmpty(filter) &&
             (filter.page ||
                 filter.pageSize ||
                 filter.search ||
@@ -60,7 +61,7 @@ export const fetchSupplierPurchaseReturnReport =
         }
         let url = apiBaseURL.SUPPLIER_PURCHASE_RETURN_REPORT + "/" + id;
         if (
-            !_.isEmpty(filter) &&
+            !isEmpty(filter) &&
             (filter.page ||
                 filter.pageSize ||
                 filter.search ||

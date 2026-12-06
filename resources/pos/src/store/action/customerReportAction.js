@@ -5,6 +5,7 @@ import requestParam from "../../shared/requestParam";
 import { addToast } from "./toastAction";
 import { setTotalRecord } from "./totalRecordAction";
 import { setLoading } from "./loadingAction";
+import isEmpty from "lodash/isEmpty";
 
 export const fetchCustomersReport =
     (filter = {}, isLoading = true) =>
@@ -14,7 +15,7 @@ export const fetchCustomersReport =
         }
         let url = apiBaseURL.CUSTOMERS_REPORT;
         if (
-            !_.isEmpty(filter) &&
+            !isEmpty(filter) &&
             (filter.page ||
                 filter.pageSize ||
                 filter.search ||
@@ -63,7 +64,7 @@ export const fetchCustomerSalePayment =
         const admin = true;
         let url = apiBaseURL.CUSTOMER_PAYMENT_REPORT + "/" + id;
         if (
-            !_.isEmpty(filter) &&
+            !isEmpty(filter) &&
             (filter.page ||
                 filter.pageSize ||
                 filter.search ||

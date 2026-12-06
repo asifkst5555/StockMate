@@ -3,7 +3,8 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { IntlProvider } from 'react-intl';
 import { Provider } from 'react-redux';
-import { createStore } from 'redux';
+import { applyMiddleware, createStore } from 'redux';
+import thunk from 'redux-thunk';
 import { MemoryRouter } from 'react-router-dom';
 import Warehouses from '../components/warehouse/Warehouses';
 import StoreForm from '../components/store/StoreForm';
@@ -27,6 +28,17 @@ jest.mock('../store/action/currencyAction', () => ({
 }));
 
 describe('Phase 2 Warehouse Management UI & Store Integration', () => {
+    beforeEach(() => {
+        const warehouseActions = require('../store/action/warehouseAction');
+        const storeActions = require('../store/action/storeAction');
+        const currencyActions = require('../store/action/currencyAction');
+        warehouseActions.fetchWarehouses.mockImplementation(() => ({ type: 'FETCH_WAREHOUSES' }));
+        warehouseActions.fetchAllWarehouses.mockImplementation(() => ({ type: 'FETCH_ALL_WAREHOUSES' }));
+        warehouseActions.toggleWarehouseStatus.mockImplementation(() => () => Promise.resolve({ ok: true }));
+        storeActions.fetchStore.mockImplementation(() => ({ type: 'FETCH_STORE' }));
+        currencyActions.fetchCurrencies.mockImplementation(() => ({ type: 'FETCH_CURRENCIES' }));
+    });
+
     const sampleState = {
         warehouses: [
             {
@@ -78,7 +90,7 @@ describe('Phase 2 Warehouse Management UI & Store Integration', () => {
     };
 
     test('Warehouses page renders header, real summary cards, filters, and table columns', () => {
-        const store = createStore(() => sampleState);
+        const store = createStore(() => sampleState, applyMiddleware(thunk));
 
         render(
             <IntlProvider locale="en" messages={{}} onError={() => {}}>
@@ -102,7 +114,7 @@ describe('Phase 2 Warehouse Management UI & Store Integration', () => {
     });
 
     test('StoreForm Edit mode displays Warehouses tab with store-scoped warehouses and navigation links', () => {
-        const store = createStore(() => sampleState);
+        const store = createStore(() => sampleState, applyMiddleware(thunk));
 
         render(
             <IntlProvider locale="en" messages={{}} onError={() => {}}>

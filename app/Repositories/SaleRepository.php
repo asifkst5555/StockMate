@@ -124,9 +124,7 @@ class SaleRepository extends BaseRepository
             }
 
             $sale = $this->storeSaleItems($sale, $input);
-            $reference_code = getSettingValue('sale_code') . '_111' . $sale->id;
-            $this->generateBarcode($reference_code);
-            $sale['barcode_image_url'] = Storage::url('sales/barcode-' . $reference_code . '.png');
+            $reference_code = $sale->reference_code ?? (getSettingValue('sale_code') . '_111' . $sale->id);
 
             /** @var \App\Services\StockMovementService $stockService */
             $stockService = app(\App\Services\StockMovementService::class);
@@ -159,6 +157,8 @@ class SaleRepository extends BaseRepository
             }
 
             DB::commit();
+
+            $this->generateSaleBarcodeSafely($sale, $reference_code);
 
             // Dispatch non-critical email/SMS notifications outside the DB transaction
             try {
@@ -577,10 +577,10 @@ class SaleRepository extends BaseRepository
                 }
                 $sale->saleItems()->whereIn('id', array_values($removeItemIds))->delete();
             }
-            $this->generateBarcode($sale->reference_code);
-            $sale['barcode_image_url'] = Storage::url('sales/barcode-' . $sale->reference_code . '.png');
             $sale = $this->updateSaleCalculation($input, $id);
             DB::commit();
+
+            $this->generateSaleBarcodeSafely($sale, $sale->reference_code);
 
             return $sale;
         } catch (\Illuminate\Database\Eloquent\ModelNotFoundException|\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {
@@ -736,6 +736,24 @@ class SaleRepository extends BaseRepository
     /**
      * @param $input
      */
+    private function generateSaleBarcodeSafely(Sale $sale, ?string $referenceCode): void
+    {
+        if (empty($referenceCode)) {
+            return;
+        }
+
+        $sale['barcode_image_url'] = Storage::url('sales/barcode-' . $referenceCode . '.png');
+
+        try {
+            $this->generateBarcode($referenceCode);
+        } catch (\Throwable $e) {
+            Log::warning('Sale barcode generation failed after commit: ' . $e->getMessage(), [
+                'sale_id' => $sale->id,
+                'reference_code' => $referenceCode,
+            ]);
+        }
+    }
+
     public function generateBarcode($code): bool
     {
         $generator = new BarcodeGeneratorPNG();

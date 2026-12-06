@@ -14,6 +14,7 @@ use App\Models\Store;
 use App\Models\Subscription;
 use App\Models\Unit;
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 use App\Models\VariationProduct;
 use App\Models\Warehouse;
 use Illuminate\Database\Schema\Blueprint;
@@ -298,6 +299,10 @@ class FinalPreDeploymentQATest extends TestCase
 
     private function createMinimalSchema(): void
     {
+        if (DB::getDriverName() !== 'sqlite') {
+            return;
+        }
+
         foreach ([
             'sales_payments', 'pos_register', 'sale_items', 'sales', 'payment_methods',
             'customers', 'stock_movements', 'media', 'manage_stocks', 'variation_products',

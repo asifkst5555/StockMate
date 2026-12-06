@@ -14,6 +14,7 @@ use App\Models\User;
 use App\Services\Unit\HishnaPiecesUnitService;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -29,6 +30,10 @@ class HishnaStoresPiecesUnitTest extends TestCase
 
     private function createMinimalSchema(): void
     {
+        if (DB::getDriverName() !== 'sqlite') {
+            return;
+        }
+
         foreach ([
             'sale_items', 'sales', 'products', 'main_products',
             'units', 'base_units', 'stores', 'tenants', 'users',

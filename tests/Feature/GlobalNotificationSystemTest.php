@@ -172,6 +172,10 @@ class GlobalNotificationSystemTest extends TestCase
 
     private function createSchema(): void
     {
+        if (DB::getDriverName() !== 'sqlite') {
+            return;
+        }
+
         foreach ([
             'notification_preferences', 'system_notifications', 'user_stores',
             'products', 'warehouses', 'sadmin_settings',

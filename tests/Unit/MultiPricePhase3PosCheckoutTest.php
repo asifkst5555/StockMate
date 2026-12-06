@@ -23,17 +23,19 @@ class MultiPricePhase3PosCheckoutTest extends TestCase
     {
         parent::setUp();
 
-        Schema::dropIfExists('products');
-        Schema::create('products', function (Blueprint $table) {
-            $table->id();
-            $table->string('tenant_id')->nullable();
-            $table->string('name');
-            $table->double('product_cost');
-            $table->double('product_price');
-            $table->double('showroom_price')->nullable();
-            $table->double('wholesale_price')->nullable();
-            $table->timestamps();
-        });
+        if (DB::getDriverName() === 'sqlite') {
+            Schema::dropIfExists('products');
+            Schema::create('products', function (Blueprint $table) {
+                $table->id();
+                $table->string('tenant_id')->nullable();
+                $table->string('name');
+                $table->double('product_cost');
+                $table->double('product_price');
+                $table->double('showroom_price')->nullable();
+                $table->double('wholesale_price')->nullable();
+                $table->timestamps();
+            });
+        }
 
         DB::table('products')->insert([
             [

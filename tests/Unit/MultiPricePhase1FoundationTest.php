@@ -127,6 +127,10 @@ class MultiPricePhase1FoundationTest extends TestCase
     /** @test */
     public function migration_up_and_down_are_additive_and_rollback_safe(): void
     {
+        if (DB::getDriverName() !== 'sqlite') {
+            $this->markTestSkipped('Migration up/down unit test requires isolated SQLite pre-migration schema.');
+        }
+
         Schema::dropIfExists('sale_items');
         Schema::dropIfExists('products');
 
@@ -284,14 +288,16 @@ class MultiPricePhase1FoundationTest extends TestCase
     /** @test */
     public function new_checkout_explicitly_saves_mrp_price_type_and_product_cost_snapshot(): void
     {
-        Schema::dropIfExists('products');
-        Schema::create('products', function (Blueprint $table) {
-            $table->id();
-            $table->string('name');
-            $table->double('product_cost');
-            $table->double('product_price');
-            $table->timestamps();
-        });
+        if (DB::getDriverName() === 'sqlite') {
+            Schema::dropIfExists('products');
+            Schema::create('products', function (Blueprint $table) {
+                $table->id();
+                $table->string('name');
+                $table->double('product_cost');
+                $table->double('product_price');
+                $table->timestamps();
+            });
+        }
         DB::table('products')->insert([
             'id' => 42,
             'name' => 'Retail Item',

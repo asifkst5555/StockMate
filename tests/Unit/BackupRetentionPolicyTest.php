@@ -9,6 +9,7 @@ use App\Services\BackupRetentionService;
 use App\Services\RestoreOperationalGuard;
 use App\Services\RestoreWriterLock;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
@@ -80,9 +81,11 @@ class BackupRetentionPolicyTest extends TestCase
 
     protected function tearDown(): void
     {
-        Schema::dropIfExists('system_backups');
-        Schema::dropIfExists('store_backups');
-        Schema::dropIfExists('system_restore_audits');
+        if (DB::getDriverName() === 'sqlite') {
+            Schema::dropIfExists('system_backups');
+            Schema::dropIfExists('store_backups');
+            Schema::dropIfExists('system_restore_audits');
+        }
 
         if (File::isDirectory($this->tempTestDir)) {
             File::deleteDirectory($this->tempTestDir);

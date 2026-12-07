@@ -11,7 +11,6 @@ import { topSellingProduct } from "../../store/action/topSellingProductAction";
 import { fetchTopCustomers } from "../../store/action/topCustomersAction";
 import TopCustomersChart from "./TopCustomersChart";
 import { Permissions, Tokens } from "../../constants";
-import "moment/min/locales.min";
 
 const TopSellingProduct = (props) => {
     const {

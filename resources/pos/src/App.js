@@ -17,7 +17,7 @@ import ForgotPassword from "./components/auth/ForgotPassword";
 import TopProgressBar from "./shared/components/loaders/TopProgressBar";
 import ChunkErrorBoundary from "./shared/components/ChunkErrorBoundary";
 const AdminApp = lazy(() => import(/* webpackChunkName: "admin-app" */ "./AdminApp"));
-import { getFiles } from "./locales/index";
+import { getDefaultLocaleMessages, loadLocaleMessages } from "./locales/index";
 import Cookies from "js-cookie";
 const SuperAdminApp = lazy(() => import(/* webpackChunkName: "superadmin-app" */ "./SuperAdminApp"));
 import Register from "./components/auth/Register";
@@ -37,11 +37,8 @@ function App() {
     const { selectedLanguage, config, language, allConfigData } = useSelector(
         (state) => state
     );
-    const [allLocales, setAllLocales] = useState({});
-    const [messages, setMessages] = useState({});
+    const [messages, setMessages] = useState(() => getDefaultLocaleMessages());
     const [userEditedMessage, setUserEditedMessage] = useState({});
-    const updateLanguag =
-        allLocales[updatedLanguage ? updatedLanguage : selectedLanguage];
     const [languageData, setLanguageData] = useState([]);
 
     const mapPermissionToRoute = (permission) => {
@@ -86,47 +83,33 @@ function App() {
     }, [mappedRoutes]);
 
     useEffect(() => {
-        const getData = getFiles();
-        setAllLocales(getData);
-    }, [language, updateLanguage?.lang_json_array]);
-
-    useEffect(() => {
         if (updateLanguage?.iso_code === updatedLanguage && languageData) {
             setUserEditedMessage(updateLanguage?.lang_json_array);
         }
     }, [language, languageData, updateLanguage?.lang_json_array]);
 
-    // updated language hendling
+    // Dynamic locale loading with race-condition cancellation and English fallback
     useEffect(() => {
-        const activeCode = updatedLanguage ? updatedLanguage : selectedLanguage;
-        const fallbackLocale =
-            allLocales[activeCode] || allLocales["en"] || {};
+        let cancelled = false;
+        const activeCode = (updatedLanguage ? updatedLanguage : selectedLanguage) || "en";
 
-        if (Object.values(userEditedMessage).length !== 0) {
-            setMessages({ ...fallbackLocale, ...userEditedMessage });
-        } else {
-            if (updateLanguage?.iso_code === updatedLanguage) {
-                const updateLanguages = updateLanguage?.lang_json_array || {};
-                setMessages({ ...fallbackLocale, ...updateLanguages });
-            } else {
-                if (
-                    updateLanguag === undefined ||
-                    updateLanguag === null ||
-                    updateLanguag === ""
-                ) {
-                    const defaultUpdateLanguage = allLocales["en"] || {};
-                    setMessages(defaultUpdateLanguage);
-                } else {
-                    if (updateLanguag === undefined || updateLanguag === null) {
-                        const defaultUpdateLanguage = allLocales["en"] || {};
-                        setMessages(defaultUpdateLanguage);
-                    } else {
-                        setMessages({ ...fallbackLocale, ...updateLanguag });
-                    }
-                }
+        loadLocaleMessages(activeCode).then((localeMessages) => {
+            if (cancelled) {
+                return;
             }
-        }
-    }, [userEditedMessage, allLocales, updateLanguage?.lang_json_array, updatedLanguage, selectedLanguage]);
+            const overrideMessages =
+                Object.values(userEditedMessage || {}).length !== 0
+                    ? userEditedMessage
+                    : updateLanguage?.iso_code === updatedLanguage
+                        ? updateLanguage?.lang_json_array || {}
+                        : {};
+            setMessages({ ...localeMessages, ...overrideMessages });
+        });
+
+        return () => {
+            cancelled = true;
+        };
+    }, [userEditedMessage, updateLanguage?.lang_json_array, updateLanguage?.iso_code, updatedLanguage, selectedLanguage]);
 
     useEffect(() => {
         selectCSS();

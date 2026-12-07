@@ -92,7 +92,21 @@
     @endif
 
     @if ($whyChooseUs->count() > 0)
-        <section class="py-10 lg:py-20 bg-[url('../assets/images/choose-bg.png')] bg-no-repeat bg-cover">
+        <style>
+            .why-choose-bg {
+                background-image: url("{{ asset('assets/images/choose-bg.png') }}");
+            }
+
+            @supports (background-image: image-set(url("{{ asset('assets/images/choose-bg.webp') }}") type("image/webp"))) {
+                .why-choose-bg {
+                    background-image: image-set(
+                        url("{{ asset('assets/images/choose-bg.webp') }}") type("image/webp"),
+                        url("{{ asset('assets/images/choose-bg.png') }}") type("image/png")
+                    );
+                }
+            }
+        </style>
+        <section class="py-10 lg:py-20 why-choose-bg bg-no-repeat bg-cover">
             <div class="container lg:px-7 px-4 mx-auto relative">
                 <div class="text-center">
                     <h2

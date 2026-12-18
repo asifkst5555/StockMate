@@ -32,7 +32,7 @@ export const prepareCartArray = products => {
             showroom_price: normalizeOptionalPrice(product.attributes.showroom_price),
             wholesale_price: normalizeOptionalPrice(product.attributes.wholesale_price),
             net_unit_cost: product.attributes.product_price,
-            tax_type: product.attributes.tax_type.value ? Number(product.attributes.tax_type.value) : product.attributes.tax_type,
+            tax_type: product?.attributes?.tax_type?.value ? Number(product.attributes.tax_type.value) : (product?.attributes?.tax_type ?? null),
             product_price: product.attributes.product_price,
             tax_amount: taxAmount(product.attributes.product_price),
             discount_type: 1,

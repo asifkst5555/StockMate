@@ -49,21 +49,21 @@ describe('Phase D2.9: StockMate Orange Dropdown Theme', () => {
         expect(result.colors.primary25).toBe(STOCKMATE_ORANGE_LIGHT);
     });
 
-    test('posSelectStyles applies #ff6b00 selected, #fff1e6 hover, #ffffff normal, and orange focus border', () => {
+    test('posSelectStyles applies StockMate orange selected, hover, normal, and focus border tokens', () => {
         const selectedStyle = posSelectStyles.option({}, { isSelected: true, isFocused: false });
-        expect(selectedStyle.backgroundColor).toBe('#ff6b00');
-        expect(selectedStyle.color).toBe('#ffffff');
+        expect(selectedStyle.backgroundColor).toBe('#FFEDD5');
+        expect(selectedStyle.color).toBe('#C2410C');
 
         const hoveredStyle = posSelectStyles.option({}, { isSelected: false, isFocused: true });
-        expect(hoveredStyle.backgroundColor).toBe('#fff1e6');
-        expect(hoveredStyle.color).toBe('#181c32');
+        expect(hoveredStyle.backgroundColor).toBe('#FFF7ED');
+        expect(hoveredStyle.color).toBe('#C2410C');
 
         const normalStyle = posSelectStyles.option({}, { isSelected: false, isFocused: false });
-        expect(normalStyle.backgroundColor).toBe('#ffffff');
-        expect(normalStyle.color).toBe('#181c32');
+        expect(normalStyle.backgroundColor).toBe('#FFFFFF');
+        expect(normalStyle.color).toBe('#1F2937');
 
         const focusedControl = posSelectStyles.control({}, { isFocused: true });
-        expect(focusedControl.borderColor).toBe('#ff6b00');
+        expect(focusedControl.borderColor).toBe('#F97316');
     });
 
     test('CustomerDropdown and WarehouseDropDown render selected/hovered options with StockMate orange theme', () => {

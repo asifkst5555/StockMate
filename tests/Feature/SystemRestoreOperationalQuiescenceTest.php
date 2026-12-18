@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Str;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -83,6 +84,15 @@ class SystemRestoreOperationalQuiescenceTest extends TestCase
 
     protected function tearDown(): void
     {
+        // Release any active writer lock held by the test before removing temp directories
+        try {
+            if (isset($this->lock) && $this->lock->isAcquired()) {
+                $this->lock->release();
+            }
+        } catch (\Throwable $e) {
+            // Best-effort unlock; continue preserving original directory cleanup
+        }
+
         // Clean up test directories
         if (File::isDirectory($this->testDir)) {
             File::deleteDirectory($this->testDir);
@@ -523,14 +533,157 @@ class SystemRestoreOperationalQuiescenceTest extends TestCase
 
     public function test_35_invariant_row_stock_movements_id_3234_is_strictly_unmodified_throughout(): void
     {
-        $preflight = app(SystemRestorePreflightService::class);
-        $result = $preflight->validateProtectedInvariant();
+        $createdFixtures = [];
 
-        $this->assertTrue($result['valid']);
-        $this->assertSame(3234, $result['id']);
-        $this->assertSame(SystemRestorePreflightService::INVARIANT_3234_SHA256, $result['canonical_hash']);
-        $this->assertTrue($result['product_verified']);
-        $this->assertTrue($result['warehouse_verified']);
+        try {
+            if (!DB::table('stock_movements')->where('id', 3234)->exists()) {
+                $tenantId = 'f58e82d5-2dd0-460a-be33-2a6b8cda9ad1';
+                $now = '2026-11-24 16:07:04';
+
+                if (!DB::table('tenants')->where('id', $tenantId)->exists()) {
+                    DB::table('tenants')->insert([
+                        'id' => $tenantId,
+                        'store_id' => 'inv_3234_' . Str::lower(Str::random(4)),
+                        'data' => '{}',
+                        'created_at' => $now,
+                        'updated_at' => $now,
+                    ]);
+                    $createdFixtures[] = ['table' => 'tenants', 'id' => $tenantId];
+                }
+
+                if (!DB::table('users')->where('id', 2)->exists()) {
+                    DB::table('users')->insert([
+                        'id' => 2,
+                        'first_name' => 'Invariant',
+                        'last_name' => 'User',
+                        'email' => 'invariant-2-' . Str::lower(Str::random(4)) . '@stockmate.test',
+                        'password' => '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi',
+                        'tenant_id' => $tenantId,
+                        'status' => 1,
+                        'created_at' => $now,
+                        'updated_at' => $now,
+                    ]);
+                    $createdFixtures[] = ['table' => 'users', 'id' => 2];
+                }
+
+                if (!DB::table('warehouses')->where('id', 1)->exists()) {
+                    DB::table('warehouses')->insert([
+                        'id' => 1,
+                        'tenant_id' => $tenantId,
+                        'name' => 'Invariant Warehouse',
+                        'phone' => '01700000000',
+                        'country' => 'BD',
+                        'city' => 'Dhaka',
+                        'email' => 'inv-wh@stockmate.test',
+                        'zip_code' => '1200',
+                        'created_at' => $now,
+                        'updated_at' => $now,
+                    ]);
+                    $createdFixtures[] = ['table' => 'warehouses', 'id' => 1];
+                }
+
+                $baseUnitId = DB::table('base_units')->insertGetId([
+                    'name' => 'piece_' . Str::random(4),
+                    'is_default' => 1,
+                    'tenant_id' => $tenantId,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ]);
+                $createdFixtures[] = ['table' => 'base_units', 'id' => $baseUnitId];
+
+                $unitId = DB::table('units')->insertGetId([
+                    'name' => 'Piece ' . Str::random(4),
+                    'short_name' => 'pc',
+                    'base_unit' => $baseUnitId,
+                    'tenant_id' => $tenantId,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ]);
+                $createdFixtures[] = ['table' => 'units', 'id' => $unitId];
+
+                $categoryId = DB::table('product_categories')->insertGetId([
+                    'name' => 'Invariant Cat ' . Str::random(4),
+                    'tenant_id' => $tenantId,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ]);
+                $createdFixtures[] = ['table' => 'product_categories', 'id' => $categoryId];
+
+                $brandId = DB::table('brands')->insertGetId([
+                    'name' => 'Invariant Brand ' . Str::random(4),
+                    'tenant_id' => $tenantId,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ]);
+                $createdFixtures[] = ['table' => 'brands', 'id' => $brandId];
+
+                $code = 'INV-1369-' . Str::upper(Str::random(4));
+                $mainProductId = DB::table('main_products')->insertGetId([
+                    'name' => 'Invariant Main Product',
+                    'code' => $code,
+                    'product_unit' => $unitId,
+                    'product_type' => 1,
+                    'tenant_id' => $tenantId,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ]);
+                $createdFixtures[] = ['table' => 'main_products', 'id' => $mainProductId];
+
+                if (!DB::table('products')->where('id', 1369)->exists()) {
+                    DB::table('products')->insert([
+                        'id' => 1369,
+                        'main_product_id' => $mainProductId,
+                        'tenant_id' => $tenantId,
+                        'name' => 'Invariant Product',
+                        'code' => $code,
+                        'product_code' => $code,
+                        'barcode_symbol' => 1,
+                        'product_category_id' => $categoryId,
+                        'brand_id' => $brandId,
+                        'product_cost' => 8.99,
+                        'product_price' => 12.00,
+                        'product_unit' => $unitId,
+                        'sale_unit' => $unitId,
+                        'purchase_unit' => $unitId,
+                        'created_at' => $now,
+                        'updated_at' => $now,
+                    ]);
+                    $createdFixtures[] = ['table' => 'products', 'id' => 1369];
+                }
+
+                DB::table('stock_movements')->insert([
+                    'id' => 3234,
+                    'tenant_id' => $tenantId,
+                    'warehouse_id' => 1,
+                    'product_id' => 1369,
+                    'type' => 'sale',
+                    'quantity_change' => -1.0000,
+                    'quantity_before' => 54.0000,
+                    'quantity_after' => 53.0000,
+                    'unit_cost' => 8.9900,
+                    'reference_type' => 'App\\Models\\Sale',
+                    'reference_id' => 546,
+                    'note' => null,
+                    'user_id' => 2,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ]);
+                $createdFixtures[] = ['table' => 'stock_movements', 'id' => 3234];
+            }
+
+            $preflight = app(SystemRestorePreflightService::class);
+            $result = $preflight->validateProtectedInvariant();
+
+            $this->assertTrue($result['valid']);
+            $this->assertSame(3234, $result['id']);
+            $this->assertSame(SystemRestorePreflightService::INVARIANT_3234_SHA256, $result['canonical_hash']);
+            $this->assertTrue($result['product_verified']);
+            $this->assertTrue($result['warehouse_verified']);
+        } finally {
+            foreach (array_reverse($createdFixtures) as $fixture) {
+                DB::table($fixture['table'])->where('id', $fixture['id'])->delete();
+            }
+        }
     }
 
     public function test_36_remediation1_mutating_get_paypal_callback_is_blocked_with_503(): void
@@ -772,22 +925,47 @@ class SystemRestoreOperationalQuiescenceTest extends TestCase
         $this->assertArrayNotHasKey('restore_uid', $resUser->json());
 
         // 3. Authenticated Super Admin user: DOES have restore_uid
-        $superAdmin = User::whereHas('roles', fn ($q) => $q->where('name', \App\Models\Role::SUPER_ADMIN))->first();
-        if (!$superAdmin) {
-            $superAdmin = User::first();
-            if ($superAdmin) {
-                $superAdmin->assignRole(\App\Models\Role::SUPER_ADMIN);
-            } else {
-                $superAdmin = User::factory()->create();
-                $superAdmin->assignRole(\App\Models\Role::SUPER_ADMIN);
+        $createdRole = null;
+        $createdSuperAdmin = null;
+        $assignedRoleToExistingUser = false;
+
+        try {
+            $existingRole = \App\Models\Role::where('name', \App\Models\Role::SUPER_ADMIN)->first();
+            if (!$existingRole) {
+                $createdRole = \App\Models\Role::firstOrCreate(
+                    ['name' => \App\Models\Role::SUPER_ADMIN, 'guard_name' => 'web'],
+                    ['display_name' => 'Super Admin']
+                );
+            }
+
+            $superAdmin = User::whereHas('roles', fn ($q) => $q->where('name', \App\Models\Role::SUPER_ADMIN))->first();
+            if (!$superAdmin) {
+                $superAdmin = User::first();
+                if ($superAdmin) {
+                    $superAdmin->assignRole(\App\Models\Role::SUPER_ADMIN);
+                    $assignedRoleToExistingUser = true;
+                } else {
+                    $superAdmin = User::factory()->create();
+                    $superAdmin->assignRole(\App\Models\Role::SUPER_ADMIN);
+                    $createdSuperAdmin = $superAdmin;
+                }
+            }
+
+            $resAdmin = $this->actingAs($superAdmin)->postJson('/test-quiesce-write');
+            $resAdmin->assertStatus(503);
+            $this->assertSame($restoreUid, $resAdmin->json('restore_uid'));
+        } finally {
+            $this->guard->resume($restoreUid);
+            if ($createdSuperAdmin !== null) {
+                $createdSuperAdmin->roles()->detach();
+                $createdSuperAdmin->delete();
+            } elseif ($assignedRoleToExistingUser && isset($superAdmin) && $superAdmin) {
+                $superAdmin->removeRole(\App\Models\Role::SUPER_ADMIN);
+            }
+            if ($createdRole !== null) {
+                $createdRole->delete();
             }
         }
-
-        $resAdmin = $this->actingAs($superAdmin)->postJson('/test-quiesce-write');
-        $resAdmin->assertStatus(503);
-        $this->assertSame($restoreUid, $resAdmin->json('restore_uid'));
-
-        $this->guard->resume($restoreUid);
     }
 
     public function test_51_approved_read_only_get_during_quiescence_returns_200(): void

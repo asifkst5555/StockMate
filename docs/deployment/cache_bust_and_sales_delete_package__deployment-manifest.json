@@ -1,0 +1,45 @@
+{
+  "package": "Stock_Mate_cache_bust_and_sales_delete_package",
+  "generated_at": "2026-12-04T12:14:31.288886+00:00",
+  "target_app": "/home/u776743488/pos_ddgbd_app",
+  "target_public_root": "/home/u776743488/domains/ddgbd.com/public_html/pos",
+  "app_overlay": [
+    {
+      "path": "public/js/app.js",
+      "size": 8812315,
+      "sha256": "adf3a69a2cbc431ea977b107fdd4ca68700f2aee2fdada8cdf3d7827467fe625"
+    },
+    {
+      "path": "public/mix-manifest.json",
+      "size": 6313,
+      "sha256": "50dd083ff4ab397f0b190023c7d0653623785e92847b140fe3fa033ef52820d2"
+    },
+    {
+      "path": "resources/pos/src/components/sales/DeleteSale.js",
+      "size": 1860,
+      "sha256": "7f0626fcdf7746f7afce17c3b50f7a7de33cffabe83ad301d4ec41e2949c45fc"
+    },
+    {
+      "path": "resources/pos/src/components/sales/Sales.js",
+      "size": 25471,
+      "sha256": "6971228743d57dcdd6e0cb00a5ed3bad2239437c9e883fe4f1e83e4892a9056f"
+    },
+    {
+      "path": "webpack.mix.js",
+      "size": 1179,
+      "sha256": "fd3b82737ba0cbd2c3063210135e83f39e7ae5125a6ab0f6300f89b24dc55296"
+    }
+  ],
+  "public_root_assets": [
+    {
+      "path": "js/app.js",
+      "size": 8812315,
+      "sha256": "adf3a69a2cbc431ea977b107fdd4ca68700f2aee2fdada8cdf3d7827467fe625"
+    },
+    {
+      "path": "mix-manifest.json",
+      "size": 6313,
+      "sha256": "50dd083ff4ab397f0b190023c7d0653623785e92847b140fe3fa033ef52820d2"
+    }
+  ]
+}

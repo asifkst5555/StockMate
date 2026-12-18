@@ -77,7 +77,7 @@ function HoldListModal ( props ) {
                     wholesale_price: items.product.wholesale_price !== null && items.product.wholesale_price !== undefined ? Number( items.product.wholesale_price ) : null,
                     product_price: Number( items.product.product_price ),
                     net_unit_cost: Number( items.product.product_price ),
-                    tax_type: Number(items.tax_type),
+                    tax_type: items.tax_type !== null && items.tax_type !== undefined ? Number(items.tax_type) : null,
                     tax_amount: items.tax_amount,
                     discount_type: Number(items.discount_type),
                     discount_value: items.discount_value,

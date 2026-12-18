@@ -55,18 +55,22 @@ const ProductDetailsModel = (props) => {
         productUnitDropdown(product.product_unit);
     }, []);
 
+    const resolveTaxTypeOption = (rawTaxType) => {
+        if (rawTaxType === 1 || rawTaxType === '1') {
+            return { value: 1, label: getFormattedMessage("tax-type.filter.exclusive.label") };
+        }
+        if (rawTaxType === 2 || rawTaxType === '2') {
+            return { value: 2, label: getFormattedMessage("tax-type.filter.inclusive.label") };
+        }
+        return null;
+    };
+
     useEffect(() => {
         setProduct(cartProduct);
         setUnitPrice(product.product_price && parseFloat(product.product_price).toFixed(2));
         setDiscount(product.discount_value ? (product.discount_value).toFixed(2) : discount);
         setOrderTax(parseFloat(Number(product.tax_value)).toFixed(2));
-        setTaxType(product.tax_type === 1 || product.tax_type === '1' ? {
-            value: 1, label:  getFormattedMessage("tax-type.filter.exclusive.label")
-        } : {
-            value: 2, label: getFormattedMessage("tax-type.filter.inclusive.label")
-        } || product.tax_type === 2 || product.tax_type === '2' ? {
-            value: 2, label: getFormattedMessage("tax-type.filter.inclusive.label")
-        } : {value: 1,  label: getFormattedMessage("tax-type.filter.exclusive.label")});
+        setTaxType(resolveTaxTypeOption(product.tax_type));
 
         setDiscountType(product.discount_type == 1 ? {
             value: 1, label: getFormattedMessage("discount-type.filter.percentage.label")
@@ -84,7 +88,7 @@ const ProductDetailsModel = (props) => {
             errorss['discount'] = 'The Discount must not be greater than 100';
         } else if (discountType.value === 2 && discount > Number(unitPrice)) {
             errorss['discount'] = 'The Discount must not be greater than product price';
-        } else if (taxType.value === '1' && Number(orderTax) > 100) {
+        } else if ((taxType?.value === 1 || taxType?.value === '1') && Number(orderTax) > 100) {
             errorss['orderTax'] = 'The Tax must not be greater than 100';
         } else {
             isValid = true;
@@ -124,15 +128,7 @@ const ProductDetailsModel = (props) => {
 
     // tax type dropdown functionality
     const taxTypeFilterOptions = getFormattedOptions(taxMethodOptions)
-    const [taxType, setTaxType] = useState(product.tax_type == 1 ? {
-        value: 1, label: getFormattedMessage("tax-type.filter.exclusive.label")
-    } : {
-        value: 2, label: getFormattedMessage("tax-type.filter.inclusive.label")
-    } || product.tax_type == 2 ? {
-        value: 2, label: getFormattedMessage("tax-type.filter.inclusive.label")
-    } : {
-        value: 1, label: getFormattedMessage("tax-type.filter.exclusive.label")
-    });
+    const [taxType, setTaxType] = useState(resolveTaxTypeOption(product.tax_type));
     const onTaxTypeChange = (obj) => {
         setTaxType(obj);
     };
@@ -190,9 +186,9 @@ const ProductDetailsModel = (props) => {
         let tax = 0;
 
         if (orderTax > 0) {
-            if (taxType.value === 1 || taxType.value === '1') {
+            if (taxType?.value === 1 || taxType?.value === '1') {
                 tax = (total * Number(orderTax)) / 100;
-            } else if (taxType.value === 2 || taxType.value === '2') {
+            } else if (taxType?.value === 2 || taxType?.value === '2') {
                 tax = total - (total / (1 + Number(orderTax) / 100));
             }
         }
@@ -213,7 +209,7 @@ const ProductDetailsModel = (props) => {
                 newProduct.discount_type = (discountType.value);
                 newProduct.tax_amount = taxAmount(Number(product.product_price));
                 newProduct.tax_value = Number(orderTax);
-                newProduct.tax_type = Number(taxType.value);
+                newProduct.tax_type = taxType?.value ? Number(taxType.value) : null;
                 newProduct.sale_unit = saleUnitType[0] ? saleUnitType[0].value : saleUnitType || saleUnitType ? saleUnitType.value : saleUnitType;
                 onProductUpdateInCart(newProduct);
             }

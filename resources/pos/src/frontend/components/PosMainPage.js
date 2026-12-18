@@ -145,7 +145,7 @@ const PosMainPage = (props) => {
     //subtotal on cart item
     const localTotal = updateProducts.map(
         (updateQty) =>
-            calculateProductCost(updateQty).toFixed(2) * updateQty.quantity
+            Number((calculateProductCost(updateQty) * updateQty.quantity).toFixed(2))
     );
     const subTotal =
         localTotal.length > 0 &&

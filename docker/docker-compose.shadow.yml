@@ -1,0 +1,66 @@
+version: '3.8'
+
+networks:
+  stockmate_shadow_net:
+    name: stockmate_shadow_net
+    driver: bridge
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.28.0.0/16
+
+volumes:
+  stockmate_shadow_mysql_data:
+
+secrets:
+  shadow_db_password:
+    file: ../.secrets/shadow_db_password.secret
+  shadow_root_password:
+    file: ../.secrets/shadow_root_password.secret
+  ed25519_runner_verify_pub:
+    file: ../.secrets/ed25519_runner_verify.pub
+
+services:
+  mysql_shadow:
+    image: mysql:8.0
+    container_name: digital_inventory_pos_shadow_mysql
+    networks:
+      - stockmate_shadow_net
+    secrets:
+      - shadow_db_password
+      - shadow_root_password
+    environment:
+      MYSQL_DATABASE: digital_inventory_pos_shadow_test
+      MYSQL_USER: shadow_tester
+      MYSQL_PASSWORD_FILE: /run/secrets/shadow_db_password
+      MYSQL_ROOT_PASSWORD_FILE: /run/secrets/shadow_root_password
+    volumes:
+      - stockmate_shadow_mysql_data:/var/lib/mysql
+    # Zero host port mappings (strictly internal to stockmate_shadow_net)
+
+  shadow_runner:
+    build:
+      context: ..
+      dockerfile: docker/php/Dockerfile.shadow-runner
+    container_name: digital_inventory_pos_shadow_runner
+    working_dir: /var/www/html
+    user: "1000:1000"
+    networks:
+      - stockmate_shadow_net
+    secrets:
+      - ed25519_runner_verify_pub
+    tmpfs:
+      - /run/attestation:rw,noexec,nosuid,size=1m,uid=1000,gid=1000,mode=0700
+    volumes:
+      - ../:/var/www/html:ro
+      - /tmp/stockmate_runner_cache:/var/www/html/storage/framework/cache
+      - /tmp/stockmate_runner_sessions:/var/www/html/storage/framework/sessions
+    environment:
+      - APP_ENV=testing
+      - DB_CONNECTION=sqlite
+      - DB_DATABASE=":memory:"
+      - SHADOW_DB_HOST=mysql_shadow
+      - SHADOW_DB_PORT=3306
+      - SHADOW_DB_DATABASE=digital_inventory_pos_shadow_test
+      - SHADOW_DB_USERNAME=shadow_tester
+    command: tail -f /dev/null

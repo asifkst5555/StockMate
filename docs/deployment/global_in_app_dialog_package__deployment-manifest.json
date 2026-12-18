@@ -1,0 +1,95 @@
+{
+  "package": "Stock_Mate_global_in_app_dialog_package",
+  "generated_at": "2026-12-04T11:43:07.619205+00:00",
+  "target_app": "/home/u776743488/pos_ddgbd_app",
+  "target_public_root": "/home/u776743488/domains/ddgbd.com/public_html/pos",
+  "app_overlay": [
+    {
+      "path": "public/js/app.js",
+      "size": 8765772,
+      "sha256": "f8487f98edafb9e9a600696ab83f4e19d0281cfeb6f3afc4ccd431f7d19739fa"
+    },
+    {
+      "path": "public/mix-manifest.json",
+      "size": 6313,
+      "sha256": "09dac2ca99fadfa34b928a81ed115e37f9e6a6fecbde55fb67e1fc01663eb403"
+    },
+    {
+      "path": "resources/pos/src/App.js",
+      "size": 9536,
+      "sha256": "9b8c1e9c4fed0d68362792fe88938118361b25c9ee7edbc5c99383f86239c636"
+    },
+    {
+      "path": "resources/pos/src/components/admin/private-offers/index.jsx",
+      "size": 29508,
+      "sha256": "226023a8fd30e0399f9de27bc11e4b5fedda27d163c2c47607dbb480e5008d7a"
+    },
+    {
+      "path": "resources/pos/src/components/dashboardCustomization/DashboardCustomization.jsx",
+      "size": 48912,
+      "sha256": "25ef76f7a3ff3ce3de8047cdeba2903fe8d2ddcf1a5c1c2c6d88b8475dd2f022"
+    },
+    {
+      "path": "resources/pos/src/components/product/ProductVariationsTab.js",
+      "size": 27047,
+      "sha256": "fe873d58fe52a4bb07ab950e7c1637e7fe3802a72e81eaff0259559aac9fd8af"
+    },
+    {
+      "path": "resources/pos/src/components/sales/DeleteSale.js",
+      "size": 4293,
+      "sha256": "74cf982c3a75dd443384d629fc31acb087ce9a9bc668318011cde758beb54dae"
+    },
+    {
+      "path": "resources/pos/src/components/sales/Sales.js",
+      "size": 24855,
+      "sha256": "16011bb91fcd248e7d51d242dc895f0b8afa2c8ed3ae76978bef506cc749c372"
+    },
+    {
+      "path": "resources/pos/src/components/store_backup/StoreBackup.jsx",
+      "size": 38390,
+      "sha256": "d0f0fde427600751379e22e4454eb61721b6db1fa52d10cb8787fce089c03fb6"
+    },
+    {
+      "path": "resources/pos/src/constants/index.js",
+      "size": 39241,
+      "sha256": "c2c4f637254b9a379c847954a7562da30679ca1ed6151a99b73083b8067d0553"
+    },
+    {
+      "path": "resources/pos/src/shared/interaction/InteractionProvider.js",
+      "size": 16412,
+      "sha256": "afe0ee3f96e7ea85749425b41c113037141d7bd51451b89fab4aedaf384d63ab"
+    },
+    {
+      "path": "resources/pos/src/shared/toast/ToastCard.js",
+      "size": 2732,
+      "sha256": "b0921160f5c4b57b6c68c6f1b8f3c0cfbe6e38f43aa9565337055ef049938815"
+    },
+    {
+      "path": "resources/pos/src/store/action/salesAction.js",
+      "size": 5910,
+      "sha256": "9d0dbe587bffdc1f0e03c9cca360b245f7098bbc5cd2b1b0183a37eb630f55a1"
+    },
+    {
+      "path": "resources/pos/src/store/reducers/pos/HoldListReducer.js",
+      "size": 889,
+      "sha256": "5de4f84ff8a631722cec6238a5a441effb2111976bfa30ed8afb91dfb8465a05"
+    },
+    {
+      "path": "resources/pos/src/store/reducers/saleReducer.js",
+      "size": 620,
+      "sha256": "b07b1391b69836a95d32d0a20c67e2dfdb2d76487445ccc6b238d53b0e9f8e87"
+    }
+  ],
+  "public_root_assets": [
+    {
+      "path": "js/app.js",
+      "size": 8765772,
+      "sha256": "f8487f98edafb9e9a600696ab83f4e19d0281cfeb6f3afc4ccd431f7d19739fa"
+    },
+    {
+      "path": "mix-manifest.json",
+      "size": 6313,
+      "sha256": "09dac2ca99fadfa34b928a81ed115e37f9e6a6fecbde55fb67e1fc01663eb403"
+    }
+  ]
+}

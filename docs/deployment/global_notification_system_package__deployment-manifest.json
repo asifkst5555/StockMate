@@ -1,0 +1,200 @@
+{
+  "package": "Stock_Mate_global_notification_system_package",
+  "generated_at": "2026-12-04T12:02:25.778513+00:00",
+  "target_app": "/home/u776743488/pos_ddgbd_app",
+  "target_public_root": "/home/u776743488/domains/ddgbd.com/public_html/pos",
+  "app_overlay": [
+    {
+      "path": "app/Http/Controllers/API/ExpenseAPIController.php",
+      "size": 3741,
+      "sha256": "1300361150aded1371985c738c6bac287e46ea0ba8f8f9bf476be0ad3b81a693"
+    },
+    {
+      "path": "app/Http/Controllers/API/NotificationAPIController.php",
+      "size": 7075,
+      "sha256": "0204a9a5b0e34d2ce0b8b94aa1c924601a431087d16832c7720e61408b3343e7"
+    },
+    {
+      "path": "app/Http/Controllers/API/PurchaseAPIController.php",
+      "size": 15467,
+      "sha256": "bb06478733a64b310a0004d7ef22cd5615899e8da9d9f6e82138c88ddf53c2ca"
+    },
+    {
+      "path": "app/Http/Controllers/API/SaleAPIController.php",
+      "size": 14867,
+      "sha256": "aaf85050382e6d5b957b89eca952efe169a99e082c63ceba8a3fc8fe4f278e25"
+    },
+    {
+      "path": "app/Http/Controllers/API/SaleReturnAPIController.php",
+      "size": 11196,
+      "sha256": "ce074a32cc7b3dbd33d73e574787e3ac4fe27f025b85a441160260f0d1096cab"
+    },
+    {
+      "path": "app/Http/Controllers/API/UserAPIController.php",
+      "size": 13217,
+      "sha256": "5b46800b4e95f86fc4cebebd3f09b1083aef2e31cbd1b34a3d9a51226d84e5cf"
+    },
+    {
+      "path": "app/Mail/SystemNotificationMail.php",
+      "size": 783,
+      "sha256": "abd5fb26707325fc59f44b3a03765e357cda92bd2cd064d12d079ad965302e77"
+    },
+    {
+      "path": "app/Models/NotificationPreference.php",
+      "size": 2911,
+      "sha256": "e2aaef65d5d09f21aa7144f3f5c5db5e28ad57531b052e0944ac2e3a05648eaf"
+    },
+    {
+      "path": "app/Models/SystemNotification.php",
+      "size": 2906,
+      "sha256": "f38e404dff34609746dd3844c2b8ac733bdbecf0be06688387ec7bf899041c36"
+    },
+    {
+      "path": "app/Services/NotificationService.php",
+      "size": 11625,
+      "sha256": "9aa6133521b3a3f3c9ea1d2b5ff8ca677ab974dd92a375baad3a294be0e92071"
+    },
+    {
+      "path": "app/Services/StockMovementService.php",
+      "size": 22172,
+      "sha256": "05ae17ca0351f0b3747be82fbc6b15078010a74e4b4e6b41392ee02a3a712071"
+    },
+    {
+      "path": "database/migrations/2026_12_04_180000_upgrade_system_notifications_for_global_center.php",
+      "size": 2700,
+      "sha256": "1b256381b8ab2b5da670d06c13dff447f354ad70c0864f2dbd7d1a3a3d06fbbf"
+    },
+    {
+      "path": "database/migrations/2026_12_04_180100_create_notification_preferences_table.php",
+      "size": 1085,
+      "sha256": "8b6f0d757ef81e2046cafd99b5d7015a753ec92a129e3c7db4162aed3054ef2b"
+    },
+    {
+      "path": "public/js/app.js",
+      "size": 8815469,
+      "sha256": "ae393fbf4db6da0dc1f19063c7e55d0f06e3f3779bea0ae958a38310e59d70d9"
+    },
+    {
+      "path": "public/mix-manifest.json",
+      "size": 6313,
+      "sha256": "38b37f22a76b27bc73ade1228e1a738346dc280da46ee988b57a19d654edae49"
+    },
+    {
+      "path": "resources/pos/src/App.js",
+      "size": 9536,
+      "sha256": "9b8c1e9c4fed0d68362792fe88938118361b25c9ee7edbc5c99383f86239c636"
+    },
+    {
+      "path": "resources/pos/src/components/admin/private-offers/index.jsx",
+      "size": 29508,
+      "sha256": "226023a8fd30e0399f9de27bc11e4b5fedda27d163c2c47607dbb480e5008d7a"
+    },
+    {
+      "path": "resources/pos/src/components/dashboardCustomization/DashboardCustomization.jsx",
+      "size": 48912,
+      "sha256": "25ef76f7a3ff3ce3de8047cdeba2903fe8d2ddcf1a5c1c2c6d88b8475dd2f022"
+    },
+    {
+      "path": "resources/pos/src/components/header/Header.js",
+      "size": 16090,
+      "sha256": "1265369d1ae8512add4d002eb7023beb7041fbfe75d9e3878064b06abd750831"
+    },
+    {
+      "path": "resources/pos/src/components/notifications/NotificationBellDropdown.js",
+      "size": 12149,
+      "sha256": "85b689fa008b76b995d5b0f7a71d5cc3f5d29755e189fc7b34fe5960885d0259"
+    },
+    {
+      "path": "resources/pos/src/components/notifications/NotificationSettingsPage.js",
+      "size": 10115,
+      "sha256": "f30a5fa6e7dd487bcd6e2c2727758a9d9fe869b976f4f0fc4558387ff072f189"
+    },
+    {
+      "path": "resources/pos/src/components/notifications/NotificationsPage.js",
+      "size": 18378,
+      "sha256": "ca0b74ba215afae49186dda341f491baf3678eab42d53ce723dd354a17ff306e"
+    },
+    {
+      "path": "resources/pos/src/components/notifications/notificationHelpers.js",
+      "size": 2785,
+      "sha256": "ef9dbc261fc5b0f32d041ba5d1a62871995a1c765b89e708798b4230c6395de0"
+    },
+    {
+      "path": "resources/pos/src/components/product/ProductVariationsTab.js",
+      "size": 27047,
+      "sha256": "fe873d58fe52a4bb07ab950e7c1637e7fe3802a72e81eaff0259559aac9fd8af"
+    },
+    {
+      "path": "resources/pos/src/components/sales/DeleteSale.js",
+      "size": 4293,
+      "sha256": "74cf982c3a75dd443384d629fc31acb087ce9a9bc668318011cde758beb54dae"
+    },
+    {
+      "path": "resources/pos/src/components/sales/Sales.js",
+      "size": 24855,
+      "sha256": "16011bb91fcd248e7d51d242dc895f0b8afa2c8ed3ae76978bef506cc749c372"
+    },
+    {
+      "path": "resources/pos/src/components/store_backup/StoreBackup.jsx",
+      "size": 38390,
+      "sha256": "d0f0fde427600751379e22e4454eb61721b6db1fa52d10cb8787fce089c03fb6"
+    },
+    {
+      "path": "resources/pos/src/constants/index.js",
+      "size": 39241,
+      "sha256": "c2c4f637254b9a379c847954a7562da30679ca1ed6151a99b73083b8067d0553"
+    },
+    {
+      "path": "resources/pos/src/routes.js",
+      "size": 27748,
+      "sha256": "dfc9bd5ad75f5ed0ba59f37f49fcefd3826f370d07be1e37d75a192a67d55e48"
+    },
+    {
+      "path": "resources/pos/src/shared/interaction/InteractionProvider.js",
+      "size": 16412,
+      "sha256": "afe0ee3f96e7ea85749425b41c113037141d7bd51451b89fab4aedaf384d63ab"
+    },
+    {
+      "path": "resources/pos/src/shared/toast/ToastCard.js",
+      "size": 2732,
+      "sha256": "b0921160f5c4b57b6c68c6f1b8f3c0cfbe6e38f43aa9565337055ef049938815"
+    },
+    {
+      "path": "resources/pos/src/store/action/salesAction.js",
+      "size": 5910,
+      "sha256": "9d0dbe587bffdc1f0e03c9cca360b245f7098bbc5cd2b1b0183a37eb630f55a1"
+    },
+    {
+      "path": "resources/pos/src/store/reducers/pos/HoldListReducer.js",
+      "size": 889,
+      "sha256": "5de4f84ff8a631722cec6238a5a441effb2111976bfa30ed8afb91dfb8465a05"
+    },
+    {
+      "path": "resources/pos/src/store/reducers/saleReducer.js",
+      "size": 620,
+      "sha256": "b07b1391b69836a95d32d0a20c67e2dfdb2d76487445ccc6b238d53b0e9f8e87"
+    },
+    {
+      "path": "resources/views/emails/system-notification.blade.php",
+      "size": 1193,
+      "sha256": "b189349040264f257226d5eb71bf8ab028baca0cc12c923f7cb8f499fa2025ef"
+    },
+    {
+      "path": "routes/api.php",
+      "size": 48252,
+      "sha256": "6f66cdaa0d37e8ff0d7f1c1be978ac66aae7ad8a43be68b2845794a08ff9b59c"
+    }
+  ],
+  "public_root_assets": [
+    {
+      "path": "js/app.js",
+      "size": 8815469,
+      "sha256": "ae393fbf4db6da0dc1f19063c7e55d0f06e3f3779bea0ae958a38310e59d70d9"
+    },
+    {
+      "path": "mix-manifest.json",
+      "size": 6313,
+      "sha256": "38b37f22a76b27bc73ade1228e1a738346dc280da46ee988b57a19d654edae49"
+    }
+  ]
+}

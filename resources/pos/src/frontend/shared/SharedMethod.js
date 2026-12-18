@@ -12,12 +12,12 @@ export const calculateDiscount = ( totalCost ) => {
 //count tax on price
 export const calculateTax = ( totalCost, finalCount ) => {
     if ( totalCost.tax_type == '2' || totalCost.tax_type == 2 ) {
-        totalCost = +finalCount
-    } else if ( totalCost.tax_type == 1 ) {
-        let exclusiveTax = totalCost.tax_type == '1' || totalCost.tax_type == 1 ? parseFloat( finalCount ).toFixed( 2 ) * Number( totalCost.tax_value ) / Number( 100 ) : 0;
-        totalCost = ( +finalCount + ( exclusiveTax ) );
+        return +finalCount;
+    } else if ( totalCost.tax_type == '1' || totalCost.tax_type == 1 ) {
+        let exclusiveTax = parseFloat( finalCount ).toFixed( 2 ) * Number( totalCost.tax_value ) / Number( 100 );
+        return ( +finalCount + ( exclusiveTax ) );
     }
-    return totalCost;
+    return +finalCount;
 };
 
 //cart price updated

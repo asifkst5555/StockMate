@@ -18,7 +18,7 @@ jest.mock('../store/action/settingAction', () => ({
 }));
 jest.mock('../store/action/pos/posAllProductAction', () => ({
     posAllProduct: () => () => Promise.resolve(),
-    fetchBrandClickable: jest.fn(() => () => Promise.resolve()),
+    fetchBrandClickable: jest.fn(),
 }));
 jest.mock('../store/action/pos/posfetchProductAction', () => ({
     posFetchProduct: () => () => Promise.resolve(),
@@ -52,11 +52,19 @@ jest.mock('../store/action/customerAction', () => ({
 jest.mock('../store/action/warehouseAction', () => ({
     fetchAllWarehouses: () => () => Promise.resolve(),
 }));
+jest.mock('../store/action/storeAction', () => ({
+    fetchStore: () => () => Promise.resolve(),
+    changeStore: () => () => Promise.resolve({ ok: true }),
+}));
 jest.mock('react-to-print', () => ({
     useReactToPrint: () => jest.fn(),
 }));
 jest.mock('react-id-swiper', () => ({ children }) => <div data-testid="mock-swiper">{children}</div>);
 jest.mock('swiper/swiper.scss', () => ({}));
+jest.mock('../frontend/components/paymentSlipModal/PaymentSlipModal', () => () => null);
+jest.mock('../frontend/components/printModal/PrintData', () => () => null);
+jest.mock('../frontend/components/printModal/PrintRegisterDetailsData', () => () => null);
+jest.mock('../components/posRegister/PosCloseRegisterDetailsModel.js', () => () => null);
 jest.mock('../frontend/components/paymentSlipModal/PaymentSlipModal', () => () => null);
 jest.mock('../frontend/components/printModal/PrintData', () => () => null);
 jest.mock('../frontend/components/printModal/PrintRegisterDetailsData', () => () => null);
@@ -130,6 +138,7 @@ const sampleProducts = [
 const createPosStore = (settingOverrides = {}) =>
     createStore(
         combineReducers({
+            stores: (state = [{ id: 1, attributes: { name: 'Main Store', tenant_id: 't1', status: 1, active: true } }]) => state,
             posAllProducts: (state = sampleProducts) => state,
             frontSetting: (state = { value: { currency_symbol: '$' } }) => state,
             settings: (
@@ -189,6 +198,11 @@ const renderPos = (store = createPosStore()) =>
     );
 
 describe('Phase D2: Desktop Three-Column POS Layout', () => {
+    beforeEach(() => {
+        const { fetchBrandClickable } = require('../store/action/pos/posAllProductAction');
+        fetchBrandClickable.mockImplementation(() => () => Promise.resolve());
+    });
+
     test('renders three-column workspace with Category Left, Product Catalog Center, Cart Right, and Top Toolbar', () => {
         const { container } = renderPos();
 

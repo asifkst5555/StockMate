@@ -1,0 +1,80 @@
+{
+  "package": "Stock_Mate_receipt_variation_fix_package",
+  "generated_at": "2026-12-04T10:53:49.812848+00:00",
+  "target_app": "/home/u776743488/pos_ddgbd_app",
+  "target_public_root": "/home/u776743488/domains/ddgbd.com/public_html/pos",
+  "app_overlay": [
+    {
+      "path": "app/Http/Controllers/API/SaleAPIController.php",
+      "size": 12943,
+      "sha256": "a84e6ae8726a195518a9c5192643b362b08c61009ad1f5a942316738814ba4f3"
+    },
+    {
+      "path": "public/js/app.js",
+      "size": 8741469,
+      "sha256": "7ee874eab3f70dff7cb95e802ddc71b0f4848efbc6ae79f039db8946a897c46f"
+    },
+    {
+      "path": "public/mix-manifest.json",
+      "size": 6313,
+      "sha256": "fd9dd266ead2b97fa9d8984ac545ee0d66e59323bc6db857c1779d7bcd4e7216"
+    },
+    {
+      "path": "resources/pos/src/components/sales/PrintDataSales.js",
+      "size": 30443,
+      "sha256": "b226ced737434714b77e3c0fdf7fdf8610aae8dbc4eb2b08720275fbbad20f4a"
+    },
+    {
+      "path": "resources/pos/src/components/sales/SaleDetails.js",
+      "size": 36399,
+      "sha256": "88ef3c959c84d5d44c83765e6f6181b0b462a5c2fd204695ea14831d4cfa69c2"
+    },
+    {
+      "path": "resources/pos/src/frontend/components/paymentSlipModal/PaymentSlipModal.js",
+      "size": 22713,
+      "sha256": "6b096f84e5e1e27b0ce10261ec7b0a39a45813dc177ec7cc212934d693ff2405"
+    },
+    {
+      "path": "resources/pos/src/frontend/components/paymentSlipModal/SalePaymentSlipModal.js",
+      "size": 22213,
+      "sha256": "f3324b2e21e67ca3556f617f15bc0143bf9a291283179c88daf4da0b8d7684b2"
+    },
+    {
+      "path": "resources/pos/src/frontend/components/printModal/PrintData.js",
+      "size": 33038,
+      "sha256": "e2db08491ebe45a331432e8a8334f816f5e26e7f9967fa102adc416f8a10de41"
+    },
+    {
+      "path": "resources/pos/src/frontend/shared/PosMultiPriceHelpers.js",
+      "size": 3867,
+      "sha256": "3e6e0b31ba5bcb12d8abd0fedc21f55398b5799cd0d9fe8ec05d700e40e8294c"
+    },
+    {
+      "path": "resources/pos/src/frontend/shared/PrepareCartArray.js",
+      "size": 2598,
+      "sha256": "f7f057d47666cefcff9d3e485cce4f56e33201b7b9a27744ca874a56c7e191bb"
+    },
+    {
+      "path": "resources/pos/src/shared/thermalReceiptStyles.js",
+      "size": 3227,
+      "sha256": "72aa713a52e623f218bc6fa0a9ecfbcc2f80e024295a3bbaf1e857430fae3a23"
+    },
+    {
+      "path": "resources/views/pdf/sale-pdf.blade.php",
+      "size": 12842,
+      "sha256": "e4de476df3aa92a3b441c6f1f0ff3e8463db958d1beb471eed66ec164dd03417"
+    }
+  ],
+  "public_root_assets": [
+    {
+      "path": "js/app.js",
+      "size": 8741469,
+      "sha256": "7ee874eab3f70dff7cb95e802ddc71b0f4848efbc6ae79f039db8946a897c46f"
+    },
+    {
+      "path": "mix-manifest.json",
+      "size": 6313,
+      "sha256": "fd9dd266ead2b97fa9d8984ac545ee0d66e59323bc6db857c1779d7bcd4e7216"
+    }
+  ]
+}

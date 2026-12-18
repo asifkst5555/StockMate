@@ -180,6 +180,15 @@ const renderPos = (stores) =>
 describe('Phase D2.2: Topbar & Secure Multi-Store Switcher', () => {
     beforeEach(() => {
         jest.clearAllMocks();
+        apiConfig.get.mockImplementation(() => Promise.resolve({ data: { data: [], meta: { total: 0 } } }));
+        apiConfig.post.mockImplementation(() => Promise.resolve({ data: { success: true, message: 'Active store changed.' } }));
+        mockFetchSetting.mockImplementation(() => () => Promise.resolve());
+        mockFetchAllCustomer.mockImplementation(() => () => Promise.resolve());
+        mockFetchAllWarehouses.mockImplementation(() => () => Promise.resolve());
+        mockFetchAllProductCategories.mockImplementation(() => () => Promise.resolve());
+        mockFetchAllBrands.mockImplementation(() => () => Promise.resolve());
+        mockPosAllProduct.mockImplementation(() => () => Promise.resolve());
+        mockFetchStore.mockImplementation(() => () => Promise.resolve());
     });
 
     test('renders StoreSwitcher with active store, excludes disabled stores, and shows Cart indicator & all actions', () => {

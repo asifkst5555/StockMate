@@ -13,10 +13,12 @@ use App\Services\RestoreWriterLock;
 use App\Services\SystemBackupService;
 use App\Services\SystemRestoreCrashRecoveryService;
 use App\Services\SystemRestorePreflightService;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use RuntimeException;
 use Tests\TestCase;
@@ -28,6 +30,7 @@ class SystemRestoreRecoveryCliAndPreflightTest extends TestCase
     protected string $tempJournalsDir;
     protected string $tempUploadsDir;
     protected string $tempStorageAppDir;
+    protected ?int $seededFixtureUserId = null;
 
     protected function setUp(): void
     {
@@ -42,6 +45,70 @@ class SystemRestoreRecoveryCliAndPreflightTest extends TestCase
         File::ensureDirectoryExists($this->tempJournalsDir);
         File::ensureDirectoryExists($this->tempUploadsDir);
         File::ensureDirectoryExists($this->tempStorageAppDir . '/private');
+
+        if (!Schema::hasTable('users')) {
+            Schema::create('users', function (Blueprint $table) {
+                $table->id();
+                $table->string('first_name');
+                $table->string('last_name')->nullable();
+                $table->string('email')->unique();
+                $table->string('phone')->nullable();
+                $table->string('region')->nullable();
+                $table->timestamp('email_verified_at')->nullable();
+                $table->string('password');
+                $table->rememberToken();
+                $table->boolean('status')->default(true);
+                $table->string('language')->default('en');
+                $table->string('tenant_id')->nullable()->index();
+                $table->integer('store_limit_override')->nullable();
+                $table->timestamps();
+            });
+        }
+
+        if (DB::table('users')->count() === 0) {
+            $this->seededFixtureUserId = DB::table('users')->insertGetId([
+                'first_name' => 'Restore',
+                'last_name' => 'Fixture',
+                'email' => 'restore_cli_fixture_' . bin2hex(random_bytes(4)) . '@example.test',
+                'password' => bcrypt('Secret123!'),
+                'status' => 1,
+                'language' => 'en',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        }
+
+        if (!Schema::hasTable('system_restore_audits')) {
+            Schema::create('system_restore_audits', function (Blueprint $table) {
+                $table->id();
+                $table->string('restore_uid', 64)->unique();
+                $table->string('backup_uid', 64)->nullable();
+                $table->unsignedBigInteger('user_id');
+                $table->string('source_filename', 255);
+                $table->json('tables_restored')->nullable();
+                $table->unsignedInteger('media_files_restored')->default(0);
+                $table->string('pre_restore_snapshot_path', 255)->nullable();
+                $table->enum('status', ['started', 'completed', 'failed', 'rolled_back'])->default('started');
+                $table->text('failure_reason')->nullable();
+                $table->string('ip_address', 45)->nullable();
+                $table->text('user_agent')->nullable();
+                $table->timestamps();
+
+                $table->foreign('user_id')->references('id')->on('users')->onDelete('cascade');
+                $table->index(['backup_uid', 'status']);
+            });
+        }
+
+        if (!Schema::hasTable('system_restore_commit_decisions')) {
+            Schema::create('system_restore_commit_decisions', function (Blueprint $table) {
+                $table->id();
+                $table->string('restore_uid', 64)->index();
+                $table->string('status', 32)->default('COMMITTED')->index();
+                $table->timestamp('decided_at', 6)->nullable();
+                $table->json('metadata')->nullable();
+                $table->timestamps();
+            });
+        }
     }
 
     protected function tearDown(): void
@@ -50,13 +117,29 @@ class SystemRestoreRecoveryCliAndPreflightTest extends TestCase
             File::deleteDirectory($this->tempTestDir);
         }
 
-        // Clean any test decision records created during tests
+        // Clean any test decision, audit, or seeded fixture records created during tests
         try {
             DB::table('system_restore_commit_decisions')
                 ->where('restore_uid', 'like', 'test_%')
                 ->delete();
         } catch (\Throwable $e) {
             // Ignore
+        }
+
+        try {
+            DB::table('system_restore_audits')
+                ->where('backup_uid', 'like', 'dummy_b_%')
+                ->delete();
+        } catch (\Throwable $e) {
+            // Ignore
+        }
+
+        if ($this->seededFixtureUserId !== null) {
+            try {
+                DB::table('users')->where('id', $this->seededFixtureUserId)->delete();
+            } catch (\Throwable $e) {
+                // Ignore
+            }
         }
 
         parent::tearDown();
@@ -572,6 +655,7 @@ class SystemRestoreRecoveryCliAndPreflightTest extends TestCase
         $exitCode = Artisan::call('stockmate:restore-recover', [
             'restore_uid' => 'non_existent_restore_uid_99999',
             '--force' => true,
+            '--no-interaction' => true,
         ]);
         $this->assertEquals(0, $exitCode); // Reports clean / ALREADY_RESOLVED and exits 0 cleanly
         $output = Artisan::output();

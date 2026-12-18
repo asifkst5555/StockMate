@@ -1,0 +1,276 @@
+{
+    "generated_at": "2026-12-04T06:53:26+00:00",
+    "status": "PACKAGE READY FOR DEPLOYMENT",
+    "package_directory": "../Stock_Mate_phase_i_deployment_package",
+    "mix_bundle": "/js/app.js?id=a8d0febeebb386e53d10f0ccda933b73",
+    "total_entries": 26,
+    "app_overlay_files": 24,
+    "public_root_files": 2,
+    "new_files": 8,
+    "modified_files": 16,
+    "pending_migrations": [
+        "database/migrations/2026_12_04_050000_ensure_bangla_language_exists.php"
+    ],
+    "files": [
+        {
+            "order": 1,
+            "relative_source_path": "app/helpers.php",
+            "package_path": "Stock_Mate_phase_i_deployment_package/app_overlay/app/helpers.php",
+            "production_destination": "/home/u776743488/pos_ddgbd_app/app/helpers.php",
+            "classification": "Modified",
+            "sha256": "a17c414a4f3e41d337a5c0b6ac73c4d0635f0374459d964579783af11d7c73fc",
+            "size_bytes": 13639,
+            "baseline_comparison": "Differs from prod (verified additive)"
+        },
+        {
+            "order": 2,
+            "relative_source_path": "app/Http/Requests/ConvertSingleToVariableRequest.php",
+            "package_path": "Stock_Mate_phase_i_deployment_package/app_overlay/app/Http/Requests/ConvertSingleToVariableRequest.php",
+            "production_destination": "/home/u776743488/pos_ddgbd_app/app/Http/Requests/ConvertSingleToVariableRequest.php",
+            "classification": "Modified",
+            "sha256": "2732b49aef82149dcc40b5e79f53b3f68084de76c2faf57b487a2f16759b1c6a",
+            "size_bytes": 1329,
+            "baseline_comparison": "Differs from prod (verified additive)"
+        },
+        {
+            "order": 3,
+            "relative_source_path": "app/Http/Requests/BulkAddVariationsRequest.php",
+            "package_path": "Stock_Mate_phase_i_deployment_package/app_overlay/app/Http/Requests/BulkAddVariationsRequest.php",
+            "production_destination": "/home/u776743488/pos_ddgbd_app/app/Http/Requests/BulkAddVariationsRequest.php",
+            "classification": "Modified",
+            "sha256": "7129207d860a11c1d073f92bc893c76920674a4b879b744698dab7400081f5de",
+            "size_bytes": 1159,
+            "baseline_comparison": "Differs from prod (verified additive)"
+        },
+        {
+            "order": 4,
+            "relative_source_path": "app/Services/Product/VariableProductService.php",
+            "package_path": "Stock_Mate_phase_i_deployment_package/app_overlay/app/Services/Product/VariableProductService.php",
+            "production_destination": "/home/u776743488/pos_ddgbd_app/app/Services/Product/VariableProductService.php",
+            "classification": "Modified",
+            "sha256": "11e169a67d56079fdb8685c1002853a3cbaf1ebf7821eacea5beaad8b85db8c3",
+            "size_bytes": 17861,
+            "baseline_comparison": "Differs from prod (verified additive)"
+        },
+        {
+            "order": 5,
+            "relative_source_path": "app/Http/Controllers/API/ProductAPIController.php",
+            "package_path": "Stock_Mate_phase_i_deployment_package/app_overlay/app/Http/Controllers/API/ProductAPIController.php",
+            "production_destination": "/home/u776743488/pos_ddgbd_app/app/Http/Controllers/API/ProductAPIController.php",
+            "classification": "Modified",
+            "sha256": "1bab4932b66a87c7ab8856480ed9223b0737c168a14fd3c968ee0b19d188a9f2",
+            "size_bytes": 42186,
+            "baseline_comparison": "Differs from prod (verified additive)"
+        },
+        {
+            "order": 6,
+            "relative_source_path": "app/Http/Controllers/API/SaleAPIController.php",
+            "package_path": "Stock_Mate_phase_i_deployment_package/app_overlay/app/Http/Controllers/API/SaleAPIController.php",
+            "production_destination": "/home/u776743488/pos_ddgbd_app/app/Http/Controllers/API/SaleAPIController.php",
+            "classification": "Modified",
+            "sha256": "a476eb26e3fec4c72220ff6484f9f0c75bcfcadbb1abd0e8f8aa74c3a81b3e63",
+            "size_bytes": 12709,
+            "baseline_comparison": "Differs from prod (verified additive)"
+        },
+        {
+            "order": 7,
+            "relative_source_path": "resources/views/pdf/sale-pdf.blade.php",
+            "package_path": "Stock_Mate_phase_i_deployment_package/app_overlay/resources/views/pdf/sale-pdf.blade.php",
+            "production_destination": "/home/u776743488/pos_ddgbd_app/resources/views/pdf/sale-pdf.blade.php",
+            "classification": "Modified",
+            "sha256": "67cc219cacdde2265ced1baf56a60fc4ef8bc5b04d411f4a3121bbdfc610beb8",
+            "size_bytes": 12547,
+            "baseline_comparison": "Differs from prod (verified additive)"
+        },
+        {
+            "order": 8,
+            "relative_source_path": "lang/bn/auth.php",
+            "package_path": "Stock_Mate_phase_i_deployment_package/app_overlay/lang/bn/auth.php",
+            "production_destination": "/home/u776743488/pos_ddgbd_app/lang/bn/auth.php",
+            "classification": "New",
+            "sha256": "029823d4e0f2a8cce3b9ccb90e3eacdb4c9f28947ba59a5525bd39c14c869716",
+            "size_bytes": 674,
+            "baseline_comparison": "Missing on prod (new file)"
+        },
+        {
+            "order": 9,
+            "relative_source_path": "lang/bn/messages.php",
+            "package_path": "Stock_Mate_phase_i_deployment_package/app_overlay/lang/bn/messages.php",
+            "production_destination": "/home/u776743488/pos_ddgbd_app/lang/bn/messages.php",
+            "classification": "New",
+            "sha256": "d2fcb76bff6c240e8f7b8982211ad34c2e20ff265dd74884024c6dab26c1bb3b",
+            "size_bytes": 16399,
+            "baseline_comparison": "Missing on prod (new file)"
+        },
+        {
+            "order": 10,
+            "relative_source_path": "lang/bn/validation.php",
+            "package_path": "Stock_Mate_phase_i_deployment_package/app_overlay/lang/bn/validation.php",
+            "production_destination": "/home/u776743488/pos_ddgbd_app/lang/bn/validation.php",
+            "classification": "New",
+            "sha256": "437a51a526da64051fb06a84eeccdf1f161e00670a6132ceb60763a552c85ed3",
+            "size_bytes": 10770,
+            "baseline_comparison": "Missing on prod (new file)"
+        },
+        {
+            "order": 11,
+            "relative_source_path": "database/migrations/2026_12_04_050000_ensure_bangla_language_exists.php",
+            "package_path": "Stock_Mate_phase_i_deployment_package/app_overlay/database/migrations/2026_12_04_050000_ensure_bangla_language_exists.php",
+            "production_destination": "/home/u776743488/pos_ddgbd_app/database/migrations/2026_12_04_050000_ensure_bangla_language_exists.php",
+            "classification": "New",
+            "sha256": "2d340b5d31f84d3c253876e064113aabb152388b0ddb3d1b72c7519ddd6fc0bd",
+            "size_bytes": 822,
+            "baseline_comparison": "Missing on prod (new file)"
+        },
+        {
+            "order": 12,
+            "relative_source_path": "resources/pos/src/App.js",
+            "package_path": "Stock_Mate_phase_i_deployment_package/app_overlay/resources/pos/src/App.js",
+            "production_destination": "/home/u776743488/pos_ddgbd_app/resources/pos/src/App.js",
+            "classification": "Modified",
+            "sha256": "de73d8a169ca6a063ff063677a6602162e30d63e4d1e35cafb9656244d286caf",
+            "size_bytes": 9355,
+            "baseline_comparison": "Differs from prod (verified additive)"
+        },
+        {
+            "order": 13,
+            "relative_source_path": "resources/pos/src/locales/bn.json",
+            "package_path": "Stock_Mate_phase_i_deployment_package/app_overlay/resources/pos/src/locales/bn.json",
+            "production_destination": "/home/u776743488/pos_ddgbd_app/resources/pos/src/locales/bn.json",
+            "classification": "New",
+            "sha256": "2bf3e7dabace853c1ab92e417a3bc99da79fc95bc9203749b7f2e4f98fd0d13e",
+            "size_bytes": 94405,
+            "baseline_comparison": "Missing on prod (new file)"
+        },
+        {
+            "order": 14,
+            "relative_source_path": "resources/pos/src/locales/en.json",
+            "package_path": "Stock_Mate_phase_i_deployment_package/app_overlay/resources/pos/src/locales/en.json",
+            "production_destination": "/home/u776743488/pos_ddgbd_app/resources/pos/src/locales/en.json",
+            "classification": "Modified",
+            "sha256": "13bc9de1a43e24bc1814f8326974debd895b1ff685ba9a113f04f58e76b5c839",
+            "size_bytes": 63931,
+            "baseline_comparison": "Differs from prod (verified additive)"
+        },
+        {
+            "order": 15,
+            "relative_source_path": "resources/pos/src/components/product/ProductVariationsTab.js",
+            "package_path": "Stock_Mate_phase_i_deployment_package/app_overlay/resources/pos/src/components/product/ProductVariationsTab.js",
+            "production_destination": "/home/u776743488/pos_ddgbd_app/resources/pos/src/components/product/ProductVariationsTab.js",
+            "classification": "New",
+            "sha256": "9741c69c3d2866e80ee1594c6a85540b6daebfc658326eef9e8153e542b4ad1b",
+            "size_bytes": 26474,
+            "baseline_comparison": "Missing on prod (new file)"
+        },
+        {
+            "order": 16,
+            "relative_source_path": "resources/pos/src/components/product/ConversionPreviewModal.js",
+            "package_path": "Stock_Mate_phase_i_deployment_package/app_overlay/resources/pos/src/components/product/ConversionPreviewModal.js",
+            "production_destination": "/home/u776743488/pos_ddgbd_app/resources/pos/src/components/product/ConversionPreviewModal.js",
+            "classification": "New",
+            "sha256": "5c120fa499f100fdc228e5a0243e54acfb56fdaa1042fc98cb3d0c876e4346d7",
+            "size_bytes": 29446,
+            "baseline_comparison": "Missing on prod (new file)"
+        },
+        {
+            "order": 17,
+            "relative_source_path": "resources/pos/src/components/product/productWarehouseStockHelpers.js",
+            "package_path": "Stock_Mate_phase_i_deployment_package/app_overlay/resources/pos/src/components/product/productWarehouseStockHelpers.js",
+            "production_destination": "/home/u776743488/pos_ddgbd_app/resources/pos/src/components/product/productWarehouseStockHelpers.js",
+            "classification": "New",
+            "sha256": "6f2ee0edf06e053cae34a07fe807f81d162ff4e03d29cbd34fda2fb6c4ad2db6",
+            "size_bytes": 6886,
+            "baseline_comparison": "Missing on prod (new file)"
+        },
+        {
+            "order": 18,
+            "relative_source_path": "resources/pos/src/components/product/ProductForm.js",
+            "package_path": "Stock_Mate_phase_i_deployment_package/app_overlay/resources/pos/src/components/product/ProductForm.js",
+            "production_destination": "/home/u776743488/pos_ddgbd_app/resources/pos/src/components/product/ProductForm.js",
+            "classification": "Modified",
+            "sha256": "0b88ee6ad59576289ca128d2a50caa767e8b9a2db8b015b5494188184cc15333",
+            "size_bytes": 123739,
+            "baseline_comparison": "Differs from prod (verified additive)"
+        },
+        {
+            "order": 19,
+            "relative_source_path": "resources/pos/src/components/product/EditProduct.js",
+            "package_path": "Stock_Mate_phase_i_deployment_package/app_overlay/resources/pos/src/components/product/EditProduct.js",
+            "production_destination": "/home/u776743488/pos_ddgbd_app/resources/pos/src/components/product/EditProduct.js",
+            "classification": "Modified",
+            "sha256": "bfa3cddd64f0c2110ab9d1d10a1152d55bf39f6bef0a0ba49dfa24ac86a396dd",
+            "size_bytes": 17727,
+            "baseline_comparison": "Differs from prod (verified additive)"
+        },
+        {
+            "order": 20,
+            "relative_source_path": "resources/pos/src/components/sales/SaleDetails.js",
+            "package_path": "Stock_Mate_phase_i_deployment_package/app_overlay/resources/pos/src/components/sales/SaleDetails.js",
+            "production_destination": "/home/u776743488/pos_ddgbd_app/resources/pos/src/components/sales/SaleDetails.js",
+            "classification": "Modified",
+            "sha256": "61412399431f01deabb4b871e6c3b1bbc4436c7eb1cef1bc11206a79ecf47063",
+            "size_bytes": 35855,
+            "baseline_comparison": "Differs from prod (verified additive)"
+        },
+        {
+            "order": 21,
+            "relative_source_path": "resources/pos/src/frontend/components/product/Product.js",
+            "package_path": "Stock_Mate_phase_i_deployment_package/app_overlay/resources/pos/src/frontend/components/product/Product.js",
+            "production_destination": "/home/u776743488/pos_ddgbd_app/resources/pos/src/frontend/components/product/Product.js",
+            "classification": "Modified",
+            "sha256": "545d5a150f34846146c753f5bd58fd5b81a2db33a79349ec9cc04be9900277f3",
+            "size_bytes": 16990,
+            "baseline_comparison": "Differs from prod (verified additive)"
+        },
+        {
+            "order": 22,
+            "relative_source_path": "resources/pos/src/frontend/components/product/ProductSearchbar.js",
+            "package_path": "Stock_Mate_phase_i_deployment_package/app_overlay/resources/pos/src/frontend/components/product/ProductSearchbar.js",
+            "production_destination": "/home/u776743488/pos_ddgbd_app/resources/pos/src/frontend/components/product/ProductSearchbar.js",
+            "classification": "Modified",
+            "sha256": "4bdcc401e7d9d4a92fd0eb9a2d3efc0771bc692f615e8d59f9d600e36bb40824",
+            "size_bytes": 13337,
+            "baseline_comparison": "Differs from prod (verified additive)"
+        },
+        {
+            "order": 23,
+            "relative_source_path": "public/js/app.js",
+            "package_path": "Stock_Mate_phase_i_deployment_package/app_overlay/public/js/app.js",
+            "production_destination": "/home/u776743488/pos_ddgbd_app/public/js/app.js",
+            "classification": "Modified",
+            "sha256": "1b1d81c394170a3f1ae1faa3f5d588bec9cf1d3245960ccd583f2fb44018b0ec",
+            "size_bytes": 8739563,
+            "baseline_comparison": "Differs from prod (verified additive)"
+        },
+        {
+            "order": 24,
+            "relative_source_path": "public/mix-manifest.json",
+            "package_path": "Stock_Mate_phase_i_deployment_package/app_overlay/public/mix-manifest.json",
+            "production_destination": "/home/u776743488/pos_ddgbd_app/public/mix-manifest.json",
+            "classification": "Modified",
+            "sha256": "2c3cbfbcabc3694d5eac8a87cac4942d007115e79a26b49b11264672b26791c4",
+            "size_bytes": 6313,
+            "baseline_comparison": "Differs from prod (verified additive)"
+        },
+        {
+            "order": 25,
+            "relative_source_path": "public/js/app.js",
+            "package_path": "Stock_Mate_phase_i_deployment_package/public_root_assets/js/app.js",
+            "production_destination": "/home/u776743488/domains/ddgbd.com/public_html/pos/js/app.js",
+            "classification": "Modified",
+            "sha256": "1b1d81c394170a3f1ae1faa3f5d588bec9cf1d3245960ccd583f2fb44018b0ec",
+            "size_bytes": 8739563,
+            "baseline_comparison": "Differs from prod (rebuilt bundle a8d0febeebb386e53d10f0ccda933b73)"
+        },
+        {
+            "order": 26,
+            "relative_source_path": "public/mix-manifest.json",
+            "package_path": "Stock_Mate_phase_i_deployment_package/public_root_assets/mix-manifest.json",
+            "production_destination": "/home/u776743488/domains/ddgbd.com/public_html/pos/mix-manifest.json",
+            "classification": "Modified",
+            "sha256": "2c3cbfbcabc3694d5eac8a87cac4942d007115e79a26b49b11264672b26791c4",
+            "size_bytes": 6313,
+            "baseline_comparison": "Differs from prod (rebuilt bundle a8d0febeebb386e53d10f0ccda933b73)"
+        }
+    ]
+}

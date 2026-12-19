@@ -98,8 +98,12 @@ class AuthController extends AppBaseController
             return $this->sendError(__('messages.error.status_inactive'), 422);
         }
 
-        $userPermissions = $user->getAllPermissions()->pluck('name')->toArray();
-        $roleName = $user->roles->first()?->name;
+        $roleNames = $user->roles->pluck('name')->values()->all();
+        $roleName = $roleNames[0] ?? null;
+        $hasRole = ! empty($roleNames);
+        $userPermissions = $hasRole
+            ? $user->getAllPermissions()->pluck('name')->toArray()
+            : [];
         unset($user->roles);
         unset($user->permissions);
         Session::put('auth', $user->id);
@@ -111,6 +115,7 @@ class AuthController extends AppBaseController
                 'token' => $token,
                 'user' => $user,
                 'roles' => $roleName,
+                'has_role' => $hasRole,
                 'expires_at' => config('sanctum.expiration'),
                 'permissions' => $userPermissions,
             ],

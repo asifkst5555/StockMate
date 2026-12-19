@@ -142,7 +142,33 @@ class SaleReturnRepository extends BaseRepository
             $saleReturn = SaleReturn::create($saleReturnInputArray);
             $sale->update(['is_return' => 1]);
 
+            $costingService = app(\App\Services\InventoryCostingService::class);
+            $saleItemsForCost = SaleItem::where('sale_id', $sale->id)->get(['product_id', 'product_cost', 'quantity']);
+            $origCostByProduct = [];
+            foreach ($saleItemsForCost as $sItem) {
+                $pid = (int) $sItem->product_id;
+                if ($sItem->product_cost === null) {
+                    continue;
+                }
+                if (! isset($origCostByProduct[$pid])) {
+                    $origCostByProduct[$pid] = ['cost' => 0.0, 'qty' => 0.0];
+                }
+                $q = max(0.0, (float) $sItem->quantity);
+                $origCostByProduct[$pid]['cost'] += ((float) $sItem->product_cost) * $q;
+                $origCostByProduct[$pid]['qty'] += $q;
+            }
+            $hasReturnCostCol = \Illuminate\Support\Facades\Schema::hasColumn('sale_return_items', 'product_cost');
+
             foreach ($prepared['items'] as $preparedItem) {
+                $pid = (int) $preparedItem['product_id'];
+                $origUnitCost = isset($origCostByProduct[$pid]) && $origCostByProduct[$pid]['qty'] > 0
+                    ? round($origCostByProduct[$pid]['cost'] / $origCostByProduct[$pid]['qty'], 6)
+                    : null;
+                if ($origUnitCost === null) {
+                    $masterCost = Product::whereKey($pid)->value('product_cost');
+                    $origUnitCost = $masterCost !== null ? (float) $masterCost : null;
+                }
+
                 $itemRow = Arr::only($preparedItem, [
                     'product_id',
                     'product_price',
@@ -158,7 +184,13 @@ class SaleReturnRepository extends BaseRepository
                     'sold_quantity',
                     'sub_total',
                 ]);
-                $saleReturn->saleReturnItems()->create($itemRow);
+                if ($hasReturnCostCol) {
+                    $itemRow['product_cost'] = $origUnitCost;
+                }
+                $createdReturnItem = $saleReturn->saleReturnItems()->create($itemRow);
+                $preparedItem['resolved_product_cost'] = $origUnitCost;
+                $preparedItem['created_item_id'] = $createdReturnItem->id;
+                $createdReturnItems[] = $preparedItem;
             }
 
             $saleReturn->update([
@@ -169,14 +201,27 @@ class SaleReturnRepository extends BaseRepository
             if ($status === SaleReturn::RECEIVED) {
                 $stockService->lockStockRows($prepared['pairs']);
 
-                foreach ($prepared['items'] as $preparedItem) {
+                foreach ($createdReturnItems ?? [] as $preparedItem) {
+                    $unitCost = $preparedItem['resolved_product_cost'] ?? null;
                     $stockService->increase(
                         (int) $saleReturn->warehouse_id,
                         (int) $preparedItem['product_id'],
                         (float) $preparedItem['quantity'],
                         'sale_return',
                         SaleReturn::class,
-                        (int) $saleReturn->id
+                        (int) $saleReturn->id,
+                        $unitCost
+                    );
+                    $costingService->restoreLayer(
+                        (int) $saleReturn->warehouse_id,
+                        (int) $preparedItem['product_id'],
+                        (float) $preparedItem['quantity'],
+                        $unitCost,
+                        SaleReturn::class,
+                        (int) $saleReturn->id,
+                        (int) ($preparedItem['created_item_id'] ?? 0) ?: null,
+                        $saleReturn->date ?? now(),
+                        $saleReturn->tenant_id
                     );
                 }
             }
@@ -696,7 +741,9 @@ class SaleReturnRepository extends BaseRepository
             $stockService->lockStockRows($allPairs);
 
             // If transitioning RECEIVED -> PENDING, reverse all previously received items first
+            $costingService = app(\App\Services\InventoryCostingService::class);
             if ($wasReceived && ! $willBeReceived) {
+                $costingService->reverseSourceLayers(SaleReturn::class, (int) $saleReturn->id);
                 foreach ($saleReturn->saleReturnItems as $existingItem) {
                     $stockService->reverse(
                         (int) $saleReturn->warehouse_id,
@@ -713,6 +760,21 @@ class SaleReturnRepository extends BaseRepository
             }
 
             $mutateStockDuringItemEdits = ($wasReceived && $willBeReceived);
+            $hasReturnCostCol = \Illuminate\Support\Facades\Schema::hasColumn('sale_return_items', 'product_cost');
+            $saleItemsForCost = SaleItem::where('sale_id', $sale->id)->get(['product_id', 'product_cost', 'quantity']);
+            $origCostByProduct = [];
+            foreach ($saleItemsForCost as $sItem) {
+                $pid = (int) $sItem->product_id;
+                if ($sItem->product_cost === null) {
+                    continue;
+                }
+                if (! isset($origCostByProduct[$pid])) {
+                    $origCostByProduct[$pid] = ['cost' => 0.0, 'qty' => 0.0];
+                }
+                $q = max(0.0, (float) $sItem->quantity);
+                $origCostByProduct[$pid]['cost'] += ((float) $sItem->product_cost) * $q;
+                $origCostByProduct[$pid]['qty'] += $q;
+            }
 
             $saleReturnItemIds = $saleReturn->saleReturnItems->pluck('id')->toArray();
             $saleReturnItemOldIds = [];
@@ -736,12 +798,23 @@ class SaleReturnRepository extends BaseRepository
                     'sold_quantity',
                     'sub_total',
                 ]);
+                $pid = (int) $preparedItem['product_id'];
+                $origUnitCost = isset($origCostByProduct[$pid]) && $origCostByProduct[$pid]['qty'] > 0
+                    ? round($origCostByProduct[$pid]['cost'] / $origCostByProduct[$pid]['qty'], 6)
+                    : null;
+                if ($origUnitCost === null) {
+                    $masterCost = Product::whereKey($pid)->value('product_cost');
+                    $origUnitCost = $masterCost !== null ? (float) $masterCost : null;
+                }
+                if ($hasReturnCostCol) {
+                    $saleReturnItemArray['product_cost'] = $origUnitCost;
+                }
 
                 if (! is_null($editItemId)) {
                     $this->updateItem($saleReturnItemArray, (int) $saleReturn->warehouse_id, $saleReturn, $mutateStockDuringItemEdits);
                 } else {
                     unset($saleReturnItemArray['sale_return_item_id']);
-                    $saleReturn->saleReturnItems()->create($saleReturnItemArray);
+                    $createdItem = $saleReturn->saleReturnItems()->create($saleReturnItemArray);
                     if ($mutateStockDuringItemEdits) {
                         $stockService->increase(
                             (int) $saleReturn->warehouse_id,
@@ -749,7 +822,19 @@ class SaleReturnRepository extends BaseRepository
                             (float) $saleReturnItemArray['quantity'],
                             'sale_return_update_add',
                             SaleReturn::class,
-                            (int) $saleReturn->id
+                            (int) $saleReturn->id,
+                            $origUnitCost
+                        );
+                        $costingService->restoreLayer(
+                            (int) $saleReturn->warehouse_id,
+                            (int) $saleReturnItemArray['product_id'],
+                            (float) $saleReturnItemArray['quantity'],
+                            $origUnitCost,
+                            SaleReturn::class,
+                            (int) $saleReturn->id,
+                            (int) $createdItem->id,
+                            $saleReturn->date ?? now(),
+                            $saleReturn->tenant_id
                         );
                     }
                 }
@@ -785,6 +870,9 @@ class SaleReturnRepository extends BaseRepository
             if (! $wasReceived && $willBeReceived) {
                 $saleReturn->load('saleReturnItems');
                 foreach ($saleReturn->saleReturnItems as $currentItem) {
+                    $unitCost = $hasReturnCostCol && $currentItem->product_cost !== null
+                        ? (float) $currentItem->product_cost
+                        : null;
                     $stockService->increase(
                         (int) $saleReturn->warehouse_id,
                         (int) $currentItem->product_id,
@@ -792,8 +880,19 @@ class SaleReturnRepository extends BaseRepository
                         'sale_return',
                         SaleReturn::class,
                         (int) $saleReturn->id,
-                        null,
+                        $unitCost,
                         'Sale return received (' . ($saleReturn->reference_code ?? ('#' . $saleReturn->id)) . ')'
+                    );
+                    $costingService->restoreLayer(
+                        (int) $saleReturn->warehouse_id,
+                        (int) $currentItem->product_id,
+                        (float) $currentItem->quantity,
+                        $unitCost,
+                        SaleReturn::class,
+                        (int) $saleReturn->id,
+                        (int) $currentItem->id,
+                        $saleReturn->date ?? now(),
+                        $saleReturn->tenant_id
                     );
                 }
             }

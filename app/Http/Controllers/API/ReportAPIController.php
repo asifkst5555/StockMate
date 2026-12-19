@@ -473,85 +473,22 @@ class ReportAPIController extends AppBaseController
 
     public function getProfitLossReport(Request $request)
     {
-        $data = [];
-        $data['sales'] = Sale::whereBetween(
-            'date',
-            [$request->get('start_date'), $request->get('end_date')]
-        )->sum('grand_total');
-        $data['purchase_returns'] = PurchaseReturn::whereHas('warehouse')->whereBetween(
-            'date',
-            [$request->get('start_date'), $request->get('end_date')]
-        )->sum('grand_total');
-        $data['purchases'] = Purchase::whereHas('warehouse')->whereBetween(
-            'date',
-            [$request->get('start_date'), $request->get('end_date')]
-        )->sum('grand_total') - $data['purchase_returns'];
-        $data['sale_returns'] = SaleReturn::whereHas('warehouse')->whereBetween(
-            'date',
-            [$request->get('start_date'), $request->get('end_date')]
-        )->sum('grand_total');
-        $data['expenses'] = Expense::whereHas('warehouse')->whereBetween(
-            'date',
-            [$request->get('start_date'), $request->get('end_date')]
-        )->sum('amount');
-        $data['sales_payment_amount'] = SalesPayment::whereHas('sale')->whereBetween(
-            'payment_date',
-            [$request->get('start_date'), $request->get('end_date')]
-        )->sum('amount');
-        $data['Revenue'] = $data['sales'] - $data['sale_returns'];
-        $data['payments_received'] = $data['sales_payment_amount'] + $data['purchase_returns'];
-
-        $productCost = 0;
-        $productItemCost = 0;
-
-        $sales = Sale::whereBetween(
-            'date',
-            [$request->get('start_date'), $request->get('end_date')]
-        )->with('saleItems')->get();
-
-        $allSaleReturnsItems = SaleReturnItem::join('sales_return', 'sales_return.id', '=', 'sale_return_items.sale_return_id')
-            ->join('sales', 'sales.id', '=', 'sales_return.sale_id')
-            ->whereBetween('sales.date', [$request->get('start_date'), $request->get('end_date')])
-            ->select('sale_return_items.quantity', 'sale_return_items.product_id')
-            ->withWhereHas('product')
-            ->get();
-
-
-        $actualProductCost = 0.0;
-        $estimatedProductCost = 0.0;
-        $actualCostItemCount = 0;
-        $estimatedCostItemCount = 0;
-
-        foreach ($sales as $sale) {
-            foreach ($sale->saleItems as $saleItem) {
-                $qty = (float) $saleItem->quantity;
-                if ($saleItem->product_cost !== null) {
-                    $lineCost = ((float) $saleItem->product_cost) * $qty;
-                    $actualProductCost += $lineCost;
-                    $actualCostItemCount++;
-                } else {
-                    $lineCost = ((float) ($saleItem->product->product_cost ?? 0)) * $qty;
-                    $estimatedProductCost += $lineCost;
-                    $estimatedCostItemCount++;
-                }
-                $productCost += $lineCost;
-            }
+        $actor = Auth::user();
+        if (! $actor || (! $actor->hasRole([\App\Models\Role::SUPER_ADMIN, \App\Models\Role::ADMIN]) && ! $actor->can('manage_reports'))) {
+            return $this->sendError('You are not authorized to view profit & loss reports.', 403);
         }
 
-        foreach ($allSaleReturnsItems as $saleReturn) {
-            $productItemCost = $productItemCost + ($saleReturn->product->product_cost * $saleReturn->quantity);
-        }
+        $startDate = (string) ($request->get('start_date') ?: Carbon::now()->startOfMonth()->toDateString());
+        $endDate = (string) ($request->get('end_date') ?: Carbon::now()->toDateString());
+        $warehouseId = $request->filled('warehouse_id') && $request->get('warehouse_id') !== 'all'
+            ? (int) $request->get('warehouse_id')
+            : null;
 
-        $data['product_cost'] = $productCost - $productItemCost;
-        $data['actual_product_cost'] = $actualProductCost;
-        $data['estimated_product_cost'] = $estimatedProductCost;
-        $data['actual_cost_item_count'] = $actualCostItemCount;
-        $data['estimated_cost_item_count'] = $estimatedCostItemCount;
-        $data['cost_source'] = ($actualCostItemCount > 0 && $estimatedCostItemCount > 0)
-            ? 'mixed'
-            : ($actualCostItemCount > 0 ? 'actual' : ($estimatedCostItemCount > 0 ? 'estimated' : 'none'));
-
-        $data['gross_profit'] = $data['sales'] - $data['product_cost'] - $data['sale_returns'];
+        $data = app(\App\Services\ProfitCalculationService::class)->getProfitLossSummary(
+            $startDate,
+            $endDate,
+            $warehouseId
+        );
 
         return $this->sendResponse($data, 'Profit loss report info retrieved successfully');
     }

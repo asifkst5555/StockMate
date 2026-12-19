@@ -216,7 +216,7 @@ class ProductRepository extends BaseRepository
                     /** @var \App\Services\StockMovementService $stockService */
                     $stockService = app(\App\Services\StockMovementService::class);
                     if (! $stockService->hasRecordedMovement('purchase', Purchase::class, (int) $purchase->id, (int) $purchaseStock['warehouse_id'], (int) $product->id)) {
-                        $stockService->increase(
+                        $stockAfter = $stockService->increase(
                             (int) $purchaseStock['warehouse_id'],
                             (int) $product->id,
                             (float) $purchaseStock['quantity'],
@@ -225,6 +225,19 @@ class ProductRepository extends BaseRepository
                             (int) $purchase->id,
                             (float) $product->product_cost,
                             'Initial product purchase (' . $purchase->reference_code . ')'
+                        );
+                        $prePurchaseQty = max(0.0, (float) $stockAfter->quantity - (float) $purchaseStock['quantity']);
+                        app(\App\Services\InventoryCostingService::class)->recordPurchaseLayer(
+                            (int) $purchaseStock['warehouse_id'],
+                            (int) $product->id,
+                            (float) $purchaseStock['quantity'],
+                            (float) $purchaseStock['net_unit_cost'],
+                            Purchase::class,
+                            (int) $purchase->id,
+                            (int) $purchaseItem->id,
+                            $purchase->date ?? now(),
+                            $purchase->tenant_id,
+                            $prePurchaseQty
                         );
                     }
                 }

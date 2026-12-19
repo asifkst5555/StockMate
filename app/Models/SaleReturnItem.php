@@ -69,6 +69,7 @@ class SaleReturnItem extends BaseModel implements JsonResourceful
     protected $fillable = [
         'product_id',
         'product_price',
+        'product_cost',
         'net_unit_price',
         'tax_type',
         'tax_value',
@@ -88,6 +89,7 @@ class SaleReturnItem extends BaseModel implements JsonResourceful
     public static $rules = [
         'product_id' => 'required|exists:products,id',
         'product_price' => 'nullable|numeric',
+        'product_cost' => 'nullable|numeric|min:0',
         'tax_type' => 'nullable|numeric',
         'tax_value' => 'nullable|numeric',
         'tax_amount' => 'nullable|numeric',
@@ -104,6 +106,7 @@ class SaleReturnItem extends BaseModel implements JsonResourceful
      */
     public $casts = [
         'product_price' => 'double',
+        'product_cost' => 'double',
         'tax_amount' => 'double',
         'tax_value' => 'double',
         'discount_value' => 'double',
@@ -146,6 +149,10 @@ class SaleReturnItem extends BaseModel implements JsonResourceful
             'sold_quantity' => $this->sold_quantity,
             'sub_total' => $this->sub_total,
         ];
+
+        if (Product::canViewProductCost()) {
+            $fields['product_cost'] = $this->product_cost;
+        }
 
         return $fields;
     }

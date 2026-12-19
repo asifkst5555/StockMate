@@ -150,7 +150,9 @@ class PurchaseReturnAPIController extends AppBaseController
                 }
                 $stockService->lockStockRows($pairs);
 
+                $costingService = app(\App\Services\InventoryCostingService::class);
                 foreach ($purchaseReturn->purchaseReturnItems as $purchaseReturnItem) {
+                    $unitCost = isset($purchaseReturnItem->product_cost) ? (float) $purchaseReturnItem->product_cost : null;
                     $stockService->reverse(
                         (int) $purchaseReturn->warehouse_id,
                         (int) $purchaseReturnItem->product_id,
@@ -158,8 +160,19 @@ class PurchaseReturnAPIController extends AppBaseController
                         'purchase_return_delete_reversal',
                         PurchaseReturn::class,
                         (int) $purchaseReturn->id,
-                        isset($purchaseReturnItem->product_cost) ? (float) $purchaseReturnItem->product_cost : null,
+                        $unitCost,
                         'Purchase return deletion reversal (' . ($purchaseReturn->reference_code ?? ('#' . $purchaseReturn->id)) . ')'
+                    );
+                    $costingService->restoreLayer(
+                        (int) $purchaseReturn->warehouse_id,
+                        (int) $purchaseReturnItem->product_id,
+                        (float) $purchaseReturnItem->quantity,
+                        $unitCost,
+                        'purchase_return_delete_reversal',
+                        (int) $purchaseReturn->id,
+                        (int) $purchaseReturnItem->id,
+                        now(),
+                        $purchaseReturn->tenant_id
                     );
                 }
             }

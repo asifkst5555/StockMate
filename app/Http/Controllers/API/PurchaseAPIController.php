@@ -264,6 +264,8 @@ class PurchaseAPIController extends AppBaseController
                         __('messages.error.available_quantity')
                     );
                 }
+
+                app(\App\Services\InventoryCostingService::class)->reverseSourceLayers(Purchase::class, (int) $purchase->id);
             }
 
             $this->purchaseRepository->delete($purchase->id);

@@ -26,7 +26,7 @@ class UpdateUserRequest extends FormRequest
         $rules = User::$rules;
         $rules['email'] = 'required|email|unique:users,email,' . $this->route('user');
         $rules['phone'] = 'required|numeric|unique:users,phone,' . $this->route('user');
-        $rules['role_id'] = 'integer|exists:roles,id';
+        $rules['role_id'] = ['sometimes', 'required', 'integer', 'exists:roles,id'];
         $rules['stores'] = ['required'];
         $rules['password'] = 'nullable';
         $rules['confirm_password'] = 'nullable';

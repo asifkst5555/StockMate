@@ -36,6 +36,14 @@ class DashboardAPIController extends AppBaseController
         $data['today_sales_received_count'] = (float) SalesPayment::whereHas('sale')->where('payment_date', $today)->sum('amount');
         $data['today_expense_count'] = (float) Expense::whereHas('warehouse')->where('date', $today)->sum('amount');
 
+        if (Product::canViewProductCost()) {
+            $todayStr = $today->toDateString();
+            $profitSummary = app(\App\Services\ProfitCalculationService::class)->getProfitLossSummary($todayStr, $todayStr);
+            $data['today_gross_profit'] = $profitSummary['gross_profit'];
+            $data['today_net_profit'] = $profitSummary['net_profit'];
+            $data['today_product_cost'] = $profitSummary['product_cost'];
+        }
+
         return $this->sendResponse($data, 'Sales Purchase Count Retrieved Successfully');
     }
 
@@ -68,6 +76,15 @@ class DashboardAPIController extends AppBaseController
         $data['all_purchases_count'] = (float) $purchaseQuery->sum('grand_total') - $data['all_purchase_return_count'];
         $data['all_sales_received_count'] = (float) $salesPaymentQuery->sum('amount');
         $data['all_expense_count'] = (float) $expenseQuery->sum('amount');
+
+        if (Product::canViewProductCost()) {
+            $profitStart = $startDate ?: '1970-01-01';
+            $profitEnd = $endDate ?: Carbon::now()->toDateString();
+            $profitSummary = app(\App\Services\ProfitCalculationService::class)->getProfitLossSummary($profitStart, $profitEnd);
+            $data['all_gross_profit'] = $profitSummary['gross_profit'];
+            $data['all_net_profit'] = $profitSummary['net_profit'];
+            $data['all_product_cost'] = $profitSummary['product_cost'];
+        }
 
         return $this->sendResponse($data, 'All Sales Purchase and Returns Count Retrieved Successfully');
     }

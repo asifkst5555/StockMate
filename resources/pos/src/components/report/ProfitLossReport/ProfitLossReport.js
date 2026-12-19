@@ -307,6 +307,46 @@ const ProfitLossReport = (props) => {
                         />
 
                         <ProfitLossWidget
+                            className={"bg-success"}
+                            iconClass="bg-green-300"
+                            currency={
+                                frontSetting.value &&
+                                frontSetting.value.currency_symbol
+                            }
+                            icon={
+                                <FontAwesomeIcon
+                                    icon={faMoneyBillTrendUp}
+                                    className="fs-1-xl text-white"
+                                />
+                            }
+                            title={"Net Profit"}
+                            allConfigData={allConfigData}
+                            moreText={`(Gross Profit ${currencySymbolHandling(
+                                allConfigData,
+                                frontSetting.value &&
+                                    frontSetting.value.currency_symbol,
+                                profitAndLossReport.gross_profit
+                                    ? profitAndLossReport.gross_profit
+                                    : "0.00"
+                            )}) - (Expenses ${currencySymbolHandling(
+                                allConfigData,
+                                frontSetting.value &&
+                                    frontSetting.value.currency_symbol,
+                                profitAndLossReport.expenses
+                                    ? profitAndLossReport.expenses
+                                    : "0.00"
+                            )})`}
+                            value={
+                                profitAndLossReport.net_profit !== undefined &&
+                                profitAndLossReport.net_profit !== null
+                                    ? parseFloat(
+                                          profitAndLossReport.net_profit
+                                      ).toFixed(2)
+                                    : "0.00"
+                            }
+                        />
+
+                        <ProfitLossWidget
                             className={"widget-bg-red"}
                             currency={
                                 frontSetting.value &&
@@ -358,6 +398,23 @@ const ProfitLossReport = (props) => {
                     </Row>
                 </Col>
             </Row>
+            {(Number(profitAndLossReport?.missing_cost_item_count || 0) > 0 ||
+                profitAndLossReport?.cost_source === "estimated" ||
+                profitAndLossReport?.cost_source === "mixed") && (
+                <div className="alert alert-warning d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4" role="status">
+                    <div>
+                        <strong>Cost Basis Notice:</strong>{" "}
+                        {Number(profitAndLossReport?.missing_cost_item_count || 0) > 0
+                            ? `${profitAndLossReport.missing_cost_item_count} sold line item(s) have missing/zero cost data. `
+                            : ""}
+                        {profitAndLossReport?.cost_source === "mixed"
+                            ? "Historical items without sale-time cost snapshots use estimated catalog cost while new FIFO sales use actual purchase batch cost."
+                            : profitAndLossReport?.cost_source === "estimated"
+                                ? "Legacy items without sale-time cost snapshots are valued using current product catalog cost."
+                                : ""}
+                    </div>
+                </div>
+            )}
             <ReportCustomizationPanel
                 module="profit_loss"
                 title="PROFIT & LOSS REPORT"
@@ -371,9 +428,11 @@ const ProfitLossReport = (props) => {
                     { metric: "Purchases", amount: Number(profitAndLossReport?.purchases || 0) },
                     { metric: "Sales Returns", amount: Number(profitAndLossReport?.sale_returns || 0) },
                     { metric: "Purchase Returns", amount: Number(profitAndLossReport?.purchase_returns || 0) },
+                    { metric: "Product Cost (COGS)", amount: Number(profitAndLossReport?.product_cost || 0) },
                     { metric: "Expenses", amount: Number(profitAndLossReport?.expenses || 0) },
                     { metric: "Payments Received", amount: Number(profitAndLossReport?.payments_received || 0) },
                     { metric: "Gross Profit", amount: Number(profitAndLossReport?.gross_profit || 0) },
+                    { metric: "Net Profit", amount: Number(profitAndLossReport?.net_profit || 0) },
                 ]}
             />
         </MasterLayout>

@@ -600,6 +600,41 @@ const SaleDetails = (props) => {
                                                             )}
                                                         </td>
                                                     </tr>
+                                                    {saleDetails?.profit_summary && (
+                                                        <>
+                                                            <tr>
+                                                                <td className="py-3">
+                                                                    {getFormattedMessage(
+                                                                        "product.input.product-cost.label"
+                                                                    )} (COGS)
+                                                                </td>
+                                                                <td className="py-3">
+                                                                    {currencySymbolHandling(
+                                                                        allConfigData,
+                                                                        frontSetting.value &&
+                                                                            frontSetting.value.currency_symbol,
+                                                                        saleDetails.profit_summary.product_cost
+                                                                    )}
+                                                                </td>
+                                                            </tr>
+                                                            <tr>
+                                                                <td className="py-3 fw-bold text-success">
+                                                                    {getFormattedMessage(
+                                                                        "global.gross-profit.title"
+                                                                    )}
+                                                                </td>
+                                                                <td className="py-3 fw-bold text-success">
+                                                                    {currencySymbolHandling(
+                                                                        allConfigData,
+                                                                        frontSetting.value &&
+                                                                            frontSetting.value.currency_symbol,
+                                                                        saleDetails.profit_summary.gross_profit
+                                                                    )}{" "}
+                                                                    ({Number(saleDetails.profit_summary.profit_margin || 0).toFixed(2)}%)
+                                                                </td>
+                                                            </tr>
+                                                        </>
+                                                    )}
                                                 </tbody>
                                             </table>
                                     </div>

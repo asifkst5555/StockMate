@@ -25,10 +25,12 @@ const EditUser = (props) => {
         email: user.attributes.email,
         phone: user.attributes.phone,
         stores: user.attributes.stores,
-        role_id: {
-            value: user.attributes.role.id,
-            label: user.attributes.role.name
-        },
+        role_id: user.attributes.role?.id
+            ? {
+                  value: user.attributes.role.id,
+                  label: user.attributes.role.name,
+              }
+            : "",
         id: user.id
     }));
 

@@ -33,7 +33,7 @@ import "./Login.css";
 const Login = () => {
     const navigate = useNavigate();
     const dispatch = useDispatch();
-    const { loginUser, frontCms } = useSelector((state) => state);
+    const { loginUser, frontCms, allConfigData, config } = useSelector((state) => state);
     const [showPassword, setShowPassword] = useState(false);
     const [loading, setLoading] = useState(false);
     const [demoLoading, setDemoLoading] = useState(false);
@@ -49,10 +49,16 @@ const Login = () => {
         dispatch(fetchFrontCms());
         dispatch(fetchLanguages());
         if (token) {
-            if (loginUser.roles === ROLES.SUPER_ADMIN) {
+            if (loginUser?.roles === ROLES.SUPER_ADMIN) {
                 navigate("/admin/dashboard");
-            } else {
+            } else if (loginUser?.has_role === false || allConfigData?.has_role === false) {
+                navigate("/user/access-pending");
+            } else if (Array.isArray(config) && config.includes("manage_dashboard")) {
                 navigate("/user/dashboard");
+            } else if (Array.isArray(config) && config.length > 0) {
+                navigate("/user/access-pending");
+            } else {
+                navigate("/user/access-pending");
             }
         }
     }, []);

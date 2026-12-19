@@ -52,35 +52,39 @@ function App() {
     };
 
     const [mappedRoutes, setMappedRoutes] = useState([]);
-    const [redirectTo, setRedirectTo] = useState("");
+    const [redirectTo, setRedirectTo] = useState("/user/access-pending");
 
     useEffect(() => {
-        setMappedRoutes(config.map(mapPermissionToRoute));
+        setMappedRoutes(Array.isArray(config) ? config.map(mapPermissionToRoute) : []);
     }, [config]);
-    
+
     useEffect(() => {
+        if (allConfigData?.has_role === false) {
+            setRedirectTo("/user/access-pending");
+            return;
+        }
         if (mappedRoutes && mappedRoutes.length > 0) {
             if (config.includes("manage_dashboard")) {
                 setRedirectTo("/user/dashboard");
             } else if (config.includes("manage_sale")) {
                 setRedirectTo("/user/sales");
-            }
-             else if(mappedRoutes.length === 1 && config.includes("manage_pos_screen")){
+            } else if (mappedRoutes.length === 1 && config.includes("manage_pos_screen")) {
                 setRedirectTo("/user/pos");
-            }
-             else {
+            } else {
                 const currentPath = window.location.pathname;
                 const targetPath = mappedRoutes[0];
-                if (currentPath === `#${targetPath}`) {
+                if (currentPath === `#${targetPath}` && mappedRoutes[1]) {
                     setRedirectTo(mappedRoutes[1]);
+                } else if (targetPath) {
+                    setRedirectTo(targetPath);
                 } else {
-                    setRedirectTo(mappedRoutes[0]);
+                    setRedirectTo("/user/access-pending");
                 }
             }
         } else {
-            setRedirectTo("/user/dashboard");
+            setRedirectTo("/user/access-pending");
         }
-    }, [mappedRoutes]);
+    }, [mappedRoutes, allConfigData?.has_role]);
 
     useEffect(() => {
         if (updateLanguage?.iso_code === updatedLanguage && languageData) {

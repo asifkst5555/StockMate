@@ -47,7 +47,7 @@ const User = (props) => {
                 phone: user.attributes.phone,
                 password: user.attributes.password,
                 confirm_password: user.attributes.confirm_password,
-                role_name: user.attributes.role.name,
+                role_name: user.attributes.role?.name || null,
                 id: user.id,
                 status: user.attributes.status,
                 stores: user?.attributes?.stores,
@@ -153,9 +153,17 @@ const User = (props) => {
         },
         {
             name: getFormattedMessage("role.title"),
-            selector: (row) => row.role_name,
+            selector: (row) => row.role_name || "No Role Assigned",
             sortField: "role_name",
             sortable: false,
+            cell: (row) =>
+                row.role_name ? (
+                    <span>{row.role_name}</span>
+                ) : (
+                    <span className="badge bg-light-warning text-warning">
+                        No Role Assigned
+                    </span>
+                ),
         },
         {
             name: getFormattedMessage("globally.input.phone-number.label"),

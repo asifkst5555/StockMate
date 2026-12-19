@@ -245,7 +245,20 @@ class SaleAPIController extends AppBaseController
             }
             $stockService->lockStockRows($pairs);
 
+            $costingService = app(\App\Services\InventoryCostingService::class);
             foreach ($sale->saleItems as $saleItem) {
+                $restoredUnitCost = $saleItem->product_cost !== null ? (float) $saleItem->product_cost : null;
+                $costingService->restoreLayer(
+                    (int) $sale->warehouse_id,
+                    (int) $saleItem->product_id,
+                    (float) $saleItem->quantity,
+                    $restoredUnitCost,
+                    'sale_delete_reversal',
+                    (int) $sale->id,
+                    (int) $saleItem->id,
+                    now(),
+                    $sale->tenant_id
+                );
                 $stockService->reverse(
                     (int) $sale->warehouse_id,
                     (int) $saleItem->product_id,
@@ -253,7 +266,7 @@ class SaleAPIController extends AppBaseController
                     'sale_delete_reversal',
                     Sale::class,
                     (int) $sale->id,
-                    null,
+                    $restoredUnitCost,
                     'Sale deletion reversal (' . ($sale->reference_code ?? ('#' . $sale->id)) . ')'
                 );
             }
@@ -351,6 +364,9 @@ class SaleAPIController extends AppBaseController
         }
         $sale->company_info = $companyInfo;
         $sale['barcode_url'] = Storage::url('sales/barcode-' .  $sale->reference_code . '.png');
+        if (Product::canViewProductCost()) {
+            $sale['profit_summary'] = app(\App\Services\ProfitCalculationService::class)->calculateSaleProfit($sale);
+        }
         return $this->sendResponse($sale, 'Sale information retrieved successfully');
     }
 

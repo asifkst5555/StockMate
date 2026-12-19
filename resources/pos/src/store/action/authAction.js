@@ -65,10 +65,17 @@ const completeLogin = async (response, dispatch, navigate) => {
         response.data.data.user.language
     );
 
-    const userPermissions = response.data.data.permissions;
+    const userPermissions = Array.isArray(response.data.data.permissions)
+        ? response.data.data.permissions
+        : [];
+    const hasRole = Boolean(response.data.data.roles) && response.data.data.has_role !== false;
     const mappedRoutes = userPermissions.map(mapPermissionToRoute);
     if (response.data.data.roles == ROLES.SUPER_ADMIN) {
         navigate("/admin/dashboard");
+    } else if (!hasRole || userPermissions.length === 0) {
+        navigate("/user/access-pending");
+        dispatch(fetchPermissions());
+        dispatch(fetchConfig());
     } else {
         if (mappedRoutes && mappedRoutes.length > 0) {
             if (userPermissions.includes("manage_dashboard")) {
@@ -82,7 +89,7 @@ const completeLogin = async (response, dispatch, navigate) => {
                 navigate(mappedRoutes[0]);
             }
         } else {
-            navigate("/user/dashboard");
+            navigate("/user/access-pending");
         }
         dispatch(fetchPermissions());
         dispatch(fetchConfig());

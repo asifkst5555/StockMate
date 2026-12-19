@@ -41,7 +41,7 @@ const UserForm = (props) => {
         phone: singleUser ? singleUser[0].phone : "",
         password: "",
         confirm_password: "",
-        role_id: singleUser ? singleUser[0].role_id.value : "",
+        role_id: singleUser && singleUser[0]?.role_id?.value ? singleUser[0].role_id.value : "",
         image: singleUser ? singleUser[0].image : "",
         stores: singleUser ? singleUser[0].stores : [],
     });
@@ -77,6 +77,8 @@ const UserForm = (props) => {
         avatarName;
     const [imagePreviewUrl, setImagePreviewUrl] = useState(newImg && newImg);
     const [selectImg, setSelectImg] = useState(null);
+    const initialRoleId = singleUser?.[0]?.role_id?.value ?? "";
+    const currentRoleId = userValue.role_id?.value ?? userValue.role_id ?? "";
     const disabled = selectImg
         ? false
         : singleUser &&
@@ -85,10 +87,10 @@ const UserForm = (props) => {
         singleUser[0].email === userValue.email &&
         singleUser[0].phone === userValue.phone &&
         singleUser[0].image === userValue.image &&
-        singleUser[0].role_id.label === userValue.role_id.label;
+        initialRoleId === currentRoleId;
 
     const [selectedRole] = useState(
-        singleUser && singleUser[0]
+        singleUser && singleUser[0] && singleUser[0].role_id?.value
             ? [
                 {
                     label: singleUser[0].role_id.label,
@@ -248,9 +250,9 @@ const UserForm = (props) => {
             formData.append("password", data.password);
             formData.append("confirm_password", data.confirm_password);
         }
-        if (data.role_id.value) {
+        if (data.role_id?.value) {
             formData.append("role_id", data.role_id.value);
-        } else {
+        } else if (data.role_id) {
             formData.append("role_id", data.role_id);
         }
         if (selectImg) {

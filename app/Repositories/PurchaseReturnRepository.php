@@ -655,8 +655,10 @@ class PurchaseReturnRepository extends BaseRepository
             // D1: Only COMPLETED purchase returns decrease stock; PENDING returns reserve quota only
             if ($status === PurchaseReturn::COMPLETED) {
                 $stockService->lockStockRows($prepared['pairs']);
+                $costingService = app(\App\Services\InventoryCostingService::class);
 
                 foreach ($prepared['items'] as $preparedItem) {
+                    $unitCost = isset($preparedItem['product_cost']) ? (float) $preparedItem['product_cost'] : null;
                     $stockService->decrease(
                         (int) $purchaseReturn->warehouse_id,
                         (int) $preparedItem['product_id'],
@@ -664,7 +666,14 @@ class PurchaseReturnRepository extends BaseRepository
                         'purchase_return',
                         PurchaseReturn::class,
                         (int) $purchaseReturn->id,
-                        isset($preparedItem['product_cost']) ? (float) $preparedItem['product_cost'] : null
+                        $unitCost
+                    );
+                    $costingService->consumeForPurchaseReturn(
+                        (int) $purchaseReturn->warehouse_id,
+                        (int) $preparedItem['product_id'],
+                        (float) $preparedItem['quantity'],
+                        $purchaseReturn->purchase_id ? (int) $purchaseReturn->purchase_id : null,
+                        $unitCost
                     );
                 }
             }

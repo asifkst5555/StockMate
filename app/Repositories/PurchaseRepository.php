@@ -115,15 +115,37 @@ class PurchaseRepository extends BaseRepository
                 }
                 $stockService->lockStockRows($pairs);
 
-                foreach ($input['purchase_items'] as $purchaseItem) {
-                    $stockService->increase(
+                /** @var \App\Services\InventoryCostingService $costingService */
+                $costingService = app(\App\Services\InventoryCostingService::class);
+                $purchase->load('purchaseItems');
+
+                foreach ($purchase->purchaseItems as $savedPurchaseItem) {
+                    $unitCost = ($savedPurchaseItem->net_unit_cost !== null && (float) $savedPurchaseItem->net_unit_cost >= 0)
+                        ? (float) $savedPurchaseItem->net_unit_cost
+                        : (float) ($savedPurchaseItem->product_cost ?? 0);
+
+                    $stockAfter = $stockService->increase(
                         (int) $input['warehouse_id'],
-                        (int) $purchaseItem['product_id'],
-                        (float) $purchaseItem['quantity'],
+                        (int) $savedPurchaseItem->product_id,
+                        (float) $savedPurchaseItem->quantity,
                         'purchase',
                         Purchase::class,
                         (int) $purchase->id,
-                        isset($purchaseItem['product_cost']) ? (float) $purchaseItem['product_cost'] : null
+                        $unitCost
+                    );
+                    $prePurchaseQty = max(0.0, (float) $stockAfter->quantity - (float) $savedPurchaseItem->quantity);
+
+                    $costingService->recordPurchaseLayer(
+                        (int) $input['warehouse_id'],
+                        (int) $savedPurchaseItem->product_id,
+                        (float) $savedPurchaseItem->quantity,
+                        $unitCost,
+                        Purchase::class,
+                        (int) $purchase->id,
+                        (int) $savedPurchaseItem->id,
+                        $purchase->date ?? now(),
+                        $purchase->tenant_id,
+                        $prePurchaseQty
                     );
                 }
             }
@@ -357,6 +379,15 @@ class PurchaseRepository extends BaseRepository
 
             $purchase = $this->updatePurchaseCalculation($input, $id);
 
+            /** @var \App\Services\InventoryCostingService $costingService */
+            $costingService = app(\App\Services\InventoryCostingService::class);
+
+            if ($wasReceived && ! $willBeReceived) {
+                $costingService->reverseSourceLayers(Purchase::class, (int) $purchase->id);
+            } elseif ($wasReceived && $willBeReceived) {
+                $costingService->syncPurchaseLayers($purchase);
+            }
+
             // If transitioning PENDING/ORDERED -> RECEIVED, credit stock ONCE for all current items
             if (! $wasReceived && $willBeReceived) {
                 $purchase->load('purchaseItems');
@@ -367,15 +398,33 @@ class PurchaseRepository extends BaseRepository
                 $stockService->lockStockRows($pairs);
 
                 foreach ($purchase->purchaseItems as $item) {
-                    $stockService->increase(
+                    $unitCost = ($item->net_unit_cost !== null && (float) $item->net_unit_cost >= 0)
+                        ? (float) $item->net_unit_cost
+                        : (float) ($item->product_cost ?? 0);
+
+                    $stockAfter = $stockService->increase(
                         (int) $purchase->warehouse_id,
                         (int) $item->product_id,
                         (float) $item->quantity,
                         'purchase',
                         Purchase::class,
                         (int) $purchase->id,
-                        isset($item->product_cost) ? (float) $item->product_cost : null,
+                        $unitCost,
                         'Purchase received (' . ($purchase->reference_code ?? ('#' . $purchase->id)) . ')'
+                    );
+                    $prePurchaseQty = max(0.0, (float) $stockAfter->quantity - (float) $item->quantity);
+
+                    $costingService->recordPurchaseLayer(
+                        (int) $purchase->warehouse_id,
+                        (int) $item->product_id,
+                        (float) $item->quantity,
+                        $unitCost,
+                        Purchase::class,
+                        (int) $purchase->id,
+                        (int) $item->id,
+                        $purchase->date ?? now(),
+                        $purchase->tenant_id,
+                        $prePurchaseQty
                     );
                 }
             }

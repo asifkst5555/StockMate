@@ -160,6 +160,7 @@ class SaleReturnAPIController extends AppBaseController
             }
 
             if ((int) $saleReturn->status === SaleReturn::RECEIVED) {
+                app(\App\Services\InventoryCostingService::class)->reverseSourceLayers(SaleReturn::class, (int) $saleReturn->id);
                 /** @var \App\Services\StockMovementService $stockService */
                 $stockService = app(\App\Services\StockMovementService::class);
                 $pairs = [];

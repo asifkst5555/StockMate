@@ -123,11 +123,10 @@ class SaleRepository extends BaseRepository
                 }
             }
 
-            $sale = $this->storeSaleItems($sale, $input);
-            $reference_code = $sale->reference_code ?? (getSettingValue('sale_code') . '_111' . $sale->id);
-
             /** @var \App\Services\StockMovementService $stockService */
             $stockService = app(\App\Services\StockMovementService::class);
+            /** @var \App\Services\InventoryCostingService $costingService */
+            $costingService = app(\App\Services\InventoryCostingService::class);
 
             $pairs = [];
             foreach ($input['sale_items'] as $saleItem) {
@@ -137,12 +136,24 @@ class SaleRepository extends BaseRepository
             }
             $stockService->lockStockRows($pairs);
 
-            foreach ($input['sale_items'] as $saleItem) {
+            $sale = $this->storeSaleItems($sale, $input);
+            $reference_code = $sale->reference_code ?? (getSettingValue('sale_code') . '_111' . $sale->id);
+
+            $sale->load('saleItems');
+            $saleItemsByIndex = $sale->saleItems->values();
+
+            foreach ($input['sale_items'] as $idx => $saleItem) {
                 $qty = $stockService->assertPositiveQuantity($saleItem['quantity'] ?? null, 'Quantity must be greater than zero.');
                 $warehouseId = (int) ($saleItem['warehouse_id'] ?? $saleInputArray['warehouse_id']);
                 $productModel = Product::whereKey($saleItem['product_id'])->first();
                 if ($productModel) {
                     $stockService->assertSupportedUnitParity($productModel, $saleItem['sale_unit'] ?? null, 'sale');
+                }
+
+                $costResult = $costingService->consumeFifo($warehouseId, (int) $saleItem['product_id'], $qty);
+                $savedItem = $saleItemsByIndex->get($idx);
+                if ($savedItem && (int) $savedItem->product_id === (int) $saleItem['product_id']) {
+                    $savedItem->update(['product_cost' => $costResult['unit_cost']]);
                 }
 
                 $stockService->decrease(
@@ -152,7 +163,7 @@ class SaleRepository extends BaseRepository
                     'sale',
                     Sale::class,
                     (int) $sale->id,
-                    $productModel ? (float) $productModel->product_cost : null
+                    $costResult['unit_cost'] ?? ($productModel ? (float) $productModel->product_cost : null)
                 );
             }
 
@@ -529,9 +540,17 @@ class SaleRepository extends BaseRepository
                 //create new product items
                 if (is_null($saleItemArray['sale_item_id'] ?? null)) {
                     $saleItem = $this->calculationSaleItems($saleItem);
+                    $costResult = app(\App\Services\InventoryCostingService::class)->consumeFifo(
+                        (int) $input['warehouse_id'],
+                        (int) $saleItem['product_id'],
+                        (float) $saleItem['quantity']
+                    );
+                    $saleItem['product_cost'] = $costResult['unit_cost'];
                     $saleItemArray = Arr::only($saleItem, [
                         'product_id',
+                        'price_type',
                         'product_price',
+                        'product_cost',
                         'net_unit_price',
                         'tax_type',
                         'tax_value',
@@ -551,19 +570,31 @@ class SaleRepository extends BaseRepository
                         'sale_update_add',
                         Sale::class,
                         (int) $sale->id,
-                        $product ? (float) $product->product_cost : null
+                        $costResult['unit_cost'] ?? ($product ? (float) $product->product_cost : null)
                     );
                 }
             }
             $removeItemIds = array_diff($saleItemIds, $saleItmOldIds);
             //delete remove product
             if (! empty(array_values($removeItemIds))) {
+                $costingService = app(\App\Services\InventoryCostingService::class);
                 foreach ($removeItemIds as $removeItemId) {
                     // remove quantity manage storage
                     $oldProduct = $sale->saleItems()->whereKey($removeItemId)->first();
                     if (! $oldProduct) {
                         continue;
                     }
+                    $costingService->restoreLayer(
+                        (int) $input['warehouse_id'],
+                        (int) $oldProduct->product_id,
+                        (float) $oldProduct->quantity,
+                        $oldProduct->product_cost !== null ? (float) $oldProduct->product_cost : null,
+                        'sale_update_reversal',
+                        (int) $sale->id,
+                        (int) $oldProduct->id,
+                        now(),
+                        $sale->tenant_id
+                    );
                     $stockService->reverse(
                         (int) $input['warehouse_id'],
                         (int) $oldProduct->product_id,
@@ -571,7 +602,7 @@ class SaleRepository extends BaseRepository
                         'sale_update_reversal',
                         Sale::class,
                         (int) $sale->id,
-                        null,
+                        $oldProduct->product_cost !== null ? (float) $oldProduct->product_cost : null,
                         'Sale item removed (' . ($sale->reference_code ?? ('#' . $sale->id)) . ')'
                     );
                 }
@@ -605,18 +636,47 @@ class SaleRepository extends BaseRepository
             }
             /** @var \App\Services\StockMovementService $stockService */
             $stockService = app(\App\Services\StockMovementService::class);
+            /** @var \App\Services\InventoryCostingService $costingService */
+            $costingService = app(\App\Services\InventoryCostingService::class);
             $newQty = $stockService->assertPositiveQuantity($saleItem['quantity'] ?? null, 'Quantity must be greater than zero.');
             $oldQty = (float) $oldItem->quantity;
+            $preservedCost = $oldItem->product_cost !== null
+                ? (float) $oldItem->product_cost
+                : ($saleItem['product_cost'] ?? null);
+
             if ($oldQty != $newQty) {
                 $delta = $oldQty - $newQty; // positive restores stock, negative deducts additional stock
+                if ($delta < 0) {
+                    $extraQty = abs($delta);
+                    $extraCost = $costingService->consumeFifo((int) $warehouseId, (int) $saleItem['product_id'], $extraQty);
+                    $baseCost = $preservedCost ?? (float) ($extraCost['unit_cost'] ?? 0);
+                    $saleItem['product_cost'] = round((($baseCost * $oldQty) + $extraCost['total_cost']) / $newQty, 6);
+                } else {
+                    $costingService->restoreLayer(
+                        (int) $warehouseId,
+                        (int) $saleItem['product_id'],
+                        $delta,
+                        $preservedCost !== null ? (float) $preservedCost : null,
+                        'sale_update_reversal',
+                        (int) ($sale?->id ?? $oldItem->sale_id),
+                        (int) $oldItem->id,
+                        now(),
+                        $sale?->tenant_id
+                    );
+                    $saleItem['product_cost'] = $preservedCost;
+                }
+
                 $stockService->applyDelta(
                     (int) $warehouseId,
                     (int) $saleItem['product_id'],
                     $delta,
                     $delta > 0 ? 'sale_update_reversal' : 'sale_update_sub',
                     Sale::class,
-                    (int) ($sale?->id ?? $oldItem->sale_id)
+                    (int) ($sale?->id ?? $oldItem->sale_id),
+                    $saleItem['product_cost'] !== null ? (float) $saleItem['product_cost'] : null
                 );
+            } else {
+                $saleItem['product_cost'] = $preservedCost;
             }
             unset($saleItem['sale_item_id'], $saleItem['sale_id']);
             $oldItem->update($saleItem);

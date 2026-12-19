@@ -68,7 +68,7 @@ class UserAPIController extends AppBaseController
         ]);
 
         try {
-            if (! isset($input['role_id'])) {
+            if (! isset($input['role_id']) || $input['role_id'] === '' || ! is_numeric($input['role_id'])) {
                 return $this->sendError('A valid non-administrative role is required.', 422);
             }
             if ($actor) {
@@ -240,6 +240,8 @@ class UserAPIController extends AppBaseController
         $storeModal = false;
         $isSuperAdmin = true;
         $isSubUser = false;
+        $roleNames = $user->roles->pluck('name')->values()->all();
+        $hasRole = ! empty($roleNames);
 
         if (!$user->hasRole(Role::SUPER_ADMIN)) {
             $isSuperAdmin = false;
@@ -250,38 +252,46 @@ class UserAPIController extends AppBaseController
                 }
             } else {
                 $isSubUser = true;
-                $store = Store::where('tenant_id', $user->tenant_id)->first();
-                $activeSubscription = Subscription::where('user_id', $store->user_id)->where('status', Subscription::ACTIVE)->first();
-                if (!empty($activeSubscription)) {
-                    $checkSubscription = $activeSubscription->end_date <= Carbon::now();
+                $store = ! empty($user->tenant_id) ? Store::where('tenant_id', $user->tenant_id)->first() : null;
+                if ($store) {
+                    $activeSubscription = Subscription::where('user_id', $store->user_id)->where('status', Subscription::ACTIVE)->first();
+                    if (!empty($activeSubscription)) {
+                        $checkSubscription = $activeSubscription->end_date <= Carbon::now();
+                    }
                 }
-                $userActiveStore = Store::where('tenant_id', $user->tenant_id)->where('status', 1)->first();
-                $userStoreAvailable = $userActiveStore ? UserStore::where('user_id', $user->id)->where('store_id', $userActiveStore->id)->first() : null;
-                if (!empty($userStoreAvailable)) {
-                    $storeModal = false;
-                } else {
-                    $userStores = UserStore::where('user_id', $user->id)->get();
-                    if ($userStores->count() > 0) {
-                        foreach ($userStores as $userStore) {
-                            if ($userStore->store->status == 1) {
-                                $storeModal = false;
-                                $user->update([
-                                    'tenant_id' => $userStore->store->tenant_id
-                                ]);
-                                break;
-                            } else {
-                                $userStore->delete();
-                                $storeModal = true;
-                            }
-                        }
+                if ($hasRole) {
+                    $userActiveStore = ! empty($user->tenant_id)
+                        ? Store::where('tenant_id', $user->tenant_id)->where('status', 1)->first()
+                        : null;
+                    $userStoreAvailable = $userActiveStore ? UserStore::where('user_id', $user->id)->where('store_id', $userActiveStore->id)->first() : null;
+                    if (!empty($userStoreAvailable)) {
+                        $storeModal = false;
                     } else {
-                        $storeModal = true;
+                        $userStores = UserStore::where('user_id', $user->id)->get();
+                        if ($userStores->count() > 0) {
+                            foreach ($userStores as $userStore) {
+                                if ($userStore->store && $userStore->store->status == 1) {
+                                    $storeModal = false;
+                                    $user->update([
+                                        'tenant_id' => $userStore->store->tenant_id
+                                    ]);
+                                    break;
+                                } else {
+                                    $userStore->delete();
+                                    $storeModal = true;
+                                }
+                            }
+                        } else {
+                            $storeModal = true;
+                        }
                     }
                 }
             }
         }
 
-        $userPermissions = $user->getAllPermissions()->pluck('name')->toArray();
+        $userPermissions = $hasRole
+            ? $user->getAllPermissions()->pluck('name')->toArray()
+            : [];
 
         $planFeatureService = app(\App\Services\PlanFeatureService::class);
         $restrictedPermissions = $planFeatureService->getRestrictedPermissions($user);
@@ -306,6 +316,9 @@ class UserAPIController extends AppBaseController
         return $this->sendResponse([
             'store_name' => getActiveStoreName(),
             'permissions' => $userPermissions,
+            'roles' => $roleNames,
+            'role' => $roleNames[0] ?? null,
+            'has_role' => $hasRole,
             'entitlements' => $effectiveEntitlements,
             'version' => $currentVersion,
             'date_format' => $dateFormat,
@@ -313,7 +326,7 @@ class UserAPIController extends AppBaseController
             'is_super_admin' => $isSuperAdmin,
             'is_sub_user' => $isSubUser,
             'is_expired' => $checkSubscription,
-            'no_of_stores' => $storeLimitSummary ? $storeLimitSummary['effective_store_limit'] : ($currentSubscription->plan->no_of_stores ?? 0),
+            'no_of_stores' => $storeLimitSummary ? $storeLimitSummary['effective_store_limit'] : 0,
             'plan_store_limit' => $storeLimitSummary['plan_store_limit'] ?? 0,
             'store_limit_override' => $storeLimitSummary['store_limit_override'] ?? null,
             'is_unlimited_stores' => $storeLimitSummary['is_unlimited'] ?? false,

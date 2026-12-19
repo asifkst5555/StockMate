@@ -156,11 +156,47 @@ class TransferRepository extends BaseRepository
         $stockService = $stockService ?: app(StockMovementService::class);
         $status = $this->validateStatus($transfer->status);
 
+        $costingService = app(\App\Services\InventoryCostingService::class);
         foreach ($input['transfer_items'] as $transferItem) {
             $pid = (int) $transferItem['product_id'];
             $productModel = $productsById[$pid] ?? Product::withoutGlobalScope('tenant')->findOrFail($pid);
             $qty = $stockService->assertPositiveQuantity($transferItem['quantity'] ?? null, 'Transfer quantity must be greater than zero.');
             $target = $this->targetQuantitiesForStatus($status, $qty);
+
+            $transferCost = (float) $productModel->product_cost;
+            if ($target['source'] > 0 && $target['dest'] > 0) {
+                $consumed = $costingService->consumeFifo((int) $transfer->from_warehouse_id, $pid, (float) $target['source']);
+                if ($consumed['unit_cost'] !== null) {
+                    $transferCost = (float) $consumed['unit_cost'];
+                }
+                if (! empty($consumed['allocations'])) {
+                    foreach ($consumed['allocations'] as $alloc) {
+                        $costingService->restoreLayer(
+                            (int) $transfer->to_warehouse_id,
+                            $pid,
+                            (float) $alloc['quantity'],
+                            (float) $alloc['unit_cost'],
+                            Transfer::class,
+                            (int) $transfer->id,
+                            null,
+                            $transfer->date ?? now(),
+                            $transfer->tenant_id
+                        );
+                    }
+                } else {
+                    $costingService->restoreLayer(
+                        (int) $transfer->to_warehouse_id,
+                        $pid,
+                        (float) $target['dest'],
+                        $transferCost,
+                        Transfer::class,
+                        (int) $transfer->id,
+                        null,
+                        $transfer->date ?? now(),
+                        $transfer->tenant_id
+                    );
+                }
+            }
 
             $stockService->reconcileTransferItem(
                 (int) $transfer->from_warehouse_id,
@@ -171,7 +207,7 @@ class TransferRepository extends BaseRepository
                 $target['source'],
                 $target['dest'],
                 (int) $transfer->id,
-                (float) $productModel->product_cost,
+                $transferCost,
                 $transfer->reference_code
             );
 

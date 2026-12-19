@@ -65,11 +65,12 @@ class UserRepository extends BaseRepository
                 'email_verified_at' => now(),
                 'status' => 1,
             ];
-            $user = $this->create($safeUserData);
-            if (isset($input['role_id'])) {
-                $assignedRole = Role::withoutGlobalScope('tenant')->findOrFail((int) $input['role_id']);
-                $user->assignRole($assignedRole);
+            if (empty($input['role_id']) || ! is_numeric($input['role_id'])) {
+                throw new UnprocessableEntityHttpException('A valid role is required.');
             }
+            $assignedRole = Role::withoutGlobalScope('tenant')->findOrFail((int) $input['role_id']);
+            $user = $this->create($safeUserData);
+            $user->assignRole($assignedRole);
             if (isset($input['image']) && ! empty($input['image'])) {
                 app(\App\Services\Media\ImageProcessingService::class)->attachToMediaCollection(
                     $user,
@@ -247,9 +248,9 @@ class UserRepository extends BaseRepository
             return $query->paginate($perPage);
         }
 
-        // Non-admin users
-        $query = $this->whereHas('roles', function ($q) {
-            $q->where('name', '!=', Role::ADMIN);
+        // Non-admin users: exclude Admin and Super Admin accounts, while still showing roleless users for assignment
+        $query = $this->whereDoesntHave('roles', function ($q) {
+            $q->whereIn('name', [Role::ADMIN, Role::SUPER_ADMIN]);
         });
 
         if (!$returnAll) {
@@ -277,7 +278,7 @@ class UserRepository extends BaseRepository
         $currentLoggedInUser = Auth::user();
         $user = $this->withoutGlobalScope('tenant')->find(id: $input['user_id']);
 
-        if($user->roles[0]->name == Role::SUPER_ADMIN){
+        if ($user->hasRole(Role::SUPER_ADMIN)) {
             throw new UnprocessableEntityHttpException(__('messages.error.user_cant_updated'));
         }
         if($user->id == $currentLoggedInUser->id){

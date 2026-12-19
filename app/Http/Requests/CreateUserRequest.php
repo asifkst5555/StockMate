@@ -24,7 +24,7 @@ class CreateUserRequest extends FormRequest
     public function rules(): array
     {
         $rules = User::$rules;
-        $rules['role_id'] = 'exists:roles,id';
+        $rules['role_id'] = ['required', 'integer', 'exists:roles,id'];
         $rules['stores'] = ['required'];
 
         return $rules;

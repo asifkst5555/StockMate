@@ -62,6 +62,10 @@ const MasterLayout = (props) => {
     }, []);
 
     useEffect(() => {
+        setIsResponsiveMenu(false);
+    }, [location.pathname]);
+
+    useEffect(() => {
         if (token && loginUser?.roles && loginUser.roles !== ROLES.SUPER_ADMIN && !portalSubscription) {
             fetchPortalSubscription();
         }
@@ -97,7 +101,11 @@ const MasterLayout = (props) => {
     };
 
     return (
-        <div className="d-flex flex-row flex-column-fluid">
+        <div
+            className={`sm-app-shell d-flex flex-row ${
+                isMenuCollapse ? "sm-sidebar-is-collapsed" : ""
+            }`}
+        >
             <AsideDefault
                 asideConfig={
                     loginUser.roles === ROLES.SUPER_ADMIN ? adminMenu : newRoutes
@@ -111,7 +119,7 @@ const MasterLayout = (props) => {
             <div
                 className={`${
                     isMenuCollapse === true ? "wrapper-res" : "wrapper"
-                } d-flex flex-column flex-row-fluid`}
+                } sm-main-shell d-flex flex-column flex-row-fluid`}
             >
                 <div className="d-flex align-items-stretch justify-content-between header sm-top-header">
                     <div className="container-fluid d-flex align-items-center justify-content-between flex-grow-1 gap-2 sm-top-header-inner">
@@ -120,6 +128,7 @@ const MasterLayout = (props) => {
                                 type="button"
                                 className="btn d-flex align-items-center d-xl-none px-0 me-2 flex-shrink-0"
                                 title="Show aside menu"
+                                aria-label="Show aside menu"
                                 onClick={menuClick}
                             >
                                 <FontAwesomeIcon icon={faBars} className="fs-1" />
@@ -134,7 +143,10 @@ const MasterLayout = (props) => {
                                 isAdmin={loginUser.roles === ROLES.SUPER_ADMIN}
                             />
                         </div>
-                        <div className="d-flex align-items-center gap-2 flex-shrink-0">
+                        <div
+                            className="d-flex align-items-center gap-2 flex-grow-1 justify-content-end sm-header-right-group"
+                            style={{ minWidth: 0 }}
+                        >
                             <ActiveStoreIndicator />
                             <Header newRoutes={newRoutes} />
                         </div>

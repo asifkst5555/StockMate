@@ -228,7 +228,7 @@ const Header = (props) => {
                                     </span>
                                 }
                                 <span
-                                    className='ms-2 text-gray-600 d-none d-sm-block'>
+                                    className='ms-2 text-gray-600 d-none d-sm-block sm-header-user-name'>
                                     {displayFullName}
                                 </span>
                             </div>

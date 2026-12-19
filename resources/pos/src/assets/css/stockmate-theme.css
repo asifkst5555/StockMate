@@ -1461,19 +1461,315 @@ body .form-switch .form-check-input:focus,
 }
 
 /* ==========================================================================
-   PHASE 5 — GLOBAL EMPTY STATES, ACCESSIBILITY & RESPONSIVE POLISH
-   (1920px, 1440px, 1280px, 768px, 390px, 375px)
+   PHASE 5 — GLOBAL RESPONSIVE SHELL, STICKY SIDEBAR & HEADER ARCHITECTURE
    ========================================================================== */
+:root {
+    --sm-sidebar-width: 265px;
+    --sm-sidebar-collapsed-width: 80px;
+    --sm-header-height: 68px;
+}
+
 html,
 body {
-    overflow-x: hidden;
+    overflow-x: clip;
     max-width: 100%;
 }
 
-.wrapper,
-.wrapper-res {
-    min-width: 0;
+.sm-app-shell {
+    display: flex;
+    flex-direction: row;
+    align-items: stretch;
+    min-height: 100vh;
+    width: 100%;
     max-width: 100%;
+}
+
+.sm-app-shell > .wrapper,
+.sm-app-shell > .wrapper-res,
+.sm-main-shell {
+    flex: 1 1 0% !important;
+    min-width: 0 !important;
+    width: auto !important;
+    max-width: 100% !important;
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+}
+
+.sm-main-shell > .header.sm-top-header {
+    position: sticky !important;
+    top: 0;
+    z-index: 1005;
+    width: 100%;
+    height: auto !important;
+    min-height: var(--sm-header-height);
+    flex: 0 0 auto;
+}
+
+.sm-main-shell .sm-top-header-inner {
+    width: 100%;
+    max-width: 100%;
+    padding-left: 20px !important;
+    padding-right: 20px !important;
+}
+
+.sm-main-shell > .content {
+    flex: 1 1 auto;
+    min-width: 0;
+    width: 100%;
+}
+
+.sm-main-shell > .content > div {
+    width: 100%;
+    min-width: 0;
+}
+
+.sm-main-shell > .content .container-fluid,
+.sm-main-shell > .container-fluid {
+    width: 100% !important;
+    max-width: 100% !important;
+    padding-left: 20px !important;
+    padding-right: 20px !important;
+}
+
+/* Sidebar Inner Architecture & Independent Navigation Scroll */
+.pro-sidebar.aside-menu-container > .pro-sidebar-inner {
+    height: 100% !important;
+    min-height: 0 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    overflow: hidden !important;
+    background-color: #FFFFFF !important;
+    border-right: 1px solid #E2E8F0;
+}
+
+[dir="rtl"] .pro-sidebar.aside-menu-container > .pro-sidebar-inner,
+.pro-sidebar.rtl.aside-menu-container > .pro-sidebar-inner {
+    border-right: none;
+    border-left: 1px solid #E2E8F0;
+}
+
+.pro-sidebar.aside-menu-container > .pro-sidebar-inner > .pro-sidebar-layout {
+    height: 100% !important;
+    min-height: 0 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    overflow: hidden !important;
+}
+
+.pro-sidebar.aside-menu-container .pro-sidebar-header {
+    flex: 0 0 auto;
+    position: relative;
+    z-index: 2;
+    background-color: #FFFFFF;
+}
+
+.pro-sidebar.aside-menu-container .pro-sidebar-content {
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    height: auto !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    padding-bottom: 16px;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(100, 116, 139, 0.35) transparent;
+}
+
+.pro-sidebar.aside-menu-container .pro-sidebar-content::-webkit-scrollbar {
+    width: 5px;
+}
+
+.pro-sidebar.aside-menu-container .pro-sidebar-content::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.pro-sidebar.aside-menu-container .pro-sidebar-content::-webkit-scrollbar-thumb {
+    background-color: rgba(100, 116, 139, 0.32);
+    border-radius: 9999px;
+}
+
+.pro-sidebar.aside-menu-container .pro-sidebar-content::-webkit-scrollbar-thumb:hover {
+    background-color: rgba(100, 116, 139, 0.55);
+}
+
+@media (min-width: 1200px) {
+    .sm-app-shell > .pro-sidebar.aside-menu-container {
+        position: sticky !important;
+        top: 0 !important;
+        left: auto !important;
+        right: auto !important;
+        bottom: auto !important;
+        align-self: flex-start;
+        height: 100vh !important;
+        max-height: 100vh !important;
+        width: var(--sm-sidebar-width) !important;
+        min-width: var(--sm-sidebar-width) !important;
+        max-width: var(--sm-sidebar-width) !important;
+        flex: 0 0 var(--sm-sidebar-width) !important;
+        transform: none !important;
+        z-index: 1009;
+        transition: width 0.22s ease, min-width 0.22s ease, flex-basis 0.22s ease;
+    }
+
+    .sm-app-shell > .pro-sidebar.aside-menu-container.collapsed {
+        width: var(--sm-sidebar-collapsed-width) !important;
+        min-width: var(--sm-sidebar-collapsed-width) !important;
+        max-width: var(--sm-sidebar-collapsed-width) !important;
+        flex: 0 0 var(--sm-sidebar-collapsed-width) !important;
+    }
+}
+
+@media (max-width: 1199.98px) {
+    .sm-app-shell > .pro-sidebar.aside-menu-container {
+        position: fixed !important;
+        top: 0 !important;
+        bottom: 0 !important;
+        left: 0 !important;
+        right: auto !important;
+        height: 100dvh !important;
+        max-height: 100dvh !important;
+        width: var(--sm-sidebar-width) !important;
+        min-width: var(--sm-sidebar-width) !important;
+        max-width: min(85vw, var(--sm-sidebar-width)) !important;
+        z-index: 1055 !important;
+        transform: translateX(-105%);
+        transition: transform 0.25s ease;
+        box-shadow: none;
+    }
+
+    .sm-app-shell > .pro-sidebar.aside-menu-container.open-menu {
+        transform: translateX(0) !important;
+        box-shadow: 0 12px 36px rgba(15, 23, 42, 0.2);
+    }
+
+    [dir="rtl"] .sm-app-shell > .pro-sidebar.aside-menu-container,
+    .sm-app-shell > .pro-sidebar.rtl.aside-menu-container {
+        left: auto !important;
+        right: 0 !important;
+        transform: translateX(105%);
+    }
+
+    [dir="rtl"] .sm-app-shell > .pro-sidebar.aside-menu-container.open-menu,
+    .sm-app-shell > .pro-sidebar.rtl.aside-menu-container.open-menu {
+        transform: translateX(0) !important;
+    }
+
+    .sm-app-shell > .bg-overlay {
+        position: fixed !important;
+        inset: 0 !important;
+        z-index: 1050 !important;
+        background-color: rgba(15, 23, 42, 0.45) !important;
+    }
+
+    .sm-main-shell .sm-top-header-inner,
+    .sm-main-shell > .content .container-fluid,
+    .sm-main-shell > .container-fluid {
+        padding-left: 16px !important;
+        padding-right: 16px !important;
+    }
+}
+
+.sm-sidebar-mobile-close {
+    margin-left: auto;
+    width: 36px;
+    height: 36px;
+    border-radius: 8px;
+    color: #475569 !important;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.sm-sidebar-mobile-close:hover {
+    background-color: #f1f5f9;
+    color: #092b48 !important;
+}
+
+.sm-header-user-name {
+    max-width: 145px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.sm-header-right-group {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.sm-active-store-slot {
+    flex: 0 1 auto !important;
+    min-width: 0 !important;
+    overflow: hidden;
+}
+
+.sm-active-store-dropdown,
+.sm-active-store-btn {
+    max-width: 100% !important;
+    overflow: hidden;
+}
+
+.sm-active-store-name,
+.sm-active-store-sub {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.sm-header-right-nav {
+    flex: 0 0 auto;
+    margin-left: 0 !important;
+}
+
+@media (max-width: 1539.98px) {
+    .sm-header-date-item,
+    .sm-header-date-item + .sm-nav-divider {
+        display: none !important;
+    }
+
+    .sm-quick-jump-input-wrap {
+        width: 165px !important;
+    }
+}
+
+@media (max-width: 1365.98px) {
+    .sm-active-store-btn {
+        max-width: 210px !important;
+    }
+
+    .sm-header-user-name {
+        max-width: 110px;
+    }
+}
+
+@media (max-width: 767.98px) {
+    .sm-main-shell .sm-top-header-inner,
+    .sm-main-shell > .content .container-fluid,
+    .sm-main-shell > .container-fluid {
+        padding-left: 12px !important;
+        padding-right: 12px !important;
+    }
+
+    .sm-active-store-btn {
+        max-width: 128px !important;
+    }
+}
+
+@media (max-width: 575.98px) {
+    .sm-header-left .aside-top-sub-menu,
+    .sm-header-left .sm-top-sub-menu,
+    .sm-header-left ul.nav {
+        display: none !important;
+    }
+
+    .sm-active-store-btn {
+        max-width: 118px !important;
+    }
 }
 
 .sm-empty-state__icon {

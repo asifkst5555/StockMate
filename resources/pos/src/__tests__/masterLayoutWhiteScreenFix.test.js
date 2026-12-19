@@ -133,4 +133,31 @@ describe('MasterLayout White Screen Regression Fix', () => {
         expect(JSON.parse(screen.getByTestId('aside-default').getAttribute('data-names'))).toEqual(expectedAdminNames);
         expect(JSON.parse(screen.getByTestId('aside-top-submenu').getAttribute('data-names'))).toEqual(expectedAdminNames);
     });
+
+    test('renders unified sm-app-shell, sm-main-shell, and sticky sm-top-header without legacy offsets', () => {
+        const store = createStore(() => ({
+            permissions: [],
+            settings: {},
+            frontSetting: { value: {} },
+            config: [Permissions.MANAGE_DASHBOARD],
+            allConfigData: { is_expired: false },
+            loginUser: { roles: ROLES.ADMIN },
+            subscriptionPortal: { subscription: { id: 1 } },
+        }));
+
+        const { container } = render(
+            <Provider store={store}>
+                <MemoryRouter initialEntries={['/user/dashboard']}>
+                    <MasterLayout>
+                        <div>Shell Geometry Check</div>
+                    </MasterLayout>
+                </MemoryRouter>
+            </Provider>
+        );
+
+        expect(container.querySelector('.sm-app-shell')).toBeInTheDocument();
+        expect(container.querySelector('.sm-main-shell.wrapper')).toBeInTheDocument();
+        expect(container.querySelector('.sm-top-header')).toBeInTheDocument();
+        expect(container.querySelector('.sm-header-right-group')).toBeInTheDocument();
+    });
 });

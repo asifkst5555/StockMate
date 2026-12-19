@@ -2470,13 +2470,6 @@ div .rdt_Pagination div:first-of-type svg {
   z-index: 1;
 }
 
-@media (min-width: 1200px) {
-  .wrapper-res {
-    transition: padding-left 0.3s ease;
-    padding-left: 4.563rem;
-  }
-}
-
 .required:after {
   font-weight: 400 !important;
 }
@@ -2751,10 +2744,6 @@ div .rdt_Pagination div:first-of-type svg {
 }
 
 /* Legacy .store-dropdown .btn and .store-name fixed-width overrides removed */
-
-.pro-sidebar > .pro-sidebar-inner > .pro-sidebar-layout {
-  overflow: visible !important;
-}
 
 .plan-warning {
   box-shadow: rgba(95, 95, 95, 0.23) 0px 0px 8px !important;
@@ -3533,31 +3522,8 @@ div .rdt_Pagination div:first-of-type svg {
   display: none;
 }
 
-@media (min-width: 992px) {
-  .pro-sidebar {
-    min-height: 100vh;
-    height: auto;
-  }
-}
-@media (max-width: 992px) {
-  .pro-sidebar {
-    position: fixed;
-    transition: 0.3s ease-in-out;
-    left: -270px;
-    overflow: auto;
-  }
-}
 .pro-sidebar .pro-sidebar-inner {
   background-color: #FFFFFF !important;
-}
-@media (max-width: 992px) {
-  .pro-sidebar .pro-sidebar-inner {
-    min-height: 100vh;
-    height: auto;
-  }
-}
-.pro-sidebar .pro-sidebar-inner .pro-sidebar-layout {
-  overflow-y: hidden;
 }
 .pro-sidebar .pro-menu {
   padding: 0px !important;

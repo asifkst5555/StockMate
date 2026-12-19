@@ -16749,20 +16749,9 @@ ul {
 }
 
 @media (min-width: 1200px) {
-  .wrapper {
-    transition: padding-right 0.3s ease;
-    padding-right: 16.563rem;
-  }
-}
-
-@media (min-width: 1200px) {
   .theme-wrapper {
     padding-top: 75px;
   }
-}
-
-.collapsed-menu .wrapper {
-  padding-right: 5rem;
 }
 
 .icon-label {

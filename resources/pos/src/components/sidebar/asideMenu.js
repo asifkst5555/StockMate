@@ -9,7 +9,7 @@ import {
     SubMenu,
 } from "react-pro-sidebar";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faAngleDown, faBars, faCheck, faSearch, faStore } from "@fortawesome/free-solid-svg-icons";
+import { faAngleDown, faBars, faCheck, faSearch, faStore, faTimes } from "@fortawesome/free-solid-svg-icons";
 import "react-pro-sidebar/dist/css/styles.css";
 import {
     getFormattedMessage,
@@ -285,11 +285,22 @@ const AsideMenu = (props) => {
                         <button
                             type="button"
                             onClick={(e) => menuIconClick(e)}
-                            className="btn p-0 fs-1 aside-menu-container__aside-menubar d-lg-block d-none sidebar-btn border-0 sm-sidebar-collapse-btn"
+                            className="btn p-0 fs-1 aside-menu-container__aside-menubar d-xl-block d-none sidebar-btn border-0 sm-sidebar-collapse-btn"
                             aria-label="Toggle sidebar"
                         >
                             <FontAwesomeIcon
                                 icon={faBars}
+                                className="sm-sidebar-collapse-icon"
+                            />
+                        </button>
+                        <button
+                            type="button"
+                            onClick={menuClick}
+                            className="btn p-0 fs-4 d-xl-none border-0 sm-sidebar-mobile-close"
+                            aria-label="Close navigation menu"
+                        >
+                            <FontAwesomeIcon
+                                icon={faTimes}
                                 className="sm-sidebar-collapse-icon"
                             />
                         </button>

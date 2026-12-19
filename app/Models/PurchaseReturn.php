@@ -185,6 +185,16 @@ class PurchaseReturn extends BaseModel implements HasMedia, JsonResourceful
         return $this->belongsTo(Warehouse::class, 'warehouse_id', 'id');
     }
 
+    public function payments(): HasMany
+    {
+        return $this->hasMany(PurchasePayment::class, 'purchase_return_id', 'id');
+    }
+
+    public function paymentAllocations(): HasMany
+    {
+        return $this->hasMany(PurchasePaymentAllocation::class, 'purchase_return_id', 'id');
+    }
+
     public function supplier(): BelongsTo
     {
         return $this->belongsTo(Supplier::class, 'supplier_id', 'id');

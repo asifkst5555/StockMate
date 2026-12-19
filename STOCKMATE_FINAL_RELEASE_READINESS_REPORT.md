@@ -999,3 +999,251 @@ Verified via `ssh -o BatchMode=yes hostinger-stockmate` (`u776743488@us-bos-web1
 - **Note on Clean Working Tree Guarantee:** Final commit SHA, `git push origin main` output, `git ls-remote origin refs/heads/main` parity, and `git status` clean-tree verification are recorded externally in `/Users/macminim4/Backups/StockMate_Consolidation_Backup_20261218/gate4a_pre_cleanup/post_push_verification.txt` and reported in the Gate 4A completion summary so the committed `StockMate_Final` repository remains `100%` clean after push with one single release commit.
 
 **Next Gate Awaiting Separate Approval:** Gate 4B (Hostinger pre-deploy backup, atomic sync & `2026_12_07_000001` migration) or Gate 4C (Phase C shadow container migration & legacy folder cleanup).
+
+---
+
+## 20. Gate 4B.0 — Production Pre-Deployment Audit & Fresh Backup Verification (2026-12-18)
+
+**Execution Mode:** Read-Only Production Audit & Timestamped Recovery Backup Creation ONLY *(zero release uploads, zero Production source/config edits, zero migrations, zero maintenance-mode/cache/permission changes).*  
+**Approved Release Commit (`HEAD` & `origin/main`):** `556490f24c94ca85b3e00e38d9ed35cc0b8d91c3` *(verified identical locally and on `origin/main`)*  
+**Production Target:** `pos.ddgbd.com` (`hostinger-stockmate`, `u776743488@us-bos-web1851.main-hosting.eu`)
+
+### 1. Fresh Production Database & Application Backups (`PASS`)
+
+Dedicated timestamped `chmod 600` (`umask 077`) backup directory created on Hostinger without touching any prior backup:
+- **Backup Location:** `/home/u776743488/backups/gate4b0_pre_deploy_20261218_180053Z` (`188M` total; server free space `11T` / `21T`, `52%` used)
+- **Dump Command Strategy:** `mariadb-dump --single-transaction --routines --triggers --events --hex-blob --default-character-set=utf8mb4 u776743488_pos` via temporary `chmod 600` `--defaults-extra-file` (shredded/removed immediately in `trap`; zero passwords printed)
+
+| Backup File | Size | SHA-256 | Verification Result |
+| --- | --- | --- | --- |
+| `u776743488_pos_pre_deploy_20261218_180053Z.sql` | `1,882,008` bytes (`1.8M`) | `f391ba751ac6e65ba7bcac84a87f508b27485cbf45da327aca4df482667bb04d` | `sha256sum -c OK`; **`110` `CREATE TABLE`** (`69` `INSERT INTO` tables); footer `-- Dump completed on 2026-12-18 18:00:53` |
+| `u776743488_pos_pre_deploy_20261218_180053Z.sql.gz` | `258K` | `2929909e2e0267c1760f11aeea3a2015d60426dc69b3c38d1ba2096f5b84e14f` | `sha256sum -c OK` |
+| `pos_ddgbd_app_code_config_env_20261218_180053Z.tar.gz` | `86M` | `6bb440989c02f0fbc4b17b1e449d765b2ef4d426172adc2647b34b5706dfd6f1` | `sha256sum -c OK`; `tar -tzf` -> **`1,986`** entries (`.env`, `app/`, `bootstrap/` excl. `bootstrap/cache/*.php`, `config/`, `database/`, `lang/`, `resources/`, `routes/`, `artisan`, `composer.*`, `package.json`, `webpack.mix.js`, `server.php`) |
+| `pos_ddgbd_app_public_storage_20261218_180053Z.tar.gz` | `50M` | `b175293602d9b6b3a18d4fa0a65d3c1c6dfed36c522ed3c3528f06219aa74222` | `sha256sum -c OK`; `tar -tzf` -> **`1,124`** entries (`public/` + `storage/` excl. framework `cache/data/*`, `sessions/*`, `views/*.php`, symlink targets preserved) |
+| `docroot_public_html_pos_20261218_180053Z.tar.gz` | `51M` | `30ed3db56de8135aaee814337e1acf1176415366ca2bbae7157574544f165032` | `sha256sum -c OK`; `tar -tzf` -> **`1,370`** entries (`public_html/pos/` incl. `uploads/`, `assets/`, `js/`, `images/`, `fonts/`, `storage` symlink) |
+| `symlinks_inventory.txt` | `211` bytes | `8b016b6b5f1302bf7f56dd8326ecb0e47bcd8abf72e7871715e17792b2b3fd7e` | `sha256sum -c OK` (`/home/u776743488/pos_ddgbd_app/public/storage` & `/home/u776743488/domains/ddgbd.com/public_html/pos/storage` -> `/home/u776743488/pos_ddgbd_app/storage/app/public`) |
+| `app_root_listing.txt` | `1.5K` | `d9ad4b5b347f986b2c16755ce41a699d251a82b97f3e867aa83de7c10a12d395` | `sha256sum -c OK` |
+
+### 2. Restore Readiness (`NOT VERIFIED`)
+
+- **Status:** **`NOT VERIFIED`** — Neither a separate disposable MariaDB `12.3.4` database on Hostinger nor a cached `mariadb` Docker image locally (`docker images` contains only `mysql:8.0`) was available without modifying/adding Docker container images or provisioning external DBs.
+- **Verified Instead:** Dump exit `0`, SHA-256 checksum match, `110 / 110` `CREATE TABLE` headers matching `SHOW FULL TABLES` (`110` tables, `0` triggers), presence of core business table `INSERT INTO` blocks (`users`, `stores`, `products`, `sales`, `sale_items`, `migrations`), and `-- Dump completed on 2026-12-18 18:00:53`.
+
+### 3. Production Database, Environment & Asset Parity Reassessment (`PASS WITH WARNINGS`)
+
+- **Paths & Sizes:** `/home/u776743488/pos_ddgbd_app` (`520M`, non-Git `NO_GIT_IN_APP_DIR`) and `/home/u776743488/domains/ddgbd.com/public_html/pos` (`68M`); `storage/` & `bootstrap/cache/` writable (`drwxrwxr-x`).
+- **PHP & Composer:** CLI + Web PHP `8.3.38`; Composer `2.9.8` (`/usr/local/bin/composer`); `disable_functions` disables `system, exec, shell_exec, passthru, symlink, link, popen, proc_open`.
+- **Database (`u776743488_pos`, `12.3.4-MariaDB-log`):** `110` tables, `0` triggers, **`166` migrations `Ran` (`0` pending vs existing server files)**, lacking only `2026_12_07_000001_make_item_tax_type_nullable.php` relative to commit `556490f`.
+- **Target `tax_type` Column Schema (Safe for `2026_12_07_000001`):**
+  - `hold_items.tax_type`: `int(11)`, `Null=NO`, `Default=NULL`, `NullRows=0/0`
+  - `sale_items.tax_type`: `int(11)`, `Null=NO`, `Default=NULL`, `NullRows=0/735`
+  - `quotation_items.tax_type`: `int(11)`, `Null=NO`, `Default=NULL`, `NullRows=0/0`
+- **Public Asset Parity (`151` Prod vs `208` Local non-upload files):**
+  - `139` files match identically (`manifest.json` already `d8583273...` with `start_url: "/login"`, `custom.js` `04b51311...`).
+  - `PROD_MIX_ENTRIES=65` (`MISS_PUB=0`, `MISS_APP=0`) vs release **`97` entries**.
+  - **Missing on Production (`60` files):** `public/assets/images/choose-bg.webp` + **`59`** Mix chunk/license files under `public/js/chunks/`.
+  - **Changed on Production (`9` files):** `public/js/app.js`, `public/js/app.js.LICENSE.txt`, `public/mix-manifest.json`, and `6` H10.5.2.x optimized branding/PWA images (`apple-touch-icon.png`, `brand_logo.png`, `stockmate-favicon.png`, `productCategory_logo.jpeg`, `logo192.png`, `logo512.png`).
+  - **Only on Production (`3` files):** Legacy `public/images/logo/fevicon.png`, `public/images/logo/store-mate-logo.webp` *(preserve untouched on disk for legacy compatibility)*, plus obsolete `public/js/chunks/node_modules_howler_dist_howler_js.js`.
+- **Code & Composer Parity (`825` shared PHP/Blade/migration files + `composer.*`):**
+  - `composer.json` & `composer.lock` are `100%` identical (`vendor/` sync NOT needed).
+  - `819` PHP/Blade/migration files match identically; `0` custom Production hotfixes exist; `6` H1–H10 improvements (`DashboardAPIController.php`, `SaleRepository.php`, `app/helpers.php`, `config/dotenveditor.php`, `resources/views/web/home.blade.php`, `routes/api.php`) plus `2026_12_07_000001_make_item_tax_type_nullable.php` will deploy from `556490f`.
+
+### 4. Gate 4B Deployment & Rollback Plan (`556490f24c94ca85b3e00e38d9ed35cc0b8d91c3`)
+
+1. **Pre-Deploy Verification:** Confirm `/home/u776743488/backups/gate4b0_pre_deploy_20261218_180053Z` checksums remain intact and commit `556490f` is checked out cleanly locally.
+2. **Maintenance Mode (`~1–2 min` expected window):**
+   - `php /home/u776743488/pos_ddgbd_app/artisan down --secret="<bypass_token>" --retry=60` (verify HTTP `503` on `/login` and `HTTP 200` on `/<bypass_token>`).
+3. **Atomic Staging & Dual-Root Sync (Preserve `.env`, `storage/`, `public/uploads/`, `vendor/`, symlinks):**
+   - Upload release files into a staging dir (`~/staging_release_556490f/`) via `rsync --checksum` with `.env`, `storage/`, `public/uploads/`, `.secrets/`, `docker*`, `vendor/`, `.git*`, `.DS_Store`, `._*` strictly excluded.
+   - Sync PHP/Blade/migration changes (`app/`, `config/`, `database/migrations/`, `resources/views/`, `routes/`, `resources/pos/src/`, `tests/`, docs) into `~/pos_ddgbd_app/`.
+   - Sync **both** `~/pos_ddgbd_app/public/` and `~/domains/ddgbd.com/public_html/pos/` cleanly (`js/app.js*`, `mix-manifest.json`, `js/chunks/`, `assets/images/choose-bg.webp`, updated icons/images — preserving `uploads/` and `storage` symlinks and deleting obsolete `js/chunks/node_modules_howler_dist_howler_js.js` after swap).
+4. **Run Pending Migration (Targeted `--path` Only):**
+   - `php artisan migrate --path="database/migrations/2026_12_07_000001_make_item_tax_type_nullable.php" --force`
+   - Verify `167` migrations `Ran` (`0` Pending) and `hold_items`/`sale_items`/`quotation_items.tax_type` are `int(11) NULL`.
+5. **Rebuild Caches & Bring Up:**
+   - `php artisan optimize:clear && php artisan config:cache && php artisan route:cache && php artisan view:cache`
+   - `php artisan up` and verify `HTTP 200` on `/login`, all active chunks in `mix-manifest.json`, `choose-bg.webp`, `/.env` -> `403`, and authenticated POS read/smoke checks with `0` new `laravel.log` errors.
+6. **Halfway-Failure & Post-Deploy Rollback Procedure:**
+   - Keep `artisan down` active if sync fails midway.
+   - Extract `pos_ddgbd_app_code_config_env_20261218_180053Z.tar.gz` -> `pos_ddgbd_app/`, `pos_ddgbd_app_public_storage_20261218_180053Z.tar.gz` -> `pos_ddgbd_app/` (or selective `public/`), and `docroot_public_html_pos_20261218_180053Z.tar.gz` -> `domains/ddgbd.com/`.
+   - Re-run `optimize:clear && config:cache && route:cache && view:cache`.
+   - For DB: only execute `migrate:rollback --path="database/migrations/2026_12_07_000001_make_item_tax_type_nullable.php" --force` if zero `NULL` `tax_type` rows exist (or restore `u776743488_pos_pre_deploy_20261218_180053Z.sql` ONLY if critical DB failure occurred before live sales were recorded); finally run `php artisan up`.
+
+### 5. Blockers & Unverified Items
+
+- **Unverified (`NOT VERIFIED`):**
+  1. Disposable MariaDB `12.3.4` restore execution (no disposable MariaDB instance available; dump structure + checksums verified cleanly).
+  2. Hostinger hPanel scheduled cron jobs (`crontab -l` unavailable via CLI; `QUEUE_CONNECTION=database`).
+  3. Post-deploy authenticated POS/UI workflow on `pos.ddgbd.com`.
+- **Prerequisites Before Gate 4B Execution:** User explicit authorization for Gate 4B maintenance window + deployment.
+
+**STOPPED HERE.** Gate 4B.0 complete (`PASS WITH WARNINGS`). Awaiting explicit approval before Production deployment or Gate 4C (Phase C/D).
+
+---
+
+## 21. Gate 4B.0.1 — Independent Backup Retrieval & Restore Verification (2026-12-19)
+
+**Execution Mode:** Offsite Backup Retrieval & Isolated Disposable MariaDB Restore Verification ONLY *(zero Production changes, zero migrations, zero maintenance mode, zero cache/permission edits, zero Staging/Commit/Push).*  
+**Production Release Baseline:** `556490f24c94ca85b3e00e38d9ed35cc0b8d91c3`  
+**Remote Source Directory:** `/home/u776743488/backups/gate4b0_pre_deploy_20261218_180053Z`  
+**Local External Recovery Directory:** `/Users/macminim4/Backups/StockMate_Consolidation_Backup_20261218/gate4b0_offsite_recovery/` (`chmod 700` directory, `chmod 600` files)  
+**Gate 4B.0.1 Overall Status:** **`PASS`**
+
+### 1. Local Offsite Backup Retrieval & Integrity Verification (`PASS`)
+
+Retrieved securely via `rsync -av` over SSH (`hostinger-stockmate`) with `umask 077` / `chmod 600` and verified against remote `SHA256SUMS.txt` (`shasum -a 256 -c` -> `OK` on all `7` files, `gzip -t` -> `GZIP_OK`, and `tar -tzf` on all `3` archives):
+
+| Local File (`gate4b0_offsite_recovery/`) | Size | Verified SHA-256 (Remote == Local) | Archive / Structure Check |
+| --- | --- | --- | --- |
+| `u776743488_pos_pre_deploy_20261218_180053Z.sql` | `1.8M` (`1,882,008` B) | `f391ba751ac6e65ba7bcac84a87f508b27485cbf45da327aca4df482667bb04d` | `OK`; imported cleanly (`EXIT 0`) |
+| `u776743488_pos_pre_deploy_20261218_180053Z.sql.gz` | `257K` | `2929909e2e0267c1760f11aeea3a2015d60426dc69b3c38d1ba2096f5b84e14f` | `OK`; `gzip -t` -> `GZIP_OK` |
+| `pos_ddgbd_app_code_config_env_20261218_180053Z.tar.gz` | `86M` | `6bb440989c02f0fbc4b17b1e449d765b2ef4d426172adc2647b34b5706dfd6f1` | `OK`; `tar -tzf` -> **`1,986`** entries |
+| `pos_ddgbd_app_public_storage_20261218_180053Z.tar.gz` | `50M` | `b175293602d9b6b3a18d4fa0a65d3c1c6dfed36c522ed3c3528f06219aa74222` | `OK`; `tar -tzf` -> **`1,124`** entries |
+| `docroot_public_html_pos_20261218_180053Z.tar.gz` | `51M` | `30ed3db56de8135aaee814337e1acf1176415366ca2bbae7157574544f165032` | `OK`; `tar -tzf` -> **`1,370`** entries |
+| `symlinks_inventory.txt` | `211B` | `8b016b6b5f1302bf7f56dd8326ecb0e47bcd8abf72e7871715e17792b2b3fd7e` | `OK` |
+| `app_root_listing.txt` | `1.5K` | `d9ad4b5b347f986b2c16755ce41a699d251a82b97f3e867aa83de7c10a12d395` | `OK` |
+
+### 2. Disposable MariaDB 12.3.4 Restore Verification (`PASS`)
+
+- **Restore Environment:** Official **`mariadb:12.3`** Docker image (**`12.3.4-MariaDB-ubu2404`**, matching Hostinger `12.3.4-MariaDB-log`), ephemeral `--rm --tmpfs /var/lib/mysql:rw,size=512m` container `stockmate-gate4b01-mariadb-test` on `--internal` isolated network `stockmate_gate4b01_restore_net` (zero host ports, zero live DB access, zero shared volumes), target DB `u776743488_pos_restore_verify`.
+- **SQL Import Result:** `IMPORT_EXIT=0` (`0` errors, `0` warnings).
+- **Schema, Constraints, Indexes & Collations:**
+  - Tables: **`110`** (`== 110` on Hostinger Production)
+  - Triggers: **`0`** (`== 0` on Hostinger Production)
+  - Foreign Keys (`information_schema.TABLE_CONSTRAINTS`): **`171`**
+  - Index rows (`information_schema.STATISTICS`): **`472`**
+  - Collations preserved: **`110 / 110`** tables at `utf8mb4_unicode_ci` (DB charset `utf8mb4`)
+  - Target `tax_type` columns confirmed pre-migration state (`int(11)`, `Null=NO`, `Default=NULL`) across `hold_items`, `sale_items`, and `quotation_items`.
+- **Key Record Count Parity (Restored vs Live Production Preflight):**
+
+| Table | Production Preflight | Restored Disposable MariaDB `12.3.4` | Match |
+| --- | ---: | ---: | --- |
+| `users` | `12` | `12` | Exact |
+| `stores` | `8` | `8` | Exact |
+| `products` | `1127` | `1127` | Exact |
+| `sales` | `238` | `238` | Exact |
+| `sale_items` | `735` | `735` | Exact |
+| `hold_items` | `0` | `0` | Exact |
+| `quotation_items` | `0` | `0` | Exact |
+| `migrations` | `166` | `166` *(batch `18`: `2026_12_05_180000`, `2026_12_05_190000`)* | Exact |
+
+### 3. Cleanup Verification & Remaining Recovery Notes
+
+- **Disposable Cleanup:** `stockmate-gate4b01-mariadb-test` and `stockmate_gate4b01_restore_net` stopped and removed; `docker ps -a`, `docker network ls`, and `docker volume ls` confirm only original pre-existing StockMate resources remain.
+- **Remaining Operational Notes (Non-Blocking for Backup Integrity):**
+  1. `pos_ddgbd_app_code_config_env` intentionally excludes `vendor/` (`277M`) because Production `composer.json` & `composer.lock` are `100%` identical to `556490f` and `vendor/` is not altered by Gate 4B; any future dependency change would require backing up `vendor/` as well.
+  2. Live Hostinger hPanel cron configuration (`crontab -l` unavailable via CLI; `QUEUE_CONNECTION=database`) remains `NOT VERIFIED` from earlier preflight.
+
+**STOPPED HERE.** Independent offsite backup retrieval & MariaDB `12.3.4` restore verification complete (`PASS`). Awaiting explicit user approval before Gate 4B Production deployment or Gate 4C (Phase C/D).
+
+---
+
+## Section 22 — Gate 4B Production Deployment Execution (2026-12-19)
+
+**Execution Mode:** Controlled Production Deployment, Authorized Single Migration (`2026_12_07_000001_make_item_tax_type_nullable.php`), & Live Verification *(zero business data modifications, zero Gate 4C cleanup).*
+**Approved Release SHA:** `556490f24c94ca85b3e00e38d9ed35cc0b8d91c3` *(verified identical across local `HEAD` and `origin/main`)*
+**Production Target:** `https://pos.ddgbd.com` | `/home/u776743488/pos_ddgbd_app` | `/home/u776743488/domains/ddgbd.com/public_html/pos` | DB `u776743488_pos` (`12.3.4-MariaDB-log`)
+**Gate 4B Overall Status:** **`PASS`**
+
+### 1. Pre-Deployment Verification & Backups (`PASS`)
+
+- **Git & Offsite Recovery Parity:** Local `HEAD` and GitHub `origin/main` both matched `556490f24c94ca85b3e00e38d9ed35cc0b8d91c3`. All `7/7` Gate 4B.0.1 offsite files in `/Users/macminim4/Backups/StockMate_Consolidation_Backup_20261218/gate4b0_offsite_recovery/` passed `shasum -a 256 -c SHA256SUMS.txt` (`OK`). Hostinger disk free space: `11T` (`52%` used on `/home/u776743488`); local disk free space: `38Gi`.
+- **Immediate Pre-Deployment & Pre-Migration Database Backups:**
+
+| Backup Artifact | Directory | Size | Verified SHA-256 | Completeness Check |
+| --- | --- | --- | --- | --- |
+| `u776743488_pos_immediate_20261218_180931Z.sql` | `~/backups/gate4b_immediate_pre_deploy_20261218_180931Z/` | `1,882,008` B | `893bb8a24c70229e41339368adc2359c94645820c127ba385c2a372048fce88a` | `sha256sum -c OK`; `110` `CREATE TABLE`; `-- Dump completed on 2026-12-18 18:09:31` |
+| `u776743488_pos_immediate_20261218_180931Z.sql.gz` | `~/backups/gate4b_immediate_pre_deploy_20261218_180931Z/` | `263,274` B | `57c91d3f6fc454f9436c2636bbeb7dc9ad317283bb8ac814debdbb930c3779b5` | `sha256sum -c OK` |
+| `u776743488_pos_pre_migrate_20261218_182818Z.sql` | `~/backups/gate4b_pre_migrate_20261218_182818Z/` | `1.8M` | `3bf17136dcddbadd7da7bfdcc4c403ca8b201e6ca8a06927fe8263bfd59645c1` | `sha256sum -c OK`; `110` `CREATE TABLE`, `69` `INSERT INTO`; `-- Dump completed on 2026-12-18 18:28:19` |
+| `u776743488_pos_pre_migrate_20261218_182818Z.sql.gz` | `~/backups/gate4b_pre_migrate_20261218_182818Z/` | `258K` | `98aa850f3ec15cee814b979caa014720d06eb91f1b582042dc6de591a277c1d4` | `sha256sum -c OK`; `gzip -t` -> `GZIP_OK` |
+
+### 2. Maintenance Window & Application Synchronization (`PASS`)
+
+- **Maintenance Window:**
+  - **Start:** `2026-12-18 18:17Z` (`storage/framework/down` & `storage/framework/maintenance.php` active; public `GET /login` confirmed returning `HTTP 503`).
+  - **End:** `2026-12-18 18:48:01Z` (`php artisan up` -> `Application is now live.`; maintenance files removed).
+- **Application & Document-Root Synchronization:**
+  - Resumed from an interrupted earlier run that had staged `/home/u776743488/staging_release_556490f`, synced `pos_ddgbd_app` (`18:11Z`) and `public_html/pos` (`18:14Z`), and enabled maintenance mode (`18:17Z`) prior to migration and cache refresh.
+  - Completed synchronization of the remaining `2` tracked source assets (`resources/pos/public/logo192.png` SHA-256 `f6d7c63eed0a6e7caada2cd2bd571db26b568c4255dce0ac5168ea1399d3f1b9`, `resources/pos/public/logo512.png` SHA-256 `fe71b842c7c1fdc6a0292f2860754be2a31f2b8bb24b22603493879b7d5f0050`), bringing all `3,437` deployed files in `/home/u776743488/pos_ddgbd_app` to `100%` hash parity with `556490f` (excluding only the `18` dev/docker/`.gitignore` files).
+  - Preserved `.env` (`APP_ENV=production`, `APP_DEBUG=false`, `DB=u776743488_pos`), `vendor/`, `storage/`, `uploads/`, `public_html/pos/index.php`, both `storage` symlinks (`-> /home/u776743488/pos_ddgbd_app/storage/app/public`), and Production-only branding (`images/logo/fevicon.png`, `images/logo/store-mate-logo.webp`).
+  - Cleared stale Dec 6 caches and rebuilt Laravel caches cleanly on PHP `8.3.38` / Laravel `10.49.0`: `php artisan optimize:clear`, `package:discover --ansi`, `config:cache`, `route:cache`, `view:cache`.
+- **Both Public-Root & Mix Manifest Verification:**
+  - `diff -qr --exclude="index.php" --exclude="storage" --exclude="uploads"` between `pos_ddgbd_app/public` and `public_html/pos` returned zero differences.
+  - `public_html/pos` matched `690/691` files in `556490f:public/` (only `index.php` differs for Hostinger paths).
+  - Both `pos_ddgbd_app/public/mix-manifest.json` and `public_html/pos/mix-manifest.json` contain `97` entries with `0` missing files on disk.
+  - Obsolete `public/js/chunks/node_modules_howler_dist_howler_js.js` verified absent from both public roots, unreferenced in `mix-manifest.json` and `app.js`, and returning `HTTP 404` live.
+
+### 3. Authorized Database Migration & Schema Verification (`PASS`)
+
+- **Migration SHA-256 Parity:** `0065f78962a6ea70ad378193c5e0862dba25dea5ef20bedd840d24ea788a8ebb` (`database/migrations/2026_12_07_000001_make_item_tax_type_nullable.php` matched `556490f` identically).
+- **Exact Command Executed:**
+  `php artisan migrate --path=database/migrations/2026_12_07_000001_make_item_tax_type_nullable.php --force`
+- **Execution Result:** `2026_12_07_000001_make_item_tax_type_nullable .................... 95ms DONE` (Batch `19`); `php artisan migrate:status` -> **`167` Ran, `0` Pending**.
+
+| Table (`tax_type`) | Before Migration | After Migration | Row Count & Values |
+| --- | --- | --- | --- |
+| `hold_items` | `int(11)`, `Null=NO`, `Default=NULL` | `int(11)`, `Null=YES`, `Default=NULL` | `0` rows before / `0` rows after |
+| `sale_items` | `int(11)`, `Null=NO`, `Default=NULL` | `int(11)`, `Null=YES`, `Default=NULL` | `735` rows before / `735` rows after (`tax_type=1`: `735`, `null`: `0`) |
+| `quotation_items` | `int(11)`, `Null=NO`, `Default=NULL` | `int(11)`, `Null=YES`, `Default=NULL` | `0` rows before / `0` rows after |
+
+- **Record Count Parity (Before vs After Migration):**
+
+| Table | Before | After | Match |
+| --- | ---: | ---: | --- |
+| `users` | `12` | `12` | Exact |
+| `stores` | `8` | `8` | Exact |
+| `products` | `1127` | `1127` | Exact |
+| `sales` | `238` | `238` | Exact |
+| `sale_items` | `735` | `735` | Exact |
+| `hold_items` | `0` | `0` | Exact |
+| `quotation_items` | `0` | `0` | Exact |
+| `migrations` | `166` | `167` | `+1` (`2026_12_07_000001`) |
+
+### 4. Post-Deployment HTTP, Asset, API & Log Verification (`PASS`)
+
+- **Frontend & Mix Assets (`https://pos.ddgbd.com`):**
+  - `HEAD` checks on all `97 / 97` `mix-manifest.json` URLs: `0` failures (`HTTP 200`).
+  - Live `GET`/`HEAD` checks post-maintenance-exit: `/` (`200`), `/login` (`200`, references `/js/app.js`), `/manifest.json` (`200`), `/mix-manifest.json` (`200`), `/js/app.js` (`200`), `/js/chunks/admin-app.610d3c2b.js` (`200`), `/js/chunks/subscription-portal.6de20ceb.js` (`200`), `/js/chunks/superadmin-app.5e4eec72.js` (`200`), `/assets/images/choose-bg.webp` (`200`), `/logo192.png` (`200`), `/logo512.png` (`200`), `/apple-touch-icon.png` (`200`), `/images/logo/stockmate-favicon.png` (`200`), `/images/logo/stockmate-logo.webp` (`200`), `/images/logo/fevicon.png` (`200`), `/images/logo/store-mate-logo.webp` (`200`), obsolete `howler` chunk (`404`).
+- **Read-Only Authenticated API Smoke Tests (`owner@freshmart.demo` via ephemeral Sanctum token deleted immediately after test; `LEFTOVER_EPHEMERAL_TOKENS=0`):**
+  - Unauthenticated `GET /api/config` -> `HTTP 401`; public `GET /api/languages` -> `HTTP 200`.
+  - Authenticated `GET` checks (verified both during maintenance with bypass and post-exit live): `/api/config` (`200`), `/api/languages` (`200`), `/api/products` (`200`), `/api/warehouses` (`200`), `/api/sales` (`200`), `/api/holds` (`200`), `/api/customers` (`200`), `/api/product-categories` (`200`), `/api/brands` (`200`), `/api/units` (`200`), `/api/main-products` (`200`).
+- **Application & Cron Logs:**
+  - `storage/logs/laravel.log` (`last modified Dec 17 16:46`): `0` error entries on `2026-12-18` or `2026-12-19`.
+  - `/home/u776743488/.logs/cronjob_rLF5ME9Cx5`: `No scheduled commands are ready to run.` (`0` errors).
+  - Storage and cache directories (`storage/`, `storage/logs/`, `bootstrap/cache/`) verified writable; symlinks unchanged.
+
+### 5. Rollback Readiness & Operational Notes
+
+- **Rollback Readiness:** Pre-deployment archives (`gate4b0_pre_deploy_20261218_180053Z` + offsite `gate4b0_offsite_recovery/`) and pre-migration DB dumps (`180931Z`, `182818Z`) are intact and checksum-verified. Migration `2026_12_07_000001` widens `tax_type` to `NULL` (`0` NULL rows present) and is backward-compatible with prior application code; `down()` should not be executed automatically on rollback.
+- **Residual Notes:** `/home/u776743488/staging_release_556490f` remains outside web/app roots on Hostinger. Gate 4C (Docker/legacy folder cleanup) was intentionally not executed.
+
+**STOPPED HERE.** Gate 4B Production deployment, migration, and live verification complete (`PASS`). Awaiting explicit user approval before Gate 4C or any further changes.
+
+---
+
+## Addendum (2026-12-19): Phase 2 Complete UI/UX Polish, Full Module Testing & QA Reconciliation
+
+- **Companion Reports Generated:**
+  - [STOCKMATE_FINAL_UI_UX_QA_REPORT.md](file:///Users/macminim4/Projects/StockMate_Final/STOCKMATE_FINAL_UI_UX_QA_REPORT.md)
+  - [STOCKMATE_LOCAL_QA_ENVIRONMENT_REPORT.md](file:///Users/macminim4/Projects/StockMate_Final/STOCKMATE_LOCAL_QA_ENVIRONMENT_REPORT.md)
+  - [STOCKMATE_LOCAL_SEED_DATA_REPORT.md](file:///Users/macminim4/Projects/StockMate_Final/STOCKMATE_LOCAL_SEED_DATA_REPORT.md)
+  - [STOCKMATE_PROFIT_AND_ROLE_BUG_FIX_REPORT.md](file:///Users/macminim4/Projects/StockMate_Final/STOCKMATE_PROFIT_AND_ROLE_BUG_FIX_REPORT.md)
+
+### 1. QA Findings Resolved (`1A`, `1B`, `1C`)
+- **Subscription Expiry (`1A` — Architecture Limitation Documented):** `subscriptions.end_date` is `datetime NOT NULL` and `SubscriptionLifecycleService::evaluateLifecycleState()` (`lines 69–79`) + `resolveGoverningSubscription()` (`line 101`) treat `null` `end_date` as expired (`STATE_EXPIRED`). Configuring `QA Unrestricted Plan` (`frequency = Plan::UNLIMITED`) with `end_date = '2099-12-31 23:59:59'`, `trial_ends_at = NULL`, `grace_period_ends_at = NULL`, `status = Subscription::ACTIVE`, `is_paid = 1` keeps access permanently `ACTIVE` / `FULL_ACCESS` across logout, login, and Docker container restart (`docker restart digital_inventory_pos_app`).
+- **Profit Reconciliation (`1B` — PASS):** The `$220.00` variance between 30-day SQL (`$1,275.90`) and browser `This Month` (`$1,495.90`) was confirmed to be `QA-SEED-EX-01` (`$220.00` rent dated `2026-11-28`), included in `2026-11-19..2026-12-19` (`$770.00` expenses) and excluded in `2026-12-01..2026-12-19` (`$550.00` expenses). Identical date windows yield `$0.00` variance across SQL, `ProfitCalculationService`, Dashboard, and Profit & Loss Report.
+- **`PhaseC2Batch3ReturnsIntegrityTest` (`1C` — PASS):** `digital_inventory_pos_testing` had been overwritten to a 16-table minimal schema by `SubscriptionLifecycleEnforcementTest` (which is a SQLite `:memory:` test). Restoring the full schema + reference lookup tables to `digital_inventory_pos_testing` resolved the missing `tenants` table and `PhaseC2Batch3ReturnsIntegrityTest` passed **`10/10` (`175` assertions)**.
+
+### 2. Phase 2 UI/UX, E2E Workflow & Universal CSV Export Fix
+- Fixed `/app/user/adjustments` crash (`adjustMentReducer.js`, `Adjustments.js`), `Quotations.js` undefined `sale` reference, and collection reducer array guards (`transfersReducer.js`, `salesReturnReducer.js`, `purchaseReturnReducers.js`, `quotationReducer.js`, `SaleReturn.js`, `PurchaseReturn.js`, `Transfers.js`).
+- Fixed PSR-4 autoload bug in [UniversalReportDataSheet.php](file:///Users/macminim4/Projects/StockMate_Final/app/Exports/UniversalReportDataSheet.php), [UniversalReportSummarySheet.php](file:///Users/macminim4/Projects/StockMate_Final/app/Exports/UniversalReportSummarySheet.php), and [UniversalReportXlsxExport.php](file:///Users/macminim4/Projects/StockMate_Final/app/Exports/UniversalReportXlsxExport.php) so `POST /api/reports/export` succeeds (`HTTP 200`) across `csv`, `xlsx`, and `pdf`.
+- Rebuilt production frontend bundle (`npx mix --production`, exit code `0`).
+- Verified full E2E live HTTP cycle (`Product Create/Edit` -> `Multi-item Purchase` -> `Adjustment` -> `Transfer` -> `Multi-payment POS Partial Sale` -> `Sale Return` -> `Purchase Return` -> `P&L/Dashboard Parity` -> `PDF/XLSX/CSV Exports` -> `Cashier 403 & Cross-tenant 404 Checks` -> `Reverse-order DELETE FIFO Rollback`).
+
+### 3. Final Post-Edit Verification Summary
+- **PHPUnit (MySQL `digital_inventory_pos_testing`, `6` suites):** `FifoLifecycleAndCacheIntegrityTest` (`4/4`), `ProfitCalculationRegressionTest` (`5/5`), `ProfitabilityDashboardComprehensiveTest` (`3/3`), `UserRoleAndLoginRegressionTest` (`3/3`), `SalesReportRegressionTest` (`2/2`), `PhaseC2Batch3ReturnsIntegrityTest` (`10/10`) — **`27/27` tests (`405` assertions) PASS**.
+- **PHPUnit (SQLite `:memory:`, `5` suites):** `AuthSettingsMenuEntitlementTest` (`2/2`), `SaleDeleteSafetyTest` (`1/1`), `DashboardRecentSalesOptimizationTest` (`2/2`), `PhaseH2RouteAuthorizationTest` (`5/5`), `SubscriptionLifecycleEnforcementTest` (`10/10`) — **`20/20` tests (`110` assertions) PASS**.
+- **Jest Targeted (`9` suites):** **`9/9` PASSED (`39/39` tests)**; **Jest Full Suite (`75` suites):** **`64 passed, 11 failed` (`336 passed, 23 failed, 359 total`)** — `0` new regressions beyond the `11` pre-existing baseline failures.
+- **Playwright Browser QA:** Checked `42` deep create/edit/detail/report pages (`21 + 21`), list views across `1440×900`, `1366×768`, `768×1024`, `390×844`, sticky header/sidebar (`top = 0`), mobile drawer toggle, form validation, live POS cart (`$34.00`), session persistence, and real UI logout/re-login (`0` crashes, `0` horizontal overflow, `0` console/API errors at normal navigation cadence).
+- **Git / Commit Safety:** Working tree on `fix/profit-calculation-and-user-role` (`429c46942e28f8ad5ec50cbb36c5b99411d0592f`) contains no commits, pushes, merges, or Production changes; exclude `.phpunit.result.cache` before staging the release commit.
+

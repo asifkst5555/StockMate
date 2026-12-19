@@ -15,14 +15,10 @@ import { resolvePosAudioUrl } from "../../shared/SharedMethod";
 import { normalizeOptionalPrice } from "../../shared/PosMultiPriceHelpers";
 import { formatPackSizeLabel } from "../../../components/product/productWarehouseStockHelpers";
 import { resolveForcedSaleUnitShortName } from "../../../shared/hishnaPiecesUnitHelper";
-
-const ALLOWED_GRID_COLUMNS = [2, 3, 4, 5, 6];
-const DEFAULT_GRID_COLUMNS = 6;
+import { resolvePosDisplayOptions } from "../../shared/posDisplaySettings";
 
 export const resolvePosGridColumns = (settings) => {
-    const raw = settings?.attributes?.pos_grid_columns;
-    const parsed = parseInt(raw, 10);
-    return ALLOWED_GRID_COLUMNS.includes(parsed) ? parsed : DEFAULT_GRID_COLUMNS;
+    return resolvePosDisplayOptions(settings).gridColumns;
 };
 
 const Product = (props) => {
@@ -218,6 +214,7 @@ const Product = (props) => {
         });
 
     const FALLBACK_GROCERY_IMG = "/uploads/freshmart/products/fallback-grocery.webp";
+    const displayOptions = resolvePosDisplayOptions(settings);
 
     //Cart Item Array
     const loadAllProduct = (product, index) => {
@@ -235,6 +232,37 @@ const Product = (props) => {
             (product.attributes?.images?.imageUrls && product.attributes.images.imageUrls[0]) ||
             FALLBACK_GROCERY_IMG;
 
+        const {
+            showProductImage,
+            showProductName,
+            showProductPrice,
+            showStockBadge,
+            showSku,
+            showBrand,
+        } = displayOptions;
+
+        const brandText = showBrand
+            ? String(product.attributes?.brand_name || "").trim()
+            : "";
+        const skuText = showSku
+            ? String(
+                  product.attributes?.code || product.attributes?.product_code || ""
+              ).trim()
+            : "";
+        const hasShowroomPrice =
+            showProductPrice &&
+            normalizeOptionalPrice(product.attributes?.showroom_price) !== null;
+        const hasWholesalePrice =
+            showProductPrice &&
+            normalizeOptionalPrice(product.attributes?.wholesale_price) !== null;
+        const hasMetaRow = Boolean(brandText || skuText);
+        const hasBodyContent = Boolean(
+            (!showProductImage && showStockBadge) ||
+                showProductName ||
+                hasMetaRow ||
+                showProductPrice
+        );
+
         return (
             <div
                 className="product-custom-card fm-pos-card-wrap"
@@ -243,90 +271,122 @@ const Product = (props) => {
             >
                 <Card
                     className={`position-relative h-100 fm-pos-card ${
-                        isProductExistInCart(product.id) ? "product-active" : ""
-                    }`}
+                        !showProductImage ? "fm-pos-card--no-image" : ""
+                    } ${isProductExistInCart(product.id) ? "product-active" : ""}`}
+                    data-testid={`pos-product-card-${product.id}`}
                 >
-                    <div className="fm-pos-img-stage">
-                        <img
-                            src={imgSrc}
-                            alt={product.attributes?.name || "Grocery Product"}
-                            loading="lazy"
-                            onError={(e) => {
-                                e.currentTarget.onerror = null;
-                                e.currentTarget.src = productImage;
-                            }}
+                    {showProductImage && (
+                        <div className="fm-pos-img-stage">
+                            <img
+                                src={imgSrc}
+                                alt={product.attributes?.name || "Grocery Product"}
+                                loading="lazy"
+                                onError={(e) => {
+                                    e.currentTarget.onerror = null;
+                                    e.currentTarget.src = productImage;
+                                }}
+                            />
+                            {showStockBadge && (
+                                <span className={`fm-stock-pill fm-stock-pill--${stockState}`}>
+                                    {stockLabel}
+                                </span>
+                            )}
+                        </div>
+                    )}
+                    {hasBodyContent ? (
+                        <Card.Body className="fm-pos-body">
+                            {!showProductImage && showStockBadge && (
+                                <div className="fm-pos-stock-inline-row">
+                                    <span
+                                        className={`fm-stock-pill fm-stock-pill--inline fm-stock-pill--${stockState}`}
+                                    >
+                                        {stockLabel}
+                                    </span>
+                                </div>
+                            )}
+                            {showProductName && (
+                                <h6 className="fm-pos-title" title={product.attributes?.name}>
+                                    {product.attributes?.name}
+                                </h6>
+                            )}
+                            {hasMetaRow && (
+                                <div className="fm-pos-meta">
+                                    {brandText && (
+                                        <span className="fm-pos-brand text-truncate">
+                                            {brandText}
+                                        </span>
+                                    )}
+                                    {skuText && (
+                                        <span className="fm-pos-sku">
+                                            {skuText}
+                                        </span>
+                                    )}
+                                </div>
+                            )}
+                            {showProductPrice && (
+                                <>
+                                    <div className="fm-pos-price-row">
+                                        <span className="fm-pos-price">
+                                            {currencySymbolHandling(
+                                                allConfigData,
+                                                settings.attributes &&
+                                                    settings.attributes.currency_symbol,
+                                                newCost
+                                                    ? newCost
+                                                    : product.attributes.product_price
+                                            )}
+                                        </span>
+                                        <span className="fm-pos-unit">
+                                            {product?.attributes?.variation_product?.variation_type_name ||
+                                                formatPackSizeLabel(
+                                                    product?.attributes?.pack_size,
+                                                    product?.attributes?.pack_size_unit
+                                                ) ||
+                                                resolveForcedSaleUnitShortName(
+                                                    product?.attributes?.sale_unit_name?.short_name
+                                                ) ||
+                                                "1pc"}
+                                        </span>
+                                    </div>
+                                    {(hasShowroomPrice || hasWholesalePrice) && (
+                                        <div className="d-flex flex-wrap gap-1 mt-1" style={{ fontSize: "0.7rem" }}>
+                                            {hasShowroomPrice && (
+                                                <span className="badge bg-light-info text-info">
+                                                    SR:{" "}
+                                                    {currencySymbolHandling(
+                                                        allConfigData,
+                                                        settings.attributes && settings.attributes.currency_symbol,
+                                                        product.attributes.showroom_price
+                                                    )}
+                                                </span>
+                                            )}
+                                            {hasWholesalePrice && (
+                                                <span className="badge bg-light-success text-success">
+                                                    WS:{" "}
+                                                    {currencySymbolHandling(
+                                                        allConfigData,
+                                                        settings.attributes && settings.attributes.currency_symbol,
+                                                        product.attributes.wholesale_price
+                                                    )}
+                                                </span>
+                                            )}
+                                        </div>
+                                    )}
+                                </>
+                            )}
+                        </Card.Body>
+                    ) : (
+                        <Card.Body
+                            className="fm-pos-body fm-pos-body--minimal"
+                            aria-label={product.attributes?.name || "Product"}
                         />
-                        <span className={`fm-stock-pill fm-stock-pill--${stockState}`}>
-                            {stockLabel}
-                        </span>
-                    </div>
-                    <Card.Body className="fm-pos-body">
-                        <h6 className="fm-pos-title" title={product.attributes?.name}>
-                            {product.attributes?.name}
-                        </h6>
-                        <div className="fm-pos-meta">
-                            <span className="text-truncate">
-                                {product.attributes?.brand_name || product.attributes?.product_category_name || "FreshMart"}
-                            </span>
-                            <span className="fm-pos-sku">
-                                {product.attributes?.code}
-                            </span>
-                        </div>
-                        <div className="fm-pos-price-row">
-                            <span className="fm-pos-price">
-                                {currencySymbolHandling(
-                                    allConfigData,
-                                    settings.attributes &&
-                                        settings.attributes.currency_symbol,
-                                    newCost
-                                        ? newCost
-                                        : product.attributes.product_price
-                                )}
-                            </span>
-                            <span className="fm-pos-unit">
-                                {product?.attributes?.variation_product?.variation_type_name ||
-                                    formatPackSizeLabel(
-                                        product?.attributes?.pack_size,
-                                        product?.attributes?.pack_size_unit
-                                    ) ||
-                                    resolveForcedSaleUnitShortName(
-                                        product?.attributes?.sale_unit_name?.short_name
-                                    ) ||
-                                    "1pc"}
-                            </span>
-                        </div>
-                        {(normalizeOptionalPrice(product.attributes?.showroom_price) !== null ||
-                            normalizeOptionalPrice(product.attributes?.wholesale_price) !== null) && (
-                            <div className="d-flex flex-wrap gap-1 mt-1" style={{ fontSize: "0.7rem" }}>
-                                {normalizeOptionalPrice(product.attributes?.showroom_price) !== null && (
-                                    <span className="badge bg-light-info text-info">
-                                        SR:{" "}
-                                        {currencySymbolHandling(
-                                            allConfigData,
-                                            settings.attributes && settings.attributes.currency_symbol,
-                                            product.attributes.showroom_price
-                                        )}
-                                    </span>
-                                )}
-                                {normalizeOptionalPrice(product.attributes?.wholesale_price) !== null && (
-                                    <span className="badge bg-light-success text-success">
-                                        WS:{" "}
-                                        {currencySymbolHandling(
-                                            allConfigData,
-                                            settings.attributes && settings.attributes.currency_symbol,
-                                            product.attributes.wholesale_price
-                                        )}
-                                    </span>
-                                )}
-                            </div>
-                        )}
-                    </Card.Body>
+                    )}
                 </Card>
             </div>
         );
     };
 
-    const gridColumns = resolvePosGridColumns(settings);
+    const gridColumns = displayOptions.gridColumns;
 
     return (
         <div
@@ -344,9 +404,11 @@ const Product = (props) => {
             >
                 {posFilterProduct && posFilterProduct.length === 0 ? (
                     isLoading ? (
-                        <Skelten />
+                        <div className="pos-catalog-state-span">
+                            <Skelten />
+                        </div>
                     ) : (
-                        <h4 className="m-auto">
+                        <h4 className="m-auto pos-catalog-state-span text-center py-4 text-muted">
                             {getFormattedMessage(
                                 "pos-no-product-available.label"
                             )}
@@ -356,7 +418,7 @@ const Product = (props) => {
                     ""
                 )}
                 {productMsg && productMsg === 1 ? (
-                    <h4 className="m-auto">
+                    <h4 className="m-auto pos-catalog-state-span text-center py-4 text-muted">
                         {getFormattedMessage("pos-no-product-available.label")}
                     </h4>
                 ) : (
@@ -367,7 +429,7 @@ const Product = (props) => {
                 )}
 
                 {posAllProducts.length < totalProductRecord && !isLoading && (
-                    <div className="d-flex justify-content-center w-100 my-3">
+                    <div className="d-flex justify-content-center w-100 my-3 pos-catalog-state-span">
                         <button
                             className="btn btn-outline-primary"
                             onClick={handleLoadMoreClick}
@@ -379,7 +441,7 @@ const Product = (props) => {
                 )}
 
                 {isLoading && (
-                    <div className="d-flex justify-content-center w-100 text-primary">
+                    <div className="d-flex justify-content-center w-100 py-3 pos-catalog-state-span pos-catalog-loader">
                         <div className="spinner-border" role="status">
                             <span className="visually-hidden">Loading...</span>
                         </div>

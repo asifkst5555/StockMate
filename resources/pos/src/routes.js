@@ -12,6 +12,7 @@ const Units = lazy(() => import(/* webpackChunkName: "products" */ "./components
 const Suppliers = lazy(() => import(/* webpackChunkName: "people" */ "./components/supplier/Suppliers"));
 const CreateSupplier = lazy(() => import(/* webpackChunkName: "people" */ "./components/supplier/CreateSupplier"));
 const EditSupplier = lazy(() => import(/* webpackChunkName: "people" */ "./components/supplier/EditSupplier"));
+const SupplierLedger = lazy(() => import(/* webpackChunkName: "people" */ "./components/supplier/SupplierLedger"));
 const Customers = lazy(() => import(/* webpackChunkName: "people" */ "./components/customer/Customers"));
 const CreateCustomer = lazy(() => import(/* webpackChunkName: "people" */ "./components/customer/CreateCustomer"));
 const EditCustomer = lazy(() => import(/* webpackChunkName: "people" */ "./components/customer/EditCustomer"));
@@ -191,6 +192,11 @@ export const route = [
         path: "suppliers/edit/:id",
         ele: <EditSupplier />,
         permission: Permissions.EDIT_SUPPLIERS,
+    },
+    {
+        path: "suppliers/:id/ledger",
+        ele: <SupplierLedger />,
+        permission: Permissions.MANAGE_SUPPLIERS,
     },
     {
         path: "customers",

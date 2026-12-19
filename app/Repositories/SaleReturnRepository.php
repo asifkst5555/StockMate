@@ -164,6 +164,12 @@ class SaleReturnRepository extends BaseRepository
                 $origUnitCost = isset($origCostByProduct[$pid]) && $origCostByProduct[$pid]['qty'] > 0
                     ? round($origCostByProduct[$pid]['cost'] / $origCostByProduct[$pid]['qty'], 6)
                     : null;
+                if ($origUnitCost === null && $hasReturnCostCol && ! is_null($editItemId)) {
+                    $existingRetItem = $saleReturn->saleReturnItems->firstWhere('id', (int) $editItemId);
+                    if ($existingRetItem && $existingRetItem->product_cost !== null) {
+                        $origUnitCost = (float) $existingRetItem->product_cost;
+                    }
+                }
                 if ($origUnitCost === null) {
                     $masterCost = Product::whereKey($pid)->value('product_cost');
                     $origUnitCost = $masterCost !== null ? (float) $masterCost : null;
@@ -740,10 +746,9 @@ class SaleReturnRepository extends BaseRepository
             }
             $stockService->lockStockRows($allPairs);
 
-            // If transitioning RECEIVED -> PENDING, reverse all previously received items first
+            // If transitioning RECEIVED -> PENDING, reverse all previously received items & FIFO layers first
             $costingService = app(\App\Services\InventoryCostingService::class);
             if ($wasReceived && ! $willBeReceived) {
-                $costingService->reverseSourceLayers(SaleReturn::class, (int) $saleReturn->id);
                 foreach ($saleReturn->saleReturnItems as $existingItem) {
                     $stockService->reverse(
                         (int) $saleReturn->warehouse_id,
@@ -756,7 +761,16 @@ class SaleReturnRepository extends BaseRepository
                         'Sale return reverted from RECEIVED (' . ($saleReturn->reference_code ?? ('#' . $saleReturn->id)) . ')',
                         'Cannot revert sale return to pending: insufficient stock available.'
                     );
+                    $costingService->reduceOrReverseSourceLayer(
+                        SaleReturn::class,
+                        (int) $saleReturn->id,
+                        (int) $existingItem->id,
+                        (int) $saleReturn->warehouse_id,
+                        (int) $existingItem->product_id,
+                        (float) $existingItem->quantity
+                    );
                 }
+                $costingService->reverseSourceLayers(SaleReturn::class, (int) $saleReturn->id);
             }
 
             $mutateStockDuringItemEdits = ($wasReceived && $willBeReceived);
@@ -802,6 +816,12 @@ class SaleReturnRepository extends BaseRepository
                 $origUnitCost = isset($origCostByProduct[$pid]) && $origCostByProduct[$pid]['qty'] > 0
                     ? round($origCostByProduct[$pid]['cost'] / $origCostByProduct[$pid]['qty'], 6)
                     : null;
+                if ($origUnitCost === null && $hasReturnCostCol && ! is_null($editItemId)) {
+                    $existingRetItem = $saleReturn->saleReturnItems->firstWhere('id', (int) $editItemId);
+                    if ($existingRetItem && $existingRetItem->product_cost !== null) {
+                        $origUnitCost = (float) $existingRetItem->product_cost;
+                    }
+                }
                 if ($origUnitCost === null) {
                     $masterCost = Product::whereKey($pid)->value('product_cost');
                     $origUnitCost = $masterCost !== null ? (float) $masterCost : null;
@@ -859,6 +879,14 @@ class SaleReturnRepository extends BaseRepository
                             'Sale return item removed (' . ($saleReturn->reference_code ?? ('#' . $saleReturn->id)) . ')',
                             'Quantity must be less than Available quantity.'
                         );
+                        $costingService->reduceOrReverseSourceLayer(
+                            SaleReturn::class,
+                            (int) $saleReturn->id,
+                            (int) $oldProduct->id,
+                            (int) $saleReturn->warehouse_id,
+                            (int) $oldProduct->product_id,
+                            (float) $oldProduct->quantity
+                        );
                     }
                 }
                 $saleReturn->saleReturnItems()->whereIn('id', array_values($removeItemIds))->delete();
@@ -897,6 +925,8 @@ class SaleReturnRepository extends BaseRepository
                 }
             }
 
+            \App\Services\ProfitCalculationService::invalidateCacheForTenant($saleReturn->tenant_id ? (string) $saleReturn->tenant_id : null);
+
             DB::commit();
 
             return $saleReturn->fresh('saleReturnItems');
@@ -926,17 +956,44 @@ class SaleReturnRepository extends BaseRepository
                 $oldQty = (float) $oldItem->quantity;
                 if (abs($oldQty - $newQty) > 1e-9) {
                     $delta = $newQty - $oldQty; // positive adds more returned stock; negative reverses returned stock
+                    $saleReturnId = (int) ($saleReturn?->id ?? $oldItem->sale_return_id);
                     $stockService->applyDelta(
                         (int) $warehouseId,
                         (int) $saleReturnItem['product_id'],
                         $delta,
                         $delta > 0 ? 'sale_return_update_add' : 'sale_return_update_reversal',
                         SaleReturn::class,
-                        (int) ($saleReturn?->id ?? $oldItem->sale_return_id),
+                        $saleReturnId,
                         null,
                         null,
                         'Quantity must be less than Available quantity.'
                     );
+
+                    /** @var \App\Services\InventoryCostingService $costingService */
+                    $costingService = app(\App\Services\InventoryCostingService::class);
+                    if ($delta > 0) {
+                        $unitCost = $saleReturnItem['product_cost'] ?? ($oldItem->product_cost ?? null);
+                        $costingService->restoreLayer(
+                            (int) $warehouseId,
+                            (int) $saleReturnItem['product_id'],
+                            $delta,
+                            $unitCost !== null ? (float) $unitCost : null,
+                            SaleReturn::class,
+                            $saleReturnId,
+                            (int) $oldItem->id,
+                            $saleReturn?->date ?? now(),
+                            $saleReturn?->tenant_id
+                        );
+                    } else {
+                        $costingService->reduceOrReverseSourceLayer(
+                            SaleReturn::class,
+                            $saleReturnId,
+                            (int) $oldItem->id,
+                            (int) $warehouseId,
+                            (int) $saleReturnItem['product_id'],
+                            abs($delta)
+                        );
+                    }
                 }
             }
 

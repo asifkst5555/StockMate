@@ -98,10 +98,10 @@ class HistoricalPurchasesAndReturnsImportHandler
 
         if (! $purchase) {
             $grandTotal = isset($row['grand_total']) && is_numeric($row['grand_total']) ? (float) $row['grand_total'] : $subTotal;
-            $paidAmount = isset($row['paid_amount']) && is_numeric($row['paid_amount']) ? (float) $row['paid_amount'] : 0.0;
-            $paymentStatus = isset($row['payment_status']) && is_numeric($row['payment_status'])
+            $paidAmount = isset($row['paid_amount']) && is_numeric($row['paid_amount']) ? round((float) $row['paid_amount'], 2) : 0.0;
+            $initialStatus = isset($row['payment_status']) && is_numeric($row['payment_status'])
                 ? (int) $row['payment_status']
-                : ($paidAmount >= $grandTotal ? Purchase::PAID : ($paidAmount > 0 ? Purchase::PARTIAL : Purchase::UNPAID));
+                : Purchase::UNPAID;
 
             $purchase = Purchase::create([
                 'tenant_id' => $tenantId,
@@ -115,13 +115,42 @@ class HistoricalPurchasesAndReturnsImportHandler
                 'tax_amount' => isset($row['tax_amount']) && is_numeric($row['tax_amount']) ? (float) $row['tax_amount'] : 0.0,
                 'shipping' => isset($row['shipping']) && is_numeric($row['shipping']) ? (float) $row['shipping'] : 0.0,
                 'grand_total' => $grandTotal,
-                'paid_amount' => $paidAmount,
+                'paid_amount' => 0,
                 'status' => isset($row['status']) && is_numeric($row['status']) ? (int) $row['status'] : Purchase::RECEIVED,
-                'payment_status' => $paymentStatus,
+                'payment_status' => $initialStatus === Purchase::UNPAID ? Purchase::UNPAID : $initialStatus,
                 'notes' => $row['notes'] ?? 'Historical Purchase Migration (Import #' . $job->id . ')',
             ]);
             if (empty($purchase->tenant_id)) {
                 $purchase->forceFill(['tenant_id' => $tenantId])->save();
+            }
+
+            if ($paidAmount > 0) {
+                $actor = \App\Models\User::withoutGlobalScope('tenant')->find($job->user_id);
+                $paymentMethodId = isset($row['payment_type']) && is_numeric($row['payment_type']) ? (int) $row['payment_type'] : null;
+                $paymentService = app(\App\Services\SupplierLedger\PurchasePaymentService::class);
+                $allocAmount = round(min($paidAmount, max(0.0, $grandTotal)), 2);
+                if ($allocAmount == $paidAmount) {
+                    $paymentService->recordPurchasePaymentAtCreation($purchase, [
+                        'paid_amount' => $paidAmount,
+                        'payment_type' => $paymentMethodId,
+                        'payment_date' => $purchase->date,
+                        'notes' => 'Historical Purchase Migration (Import #' . $job->id . ')',
+                    ], $actor);
+                } else {
+                    $allocations = $allocAmount > 0 ? [[
+                        'target_type' => 'purchase',
+                        'purchase_id' => (int) $purchase->id,
+                        'amount' => $allocAmount,
+                    ]] : [];
+                    $paymentService->recordPayment((int) $supplier->id, [
+                        'amount' => $paidAmount,
+                        'payment_date' => $purchase->date,
+                        'payment_type' => $paymentMethodId,
+                        'notes' => 'Historical Purchase Migration (Import #' . $job->id . ')',
+                        'allocations' => $allocations,
+                    ], $actor);
+                }
+                $purchase->refresh();
             }
 
             $this->lineageService->recordCreated($job, Purchase::class, $purchase->id, [
@@ -318,23 +347,35 @@ class HistoricalPurchasesAndReturnsImportHandler
             throw new \InvalidArgumentException("Parent purchase not found for supplier payment: {$purchaseRef}");
         }
 
-        $amount = (float) $row['amount'];
+        $amount = round((float) $row['amount'], 2);
         $before = [
             'paid_amount' => (float) $purchase->paid_amount,
             'payment_status' => (int) $purchase->payment_status,
         ];
 
-        $newPaid = round((float) $purchase->paid_amount + $amount, 2);
-        $newStatus = $newPaid >= (float) $purchase->grand_total ? Purchase::PAID : ($newPaid > 0 ? Purchase::PARTIAL : Purchase::UNPAID);
-
-        $purchase->update([
-            'paid_amount' => $newPaid,
-            'payment_status' => $newStatus,
-        ]);
+        $actor = \App\Models\User::withoutGlobalScope('tenant')->find($job->user_id);
+        $paymentMethodId = isset($row['payment_type']) && is_numeric($row['payment_type']) ? (int) $row['payment_type'] : null;
+        $paymentService = app(\App\Services\SupplierLedger\PurchasePaymentService::class);
+        $remainingDue = max(0.0, round((float) $purchase->grand_total - (float) $purchase->paid_amount, 2));
+        $allocAmount = round(min($amount, $remainingDue), 2);
+        $payment = $paymentService->recordPayment((int) $purchase->supplier_id, [
+            'amount' => $amount,
+            'payment_date' => $row['payment_date'] ?? date('Y-m-d'),
+            'payment_type' => $paymentMethodId,
+            'reference' => $row['payment_reference'] ?? ($row['reference'] ?? null),
+            'notes' => 'Historical Supplier Payment Import #' . $job->id,
+            'allocations' => $allocAmount > 0 ? [[
+                'target_type' => 'purchase',
+                'purchase_id' => (int) $purchase->id,
+                'amount' => $allocAmount,
+            ]] : [],
+        ], $actor);
+        $purchase->refresh();
 
         $after = [
-            'paid_amount' => $newPaid,
-            'payment_status' => $newStatus,
+            'paid_amount' => (float) $purchase->paid_amount,
+            'payment_status' => (int) $purchase->payment_status,
+            'ledger_payment_id' => (int) $payment->id,
         ];
 
         $this->lineageService->recordUpdated($job, Purchase::class, $purchase->id, $before, $after);

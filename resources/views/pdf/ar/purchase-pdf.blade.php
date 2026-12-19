@@ -246,9 +246,9 @@
                     <td><strong>{{ __('messages.pdf.paid_amount') }}</strong> :</td>
                     <td class="number-align icon-style">
                         @if ($purchase->payment_status == \App\Models\Purchase::PAID)
-                            {{ currencyAlignment(number_format((float) $purchase->grand_total, 2)) }}
+                            {{ currencyAlignment(number_format((float) ($purchase->paid_amount ?? $purchase->grand_total), 2)) }}
                         @else
-                            {{ currencyAlignment(number_format((float) $purchase->partial_amount, 2)) }}
+                            {{ currencyAlignment(number_format((float) ($purchase->paid_amount ?? $purchase->partial_amount ?? 0), 2)) }}
                         @endif
                     </td>
                 </tr>

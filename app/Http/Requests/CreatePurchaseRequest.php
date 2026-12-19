@@ -35,6 +35,8 @@ class CreatePurchaseRequest extends FormRequest
         $rules['shipping'] = 'nullable|numeric|min:0';
         $rules['received_amount'] = 'nullable|numeric|min:0';
         $rules['paid_amount'] = 'nullable|numeric|min:0';
+        $rules['partial_amount'] = 'nullable|numeric|min:0';
+        $rules['payment_status'] = 'nullable|integer|in:1,2,3';
         $rules['purchase_items'] = 'required|array|min:1';
         $rules['purchase_items.*.product_id'] = ['required', 'integer', 'distinct', new \App\Rules\TenantExists('products')];
         $rules['purchase_items.*.quantity'] = 'required|numeric|gt:0';

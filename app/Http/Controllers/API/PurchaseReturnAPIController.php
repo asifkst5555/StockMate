@@ -124,6 +124,9 @@ class PurchaseReturnAPIController extends AppBaseController
             // S1 lock order: Eligible Purchases (ordered by ID) -> PurchaseReturn -> ManageStock
             $meta = PurchaseReturn::whereKey($id)->first(['id', 'purchase_id', 'supplier_id', 'warehouse_id']);
             if ($meta) {
+                if ($meta->supplier_id) {
+                    \App\Models\Supplier::withoutGlobalScopes()->whereKey($meta->supplier_id)->lockForUpdate()->first();
+                }
                 $lockPurchaseIds = Purchase::where('supplier_id', $meta->supplier_id)
                     ->where('warehouse_id', $meta->warehouse_id)
                     ->where('status', Purchase::RECEIVED)
@@ -152,7 +155,19 @@ class PurchaseReturnAPIController extends AppBaseController
 
                 $costingService = app(\App\Services\InventoryCostingService::class);
                 foreach ($purchaseReturn->purchaseReturnItems as $purchaseReturnItem) {
-                    $unitCost = isset($purchaseReturnItem->product_cost) ? (float) $purchaseReturnItem->product_cost : null;
+                    $fallbackUnitCost = isset($purchaseReturnItem->product_cost) ? (float) $purchaseReturnItem->product_cost : null;
+                    $restored = $costingService->restoreConsumedBatchSnapshotsDetailed(
+                        'purchase_return_out_batch',
+                        'purchase_return_delete_reversal',
+                        (int) $purchaseReturn->warehouse_id,
+                        (int) $purchaseReturnItem->product_id,
+                        (int) $purchaseReturn->id,
+                        (int) $purchaseReturnItem->id,
+                        (float) $purchaseReturnItem->quantity,
+                        $fallbackUnitCost,
+                        $purchaseReturn->tenant_id
+                    );
+                    $movementUnitCost = $restored['unit_cost'] !== null ? (float) $restored['unit_cost'] : $fallbackUnitCost;
                     $stockService->reverse(
                         (int) $purchaseReturn->warehouse_id,
                         (int) $purchaseReturnItem->product_id,
@@ -160,22 +175,15 @@ class PurchaseReturnAPIController extends AppBaseController
                         'purchase_return_delete_reversal',
                         PurchaseReturn::class,
                         (int) $purchaseReturn->id,
-                        $unitCost,
+                        $movementUnitCost,
                         'Purchase return deletion reversal (' . ($purchaseReturn->reference_code ?? ('#' . $purchaseReturn->id)) . ')'
                     );
-                    $costingService->restoreLayer(
-                        (int) $purchaseReturn->warehouse_id,
-                        (int) $purchaseReturnItem->product_id,
-                        (float) $purchaseReturnItem->quantity,
-                        $unitCost,
-                        'purchase_return_delete_reversal',
-                        (int) $purchaseReturn->id,
-                        (int) $purchaseReturnItem->id,
-                        now(),
-                        $purchaseReturn->tenant_id
-                    );
                 }
+                $costingService->clearBatchSnapshots('purchase_return_out_batch', (int) $purchaseReturn->id);
             }
+
+            app(\App\Services\SupplierLedger\PurchasePaymentService::class)
+                ->guardAndReverseReturnSettlementForMutation($purchaseReturn, true);
 
             $purchaseId = $purchaseReturn->purchase_id;
             $this->purchaseReturnRepository->delete($purchaseReturn->id);

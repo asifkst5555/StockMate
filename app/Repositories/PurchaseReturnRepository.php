@@ -615,6 +615,7 @@ class PurchaseReturnRepository extends BaseRepository
 
             if ((int) ($input['payment_status'] ?? PurchaseReturn::UNPAID) === PurchaseReturn::PAID) {
                 $purchaseReturnInputArray['received_amount'] = $prepared['order']['grand_total'];
+                $purchaseReturnInputArray['paid_amount'] = $prepared['order']['grand_total'];
             } else {
                 $purchaseReturnInputArray['received_amount'] = isset($input['received_amount']) && is_numeric($input['received_amount'])
                     ? (float) $input['received_amount']
@@ -630,6 +631,7 @@ class PurchaseReturnRepository extends BaseRepository
                 $linkedPurchase->update(['is_return' => 1]);
             }
 
+            $createdReturnItems = [];
             foreach ($prepared['items'] as $preparedItem) {
                 $itemRow = Arr::only($preparedItem, [
                     'product_id',
@@ -645,7 +647,9 @@ class PurchaseReturnRepository extends BaseRepository
                     'quantity',
                     'sub_total',
                 ]);
-                $purchaseReturn->purchaseReturnItems()->create($itemRow);
+                $createdItem = $purchaseReturn->purchaseReturnItems()->create($itemRow);
+                $preparedItem['created_item_id'] = (int) $createdItem->id;
+                $createdReturnItems[] = $preparedItem;
             }
 
             $purchaseReturn->update([
@@ -657,25 +661,26 @@ class PurchaseReturnRepository extends BaseRepository
                 $stockService->lockStockRows($prepared['pairs']);
                 $costingService = app(\App\Services\InventoryCostingService::class);
 
-                foreach ($prepared['items'] as $preparedItem) {
-                    $unitCost = isset($preparedItem['product_cost']) ? (float) $preparedItem['product_cost'] : null;
-                    $stockService->decrease(
-                        (int) $purchaseReturn->warehouse_id,
+                foreach ($createdReturnItems as $preparedItem) {
+                    $fallbackUnitCost = isset($preparedItem['product_cost']) ? (float) $preparedItem['product_cost'] : null;
+                    $qty = (float) $preparedItem['quantity'];
+                    $this->deductPurchaseReturnItemStockAndFifo(
+                        $stockService,
+                        $costingService,
+                        $purchaseReturn,
                         (int) $preparedItem['product_id'],
-                        (float) $preparedItem['quantity'],
-                        'purchase_return',
-                        PurchaseReturn::class,
-                        (int) $purchaseReturn->id,
-                        $unitCost
-                    );
-                    $costingService->consumeForPurchaseReturn(
-                        (int) $purchaseReturn->warehouse_id,
-                        (int) $preparedItem['product_id'],
-                        (float) $preparedItem['quantity'],
-                        $purchaseReturn->purchase_id ? (int) $purchaseReturn->purchase_id : null,
-                        $unitCost
+                        (int) $preparedItem['created_item_id'],
+                        $qty,
+                        $fallbackUnitCost,
+                        'purchase_return'
                     );
                 }
+            }
+
+            if ($status === PurchaseReturn::COMPLETED) {
+                app(\App\Services\SupplierLedger\PurchasePaymentService::class)
+                    ->applyPurchaseReturnSettlement($purchaseReturn);
+                $purchaseReturn->refresh();
             }
 
             DB::commit();
@@ -721,6 +726,7 @@ class PurchaseReturnRepository extends BaseRepository
 
         if ($input['payment_status'] == PurchaseReturn::PAID) {
             $input['received_amount'] = $input['grand_total'];
+            $input['paid_amount'] = $input['grand_total'];
         }
 
         $input['reference_code'] = getSettingValue('purchase_return_code').'_111'.$purchaseReturn->id;
@@ -814,6 +820,9 @@ class PurchaseReturnRepository extends BaseRepository
             // S1 pre-read without lock so purchases are locked in ascending ID order FIRST
             $meta = PurchaseReturn::whereKey($id)->first(['id', 'purchase_id', 'supplier_id', 'warehouse_id']);
             if ($meta) {
+                if ($meta->supplier_id) {
+                    \App\Models\Supplier::withoutGlobalScopes()->whereKey($meta->supplier_id)->lockForUpdate()->first();
+                }
                 $preLockIds = Purchase::where('supplier_id', $meta->supplier_id)
                     ->where('warehouse_id', $meta->warehouse_id)
                     ->where('status', Purchase::RECEIVED)
@@ -869,20 +878,35 @@ class PurchaseReturnRepository extends BaseRepository
             }
             $stockService->lockStockRows($allPairs);
 
-            // If transitioning COMPLETED -> PENDING, reverse all previously deducted items first
+            $costingService = app(\App\Services\InventoryCostingService::class);
+            $ledgerPaymentService = app(\App\Services\SupplierLedger\PurchasePaymentService::class);
+
+            $prevPaymentStatus = (int) $purchaseReturn->payment_status;
+            $nextPaymentStatus = (int) ($input['payment_status'] ?? $purchaseReturn->payment_status);
+            $totalChanged = abs((float) $purchaseReturn->grand_total - (float) $prepared['order']['grand_total']) > \App\Services\SupplierLedger\SupplierLedgerService::EPSILON;
+            $settlementRelevantMutation = ($wasCompleted && (! $willBeCompleted || $totalChanged || $prevPaymentStatus !== $nextPaymentStatus));
+
+            if ($settlementRelevantMutation) {
+                $ledgerPaymentService->guardAndReverseReturnSettlementForMutation($purchaseReturn, false);
+            }
+
+            // If transitioning COMPLETED -> PENDING, reverse all previously deducted items & FIFO layers first
             if ($wasCompleted && ! $willBeCompleted) {
                 foreach ($purchaseReturn->purchaseReturnItems as $existingItem) {
-                    $stockService->reverse(
-                        (int) $purchaseReturn->warehouse_id,
+                    $fallbackUnitCost = isset($existingItem->product_cost) ? (float) $existingItem->product_cost : null;
+                    $this->reversePurchaseReturnItemStockAndFifo(
+                        $stockService,
+                        $costingService,
+                        $purchaseReturn,
                         (int) $existingItem->product_id,
+                        (int) $existingItem->id,
                         (float) $existingItem->quantity,
+                        $fallbackUnitCost,
                         'purchase_return_status_reversal',
-                        PurchaseReturn::class,
-                        (int) $purchaseReturn->id,
-                        isset($existingItem->product_cost) ? (float) $existingItem->product_cost : null,
                         'Purchase return reverted from COMPLETED (' . ($purchaseReturn->reference_code ?? ('#' . $purchaseReturn->id)) . ')'
                     );
                 }
+                $costingService->clearBatchSnapshots('purchase_return_out_batch', (int) $purchaseReturn->id);
             }
 
             $mutateStockDuringItemEdits = ($wasCompleted && $willBeCompleted);
@@ -913,16 +937,19 @@ class PurchaseReturnRepository extends BaseRepository
                     $this->updateItem($purchaseReturnItemArr, (int) $purchaseReturn->warehouse_id, $purchaseReturn, $mutateStockDuringItemEdits);
                 } else {
                     unset($purchaseReturnItemArr['purchase_return_item_id']);
-                    $purchaseReturn->purchaseReturnItems()->create($purchaseReturnItemArr);
+                    $createdItem = $purchaseReturn->purchaseReturnItems()->create($purchaseReturnItemArr);
                     if ($mutateStockDuringItemEdits) {
-                        $stockService->decrease(
-                            (int) $purchaseReturn->warehouse_id,
+                        $fallbackUnitCost = isset($purchaseReturnItemArr['product_cost']) ? (float) $purchaseReturnItemArr['product_cost'] : null;
+                        $qty = (float) $purchaseReturnItemArr['quantity'];
+                        $this->deductPurchaseReturnItemStockAndFifo(
+                            $stockService,
+                            $costingService,
+                            $purchaseReturn,
                             (int) $purchaseReturnItemArr['product_id'],
-                            (float) $purchaseReturnItemArr['quantity'],
-                            'purchase_return_update_add',
-                            PurchaseReturn::class,
-                            (int) $purchaseReturn->id,
-                            isset($purchaseReturnItemArr['product_cost']) ? (float) $purchaseReturnItemArr['product_cost'] : null
+                            (int) $createdItem->id,
+                            $qty,
+                            $fallbackUnitCost,
+                            'purchase_return_update_add'
                         );
                     }
                 }
@@ -936,16 +963,19 @@ class PurchaseReturnRepository extends BaseRepository
                         if (! $oldProduct) {
                             continue;
                         }
-                        $stockService->reverse(
-                            (int) $purchaseReturn->warehouse_id,
+                        $fallbackUnitCost = isset($oldProduct->product_cost) ? (float) $oldProduct->product_cost : null;
+                        $this->reversePurchaseReturnItemStockAndFifo(
+                            $stockService,
+                            $costingService,
+                            $purchaseReturn,
                             (int) $oldProduct->product_id,
+                            (int) $oldProduct->id,
                             (float) $oldProduct->quantity,
+                            $fallbackUnitCost,
                             'purchase_return_update_reversal',
-                            PurchaseReturn::class,
-                            (int) $purchaseReturn->id,
-                            isset($oldProduct->product_cost) ? (float) $oldProduct->product_cost : null,
                             'Purchase return item removed (' . ($purchaseReturn->reference_code ?? ('#' . $purchaseReturn->id)) . ')'
                         );
+                        $costingService->clearBatchSnapshots('purchase_return_out_batch', (int) $purchaseReturn->id, (int) $oldProduct->id);
                     }
                 }
                 $purchaseReturn->purchaseReturnItems()->whereIn('id', array_values($removeItemIds))->delete();
@@ -953,21 +983,31 @@ class PurchaseReturnRepository extends BaseRepository
 
             $purchaseReturn = $this->applyServerComputedPurchaseReturnUpdate($purchaseReturn, $input, $prepared['order']);
 
-            // If transitioning PENDING -> COMPLETED, deduct stock ONCE for all current items
+            // If transitioning PENDING -> COMPLETED, deduct stock & FIFO layers ONCE for all current items
             if (! $wasCompleted && $willBeCompleted) {
                 $purchaseReturn->load('purchaseReturnItems');
                 foreach ($purchaseReturn->purchaseReturnItems as $currentItem) {
-                    $stockService->decrease(
-                        (int) $purchaseReturn->warehouse_id,
+                    $fallbackUnitCost = isset($currentItem->product_cost) ? (float) $currentItem->product_cost : null;
+                    $qty = (float) $currentItem->quantity;
+                    $this->deductPurchaseReturnItemStockAndFifo(
+                        $stockService,
+                        $costingService,
+                        $purchaseReturn,
                         (int) $currentItem->product_id,
-                        (float) $currentItem->quantity,
+                        (int) $currentItem->id,
+                        $qty,
+                        $fallbackUnitCost,
                         'purchase_return',
-                        PurchaseReturn::class,
-                        (int) $purchaseReturn->id,
-                        isset($currentItem->product_cost) ? (float) $currentItem->product_cost : null,
                         'Purchase return completed (' . ($purchaseReturn->reference_code ?? ('#' . $purchaseReturn->id)) . ')'
                     );
                 }
+            }
+
+            \App\Services\ProfitCalculationService::invalidateCacheForTenant($purchaseReturn->tenant_id ? (string) $purchaseReturn->tenant_id : null);
+
+            if ((! $wasCompleted && $willBeCompleted) || ($willBeCompleted && $settlementRelevantMutation)) {
+                $ledgerPaymentService->applyPurchaseReturnSettlement($purchaseReturn);
+                $purchaseReturn = $purchaseReturn->fresh();
             }
 
             DB::commit();
@@ -999,14 +1039,59 @@ class PurchaseReturnRepository extends BaseRepository
                 $oldQty = (float) $oldItem->quantity;
                 if (abs($oldQty - $newQty) > 1e-9) {
                     $delta = $oldQty - $newQty; // positive restores stock; negative deducts more returned stock
+                    $fallbackUnitCost = isset($purchaseReturnItem['product_cost'])
+                        ? (float) $purchaseReturnItem['product_cost']
+                        : ($oldItem->product_cost !== null ? (float) $oldItem->product_cost : null);
+                    $purchaseReturnId = (int) ($purchaseReturn?->id ?? $oldItem->purchase_return_id);
+
+                    /** @var \App\Services\InventoryCostingService $costingService */
+                    $costingService = app(\App\Services\InventoryCostingService::class);
+                    if ($delta > 0) {
+                        $restored = $costingService->restoreConsumedBatchSnapshotsDetailed(
+                            'purchase_return_out_batch',
+                            'purchase_return_update_reversal',
+                            (int) $warehouseId,
+                            (int) $purchaseReturnItem['product_id'],
+                            $purchaseReturnId,
+                            (int) $oldItem->id,
+                            $delta,
+                            $fallbackUnitCost,
+                            $purchaseReturn?->tenant_id
+                        );
+                        $movementUnitCost = $restored['unit_cost'] !== null ? (float) $restored['unit_cost'] : $fallbackUnitCost;
+                    } else {
+                        $extraQty = abs($delta);
+                        $linkedPurchaseId = $purchaseReturn?->purchase_id ? (int) $purchaseReturn->purchase_id : null;
+                        $allocations = $costingService->consumeForPurchaseReturn(
+                            (int) $warehouseId,
+                            (int) $purchaseReturnItem['product_id'],
+                            $extraQty,
+                            $linkedPurchaseId,
+                            $fallbackUnitCost
+                        );
+                        $movementUnitCost = $costingService->weightedCostFromAllocations($allocations, $fallbackUnitCost);
+                        $costingService->recordConsumedBatchSnapshots(
+                            'purchase_return_out_batch',
+                            (int) $warehouseId,
+                            (int) $purchaseReturnItem['product_id'],
+                            $purchaseReturnId,
+                            (int) $oldItem->id,
+                            $allocations,
+                            $movementUnitCost,
+                            $extraQty,
+                            $purchaseReturn?->date ?? now(),
+                            $purchaseReturn?->tenant_id
+                        );
+                    }
+
                     $stockService->applyDelta(
                         (int) $warehouseId,
                         (int) $purchaseReturnItem['product_id'],
                         $delta,
                         $delta > 0 ? 'purchase_return_update_reversal' : 'purchase_return_update_sub',
                         PurchaseReturn::class,
-                        (int) ($purchaseReturn?->id ?? $oldItem->purchase_return_id),
-                        isset($purchaseReturnItem['product_cost']) ? (float) $purchaseReturnItem['product_cost'] : null,
+                        $purchaseReturnId,
+                        $movementUnitCost,
                         null,
                         'Quantity must be less than Available quantity.'
                     );
@@ -1047,6 +1132,7 @@ class PurchaseReturnRepository extends BaseRepository
         $effectivePaymentStatus = (int) ($input['payment_status'] ?? $purchaseReturn->payment_status);
         if ($effectivePaymentStatus === PurchaseReturn::PAID) {
             $purchaseReturnInputArray['received_amount'] = $orderTotals['grand_total'];
+            $purchaseReturnInputArray['paid_amount'] = $orderTotals['grand_total'];
         } elseif (array_key_exists('received_amount', $input) && $input['received_amount'] !== null && $input['received_amount'] !== '') {
             $purchaseReturnInputArray['received_amount'] = (float) $input['received_amount'];
         } else {
@@ -1095,5 +1181,92 @@ class PurchaseReturnRepository extends BaseRepository
             'shipping' => $shipping,
             'grand_total' => $grandTotal,
         ]);
+    }
+
+    /**
+     * Consume FIFO layers first so stock_movements audit cost records the exact FIFO cost consumed.
+     */
+    private function deductPurchaseReturnItemStockAndFifo(
+        StockMovementService $stockService,
+        \App\Services\InventoryCostingService $costingService,
+        PurchaseReturn $purchaseReturn,
+        int $productId,
+        int $returnItemId,
+        float $qty,
+        ?float $fallbackUnitCost,
+        string $movementType,
+        ?string $note = null
+    ): void {
+        $allocations = $costingService->consumeForPurchaseReturn(
+            (int) $purchaseReturn->warehouse_id,
+            $productId,
+            $qty,
+            $purchaseReturn->purchase_id ? (int) $purchaseReturn->purchase_id : null,
+            $fallbackUnitCost
+        );
+        $movementUnitCost = $costingService->weightedCostFromAllocations($allocations, $fallbackUnitCost);
+
+        $costingService->recordConsumedBatchSnapshots(
+            'purchase_return_out_batch',
+            (int) $purchaseReturn->warehouse_id,
+            $productId,
+            (int) $purchaseReturn->id,
+            $returnItemId,
+            $allocations,
+            $movementUnitCost,
+            $qty,
+            $purchaseReturn->date ?? now(),
+            $purchaseReturn->tenant_id
+        );
+
+        $stockService->decrease(
+            (int) $purchaseReturn->warehouse_id,
+            $productId,
+            $qty,
+            $movementType,
+            PurchaseReturn::class,
+            (int) $purchaseReturn->id,
+            $movementUnitCost,
+            $note
+        );
+    }
+
+    /**
+     * Restore exact FIFO batch snapshots first so reversal movements reflect restored batch cost.
+     */
+    private function reversePurchaseReturnItemStockAndFifo(
+        StockMovementService $stockService,
+        \App\Services\InventoryCostingService $costingService,
+        PurchaseReturn $purchaseReturn,
+        int $productId,
+        int $returnItemId,
+        float $qty,
+        ?float $fallbackUnitCost,
+        string $movementType,
+        string $note
+    ): void {
+        $restored = $costingService->restoreConsumedBatchSnapshotsDetailed(
+            'purchase_return_out_batch',
+            $movementType,
+            (int) $purchaseReturn->warehouse_id,
+            $productId,
+            (int) $purchaseReturn->id,
+            $returnItemId,
+            $qty,
+            $fallbackUnitCost,
+            $purchaseReturn->tenant_id
+        );
+        $movementUnitCost = $restored['unit_cost'] !== null ? (float) $restored['unit_cost'] : $fallbackUnitCost;
+
+        $stockService->reverse(
+            (int) $purchaseReturn->warehouse_id,
+            $productId,
+            $qty,
+            $movementType,
+            PurchaseReturn::class,
+            (int) $purchaseReturn->id,
+            $movementUnitCost,
+            $note
+        );
     }
 }

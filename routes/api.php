@@ -299,9 +299,11 @@ Route::middleware(['auth:sanctum', 'verified', 'active_user'])->group(function (
 
         // customers route (H2-B: plan_feature:pos_management)
         Route::middleware(['permission:manage_customers', 'plan_feature:pos_management'])->group(function () {
-            Route::resource('customers', CustomerAPIController::class);
+            Route::resource('customers', CustomerAPIController::class)->except(['index']);
         });
-        Route::get('customers', [CustomerAPIController::class, 'index']);
+        Route::middleware(['permission:view_customers|manage_customers|manage_pos_screen|view_sale|create_sale|edit_sale|manage_sale|manage_quotations|view_sale_return|create_sale_return|edit_sale_return|manage_sale_return|manage_reports|manage_setting', 'plan_feature:pos_management'])->group(function () {
+            Route::get('customers', [CustomerAPIController::class, 'index'])->name('customers.index');
+        });
 
 
         // Users routes (fine-grained permissions; manage_reports is read-only)
@@ -328,8 +330,14 @@ Route::middleware(['auth:sanctum', 'verified', 'active_user'])->group(function (
         Route::patch('/change-password', [UserAPIController::class, 'changePassword'])->name('user.changePassword');
 
         //suppliers route (B5-06, H2-B: plan_feature:inventory_management)
+        Route::middleware(['permission:view_suppliers|manage_suppliers|view_purchase|create_purchase|edit_purchase|manage_purchase|view_purchase_return|create_purchase_return|edit_purchase_return|manage_purchase_return|create_products|edit_products|manage_products|manage_reports', 'plan_feature:inventory_management'])->group(function () {
+            Route::get('suppliers', [SupplierAPIController::class, 'index'])->name('suppliers.index');
+        });
         Route::middleware(['permission:view_suppliers|manage_suppliers|manage_purchase|manage_purchase_return|manage_reports', 'plan_feature:inventory_management'])->group(function () {
-            Route::resource('suppliers', SupplierAPIController::class)->only(['index', 'show']);
+            Route::resource('suppliers', SupplierAPIController::class)->only(['show']);
+        });
+        Route::middleware(['permission:view_suppliers|manage_suppliers|view_purchase|manage_purchase|manage_reports', 'plan_feature:inventory_management'])->group(function () {
+            Route::get('suppliers/{supplier}/ledger', [SupplierAPIController::class, 'ledger']);
         });
         Route::middleware(['permission:create_suppliers|manage_suppliers', 'plan_feature:inventory_management'])->group(function () {
             Route::resource('suppliers', SupplierAPIController::class)->only(['store']);
@@ -337,11 +345,17 @@ Route::middleware(['auth:sanctum', 'verified', 'active_user'])->group(function (
         });
         Route::middleware(['permission:edit_suppliers|manage_suppliers', 'plan_feature:inventory_management'])->group(function () {
             Route::resource('suppliers', SupplierAPIController::class)->only(['edit', 'update']);
+            Route::put('suppliers/{supplier}/opening-balance', [SupplierAPIController::class, 'updateOpeningBalance']);
         });
         Route::middleware(['permission:delete_suppliers|manage_suppliers', 'plan_feature:inventory_management'])->group(function () {
             Route::resource('suppliers', SupplierAPIController::class)->only(['destroy']);
         });
-        Route::get('suppliers', [SupplierAPIController::class, 'index']);
+        Route::middleware(['permission:create_purchase|edit_purchase|manage_purchase', 'plan_feature:inventory_management'])->group(function () {
+            Route::post('suppliers/{supplier}/payments', [SupplierAPIController::class, 'recordPayment']);
+            Route::post('suppliers/{supplier}/apply-credit', [SupplierAPIController::class, 'applyCredit']);
+            Route::post('purchase-payments/{payment}/reverse', [SupplierAPIController::class, 'reversePayment']);
+            Route::post('purchase-payment-allocations/{allocation}/reverse', [SupplierAPIController::class, 'reverseAllocation']);
+        });
 
         //sale (C1.2: manage_reports is strictly read-only, B5-06, H2-B: plan_feature:pos_management)
         Route::middleware(['permission:create_sale|manage_sale|manage_pos_screen', 'plan_feature:pos_management'])->group(function () {

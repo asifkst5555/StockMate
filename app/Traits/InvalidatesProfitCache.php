@@ -21,14 +21,13 @@ trait InvalidatesProfitCache
     private static function invalidateProfitCacheForModel($model): void
     {
         $tenantId = $model->tenant_id ?? null;
-        if (! $tenantId && method_exists($model, 'sale')) {
-            $tenantId = $model->sale()->withoutGlobalScope('tenant')->value('tenant_id');
-        }
-        if (! $tenantId && method_exists($model, 'saleReturn')) {
-            $tenantId = $model->saleReturn()->withoutGlobalScope('tenant')->value('tenant_id');
-        }
-        if (! $tenantId && method_exists($model, 'warehouse')) {
-            $tenantId = $model->warehouse()->withoutGlobalScope('tenant')->value('tenant_id');
+        foreach (['sale', 'saleReturn', 'purchase', 'purchaseReturn', 'adjustment', 'transfer', 'warehouse'] as $relation) {
+            if ($tenantId) {
+                break;
+            }
+            if (method_exists($model, $relation)) {
+                $tenantId = $model->{$relation}()->withoutGlobalScope('tenant')->value('tenant_id');
+            }
         }
         if (! $tenantId) {
             $tenantId = Auth::user()?->tenant_id;

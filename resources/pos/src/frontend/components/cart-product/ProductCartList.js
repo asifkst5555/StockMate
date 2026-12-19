@@ -196,6 +196,9 @@ const ProductCartList = (props) => {
                                 >
                                     {activePriceLabel}
                                 </span>
+                                <span className="pos-cart-item__unit-price" title="Unit price">
+                                    @ {formattedPrice}
+                                </span>
                                 <button
                                     type="button"
                                     className="pos-cart-item__edit-btn"
@@ -224,7 +227,7 @@ const ProductCartList = (props) => {
                             <select
                                 aria-label={`Price type for ${singleProduct.name}`}
                                 data-testid={`cart-price-select-${singleProduct.id}`}
-                                className="form-select form-select-sm py-1"
+                                className="form-select form-select-sm"
                                 value={activePriceType}
                                 onChange={handlePriceTypeChange}
                             >
@@ -272,10 +275,7 @@ const ProductCartList = (props) => {
                         </div>
 
                         <div className="pos-cart-item__totals">
-                            <span className="pos-cart-item__unit-price" title="Unit price">
-                                {formattedPrice}
-                            </span>
-                            <span className="pos-cart-item__subtotal" title="Subtotal">
+                            <span className="pos-cart-item__subtotal" title="Line subtotal">
                                 {formattedSubtotal}
                             </span>
                         </div>

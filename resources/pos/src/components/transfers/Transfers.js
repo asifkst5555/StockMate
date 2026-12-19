@@ -58,10 +58,10 @@ const Transfers = (props) => {
         setIsDetails(isDetails);
     };
 
+    const safeTransfers = Array.isArray(tansfers) ? tansfers : [];
     const itemsValue =
         currencySymbol &&
-        tansfers.length >= 0 &&
-        tansfers.map((tansfer) => {
+        safeTransfers.map((tansfer) => {
             return {
                 date: getFormattedDate(
                     tansfer.attributes.date,

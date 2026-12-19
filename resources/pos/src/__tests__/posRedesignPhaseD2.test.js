@@ -290,12 +290,13 @@ describe('Phase D2: Desktop Three-Column POS Layout', () => {
 
         const catalogCol = screen.getByTestId('pos-catalog-column');
         const cartCol = screen.getByTestId('pos-cart-column');
+        const cartHeader = cartCol.querySelector('.pos-cart-panel__header');
 
-        expect(within(cartCol).getByText('0')).toBeInTheDocument();
+        expect(within(cartHeader).getByText('0')).toBeInTheDocument();
 
         fireEvent.click(within(catalogCol).getByText('Organic Green Tea'));
 
-        expect(within(cartCol).getByText('1')).toBeInTheDocument();
+        expect(within(cartHeader).getByText('1')).toBeInTheDocument();
         expect(within(cartCol).getByText('Organic Green Tea')).toBeInTheDocument();
     });
 });

@@ -2,6 +2,7 @@ import apiConfig from "../../config/apiConfig";
 import { apiBaseURL, posSettingActionType, toastType } from "../../constants";
 import { setLoading } from "./loadingAction";
 import { addToast } from "./toastAction";
+import { fetchSetting } from "./settingAction";
 
 
 export const fetchPosSetting =
@@ -53,6 +54,7 @@ export const editPosSetting = (data) => (dispatch) => {
                 })
             );
             dispatch(fetchPosSetting(false));
+            dispatch(fetchSetting({}, false));
             return { ok: true, data: response.data };
         })
         .catch((error) => {

@@ -36,8 +36,8 @@ describe("Phase 5 — Complete Application UI/UX Transformation", () => {
         const cssPath = path.resolve(__dirname, "../assets/css/stockmate-theme.css");
         const css = fs.readFileSync(cssPath, "utf8");
 
-        expect(css).toContain("PHASE 5 — GLOBAL EMPTY STATES, ACCESSIBILITY & RESPONSIVE POLISH");
-        expect(css).toContain("overflow-x: hidden");
+        expect(css).toContain("PHASE 5 — GLOBAL RESPONSIVE SHELL, STICKY SIDEBAR & HEADER ARCHITECTURE");
+        expect(css).toContain("overflow-x: clip");
         expect(css).toContain(".sm-empty-state__icon");
         expect(css).toContain("outline: 2px solid #F97316");
         expect(css).toContain("@media (max-width: 767.98px)");

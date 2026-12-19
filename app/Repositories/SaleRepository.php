@@ -609,6 +609,7 @@ class SaleRepository extends BaseRepository
                 $sale->saleItems()->whereIn('id', array_values($removeItemIds))->delete();
             }
             $sale = $this->updateSaleCalculation($input, $id);
+            \App\Services\ProfitCalculationService::invalidateCacheForTenant($sale->tenant_id ? (string) $sale->tenant_id : null);
             DB::commit();
 
             $this->generateSaleBarcodeSafely($sale, $sale->reference_code);
@@ -789,6 +790,7 @@ class SaleRepository extends BaseRepository
             'payment_status',
         ]);
         $sale->update($saleInputArray);
+        \App\Services\ProfitCalculationService::invalidateCacheForTenant($sale->tenant_id ? (string) $sale->tenant_id : null);
 
         return $sale;
     }

@@ -247,13 +247,21 @@ class SettingRepository extends BaseRepository
                 $settingInputArray['pos_grid_columns'] = (string) (int) $settingInputArray['pos_grid_columns'];
             }
 
+            $activeTenantId = getActiveStore()?->tenant_id ?? Auth::user()?->tenant_id;
+            if (empty($activeTenantId)) {
+                throw new UnprocessableEntityHttpException('Active store tenant context is required to update POS settings.');
+            }
+
             foreach ($settingInputArray as $key => $value) {
-                $setting = Setting::where('key', '=', $key)->first();
+                $setting = Setting::withoutGlobalScopes()
+                    ->where('key', '=', $key)
+                    ->where('tenant_id', '=', $activeTenantId)
+                    ->first();
                 if ($setting) {
                     $setting->update(['value' => $value]);
                 } else {
                     Setting::create([
-                        'tenant_id' => Auth::user()->tenant_id,
+                        'tenant_id' => $activeTenantId,
                         'key' => $key,
                         'value' => $value
                     ]);

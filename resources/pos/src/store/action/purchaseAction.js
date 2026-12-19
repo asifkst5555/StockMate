@@ -97,10 +97,13 @@ export const fetchPurchase =
                 });
         };
 
-export const addPurchase = (purchase, navigate) => async (dispatch) => {
+export const addPurchase = (purchase, navigate, options = {}) => async (dispatch) => {
     dispatch(setSavingButton(true));
+    const requestConfig = options?.idempotencyKey
+        ? { headers: { "Idempotency-Key": options.idempotencyKey } }
+        : undefined;
     apiConfig
-        .post(apiBaseURL.PURCHASES, purchase)
+        .post(apiBaseURL.PURCHASES, purchase, requestConfig)
         .then((response) => {
             dispatch({
                 type: purchaseActionType.ADD_PURCHASE,
@@ -113,6 +116,9 @@ export const addPurchase = (purchase, navigate) => async (dispatch) => {
                     ),
                 })
             );
+            if (typeof options?.onSuccess === "function") {
+                options.onSuccess(response.data.data);
+            }
             navigate("/user/purchases");
             dispatch(addInToTotalRecord(1));
             dispatch(setSavingButton(false));

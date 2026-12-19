@@ -1,6 +1,6 @@
 import {adjustMentActionType} from '../../constants';
 
-export default (state = {}, action) => {
+export default (state = [], action) => {
     switch (action.type) {
         case adjustMentActionType.FETCH_ADJUSTMENTS:
             return Array.isArray(action.payload)
@@ -21,7 +21,7 @@ export default (state = {}, action) => {
             if (Array.isArray(state)) {
                 return state.filter(item => item.id !== action.payload);
             }
-            return (state && state.id === action.payload) ? {} : state;
+            return (state && state.id === action.payload) ? [] : state;
         default:
             return state;
     }

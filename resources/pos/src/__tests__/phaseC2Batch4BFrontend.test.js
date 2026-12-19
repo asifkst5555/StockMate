@@ -62,7 +62,7 @@ const silentIntlError = () => {};
 describe("Phase C2 Batch 4B — Reducer Direct Edit & Collection Normalization", () => {
     test("adjustMentReducer handles array state and single-object direct edit state safely", () => {
         // Initial / empty state
-        expect(adjustMentReducer(undefined, {})).toEqual({});
+        expect(adjustMentReducer(undefined, {})).toEqual([]);
 
         // FETCH_ADJUSTMENTS with array payload
         const arrayPayload = [{ id: 10, attributes: { reference_code: "ADJ-001" } }];
@@ -107,11 +107,11 @@ describe("Phase C2 Batch 4B — Reducer Direct Edit & Collection Normalization",
             type: adjustMentActionType.DELETE_ADJUSTMENT,
             payload: 10,
         });
-        expect(postDeleteSingle).toEqual({});
+        expect(postDeleteSingle).toEqual([]);
     });
 
     test("transfersReducer handles array state and single-object direct edit state safely", () => {
-        expect(transfersReducer(undefined, {})).toEqual({});
+        expect(transfersReducer(undefined, {})).toEqual([]);
 
         const arrayPayload = [{ id: 20, attributes: { reference_code: "TR-001" } }];
         const stateArray = transfersReducer([], {
@@ -150,7 +150,7 @@ describe("Phase C2 Batch 4B — Reducer Direct Edit & Collection Normalization",
             type: transferActionType.DELETE_TRANSFER,
             payload: 20,
         });
-        expect(postDeleteSingle).toEqual({});
+        expect(postDeleteSingle).toEqual([]);
     });
 });
 

@@ -120,44 +120,67 @@ class AdjustmentAPIController extends AppBaseController
             $stockService->lockStockRows($pairs);
 
             $costingService = app(\App\Services\InventoryCostingService::class);
-            $costingService->reverseSourceLayers(Adjustment::class, (int) $adjustment->id);
+            $note = 'Adjustment deletion reversal (' . ($adjustment->reference_code ?? ('#' . $adjustment->id)) . ')';
 
             foreach ($adjustment->adjustmentItems as $adjustmentItem) {
-                $delta = ((int) $adjustmentItem->method_type === AdjustmentItem::METHOD_ADDITION)
-                    ? -(float) $adjustmentItem->quantity
-                    : (float) $adjustmentItem->quantity;
+                $whId = (int) $adjustment->warehouse_id;
+                $pid = (int) $adjustmentItem->product_id;
+                $qty = (float) $adjustmentItem->quantity;
 
-                $stockService->reverse(
-                    (int) $adjustment->warehouse_id,
-                    (int) $adjustmentItem->product_id,
-                    $delta,
-                    'adjustment_delete_reversal',
-                    Adjustment::class,
-                    (int) $adjustment->id,
-                    null,
-                    'Adjustment deletion reversal (' . ($adjustment->reference_code ?? ('#' . $adjustment->id)) . ')',
-                    'Cannot delete adjustment: insufficient stock available to reverse addition.'
-                );
-
-                if ((int) $adjustmentItem->method_type === AdjustmentItem::METHOD_SUBTRACTION) {
-                    $restoredCost = \App\Models\Product::withoutGlobalScope('tenant')
-                        ->whereKey((int) $adjustmentItem->product_id)
-                        ->value('product_cost');
-                    $costingService->restoreLayer(
-                        (int) $adjustment->warehouse_id,
-                        (int) $adjustmentItem->product_id,
-                        (float) $adjustmentItem->quantity,
-                        $restoredCost !== null ? (float) $restoredCost : null,
-                        'adjustment_delete_reversal',
+                if ((int) $adjustmentItem->method_type === AdjustmentItem::METHOD_ADDITION) {
+                    $rev = $costingService->reduceOrReverseAdjustmentAdditionLayer(
                         (int) $adjustment->id,
                         (int) $adjustmentItem->id,
-                        now(),
+                        $whId,
+                        $pid,
+                        $qty
+                    );
+
+                    $stockService->reverse(
+                        $whId,
+                        $pid,
+                        -$qty,
+                        'adjustment_delete_reversal',
+                        Adjustment::class,
+                        (int) $adjustment->id,
+                        $rev['unit_cost'],
+                        $note,
+                        'Cannot delete adjustment: insufficient stock available to reverse addition.'
+                    );
+                } else {
+                    $fallbackCost = \App\Models\Product::withoutGlobalScope('tenant')
+                        ->whereKey($pid)
+                        ->value('product_cost');
+
+                    $restored = $costingService->restoreConsumedBatchSnapshotsDetailed(
+                        'adjustment_out_batch',
+                        'adjustment_delete_reversal',
+                        $whId,
+                        $pid,
+                        (int) $adjustment->id,
+                        (int) $adjustmentItem->id,
+                        $qty,
+                        $fallbackCost !== null ? (float) $fallbackCost : null,
                         $adjustment->tenant_id
+                    );
+
+                    $stockService->reverse(
+                        $whId,
+                        $pid,
+                        $qty,
+                        'adjustment_delete_reversal',
+                        Adjustment::class,
+                        (int) $adjustment->id,
+                        $restored['unit_cost'],
+                        $note
                     );
                 }
             }
 
+            $costingService->clearBatchSnapshots('adjustment_out_batch', (int) $adjustment->id);
+
             $this->adjustmentRepository->delete($adjustment->id);
+            \App\Services\ProfitCalculationService::invalidateCacheForTenant($adjustment->tenant_id ? (string) $adjustment->tenant_id : null);
 
             DB::commit();
 

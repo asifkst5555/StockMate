@@ -250,7 +250,6 @@ class MainProductAPIController extends AppBaseController
             $products = Product::where('main_product_id', $mainProduct->id)->get();
 
             $linkedItemModels = [
-                PurchaseItem::class,
                 SaleItem::class,
                 \App\Models\PurchaseReturnItem::class,
                 \App\Models\SaleReturnItem::class,
@@ -263,7 +262,10 @@ class MainProductAPIController extends AppBaseController
 
             // Pre-check ALL variations before deleting any child product or barcode file
             foreach ($products as $product) {
-                $hasLinkedRecords = canDelete($linkedItemModels, 'product_id', $product->id);
+                $hasLinkedPurchases = PurchaseItem::where('product_id', $product->id)
+                    ->whereHas('purchase', fn ($q) => $q->withoutGlobalScope('tenant')->whereNotNull('purchases.tenant_id')->where('purchases.tenant_id', $product->tenant_id))
+                    ->exists();
+                $hasLinkedRecords = $hasLinkedPurchases || canDelete($linkedItemModels, 'product_id', $product->id);
                 $hasActiveStock = \App\Models\ManageStock::where('product_id', $product->id)
                     ->where('quantity', '>', 0)
                     ->exists();

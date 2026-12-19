@@ -86,6 +86,10 @@ class PurchaseAPIController extends AppBaseController
             'supplier',
             'warehouse',
             'purchaseItems.product',
+            'paymentAllocations' => static function ($q) {
+                $q->where('target_type', \App\Models\PurchasePaymentAllocation::TARGET_PURCHASE)
+                    ->where('status', \App\Models\PurchasePaymentAllocation::STATUS_POSTED);
+            },
         ]);
 
         $purchases = $purchases->paginate($perPage);
@@ -95,11 +99,47 @@ class PurchaseAPIController extends AppBaseController
         return new PurchaseCollection($purchases);
     }
 
-    public function store(CreatePurchaseRequest $request): PurchaseResource
+    public function store(CreatePurchaseRequest $request): PurchaseResource|\Illuminate\Http\JsonResponse
     {
         $input = $request->all();
-        $purchase = $this->purchaseRepository->storePurchase($input);
+        $idempotencyService = app(\App\Services\SaleIdempotencyService::class);
+        $idempotencyKey = $idempotencyService->normalizeKey($request->header('Idempotency-Key'));
+        $actor = \Illuminate\Support\Facades\Auth::user();
 
+        if ($idempotencyKey !== null && $actor) {
+            try {
+                $result = $idempotencyService->executePurchase(
+                    $actor,
+                    $idempotencyKey,
+                    $input,
+                    fn () => $this->purchaseRepository->storePurchase($input)
+                );
+            } catch (\Symfony\Component\HttpKernel\Exception\ConflictHttpException $e) {
+                return $this->sendError($e->getMessage(), 409);
+            } catch (\Symfony\Component\HttpKernel\Exception\ServiceUnavailableHttpException $e) {
+                return $this->sendError($e->getMessage(), 503);
+            }
+
+            $resource = new PurchaseResource($result['purchase']);
+            if ($result['replayed']) {
+                return $resource->response()
+                    ->setStatusCode(200)
+                    ->header('X-Idempotency-Replayed', 'true');
+            }
+
+            $this->dispatchPurchaseNotification($result['purchase']);
+
+            return $resource;
+        }
+
+        $purchase = $this->purchaseRepository->storePurchase($input);
+        $this->dispatchPurchaseNotification($purchase);
+
+        return new PurchaseResource($purchase);
+    }
+
+    private function dispatchPurchaseNotification(Purchase $purchase): void
+    {
         app(\App\Services\NotificationService::class)->notify([
             'tenant_id' => $purchase->tenant_id,
             'category' => \App\Models\SystemNotification::CATEGORY_PURCHASES,
@@ -112,8 +152,6 @@ class PurchaseAPIController extends AppBaseController
             'entity_id' => $purchase->id,
             'required_permission' => 'manage_purchase',
         ]);
-
-        return new PurchaseResource($purchase);
     }
 
     public function show($id): PurchaseResource
@@ -147,6 +185,9 @@ class PurchaseAPIController extends AppBaseController
             $meta = Purchase::whereKey($id)->first(['id', 'supplier_id', 'warehouse_id', 'status']);
             $lockedReceivedIds = [];
             if ($meta) {
+                if ($meta->supplier_id) {
+                    \App\Models\Supplier::withoutGlobalScopes()->whereKey($meta->supplier_id)->lockForUpdate()->first();
+                }
                 $lockIds = Purchase::where('supplier_id', $meta->supplier_id)
                     ->where('warehouse_id', $meta->warehouse_id)
                     ->where('status', Purchase::RECEIVED)
@@ -268,6 +309,8 @@ class PurchaseAPIController extends AppBaseController
                 app(\App\Services\InventoryCostingService::class)->reverseSourceLayers(Purchase::class, (int) $purchase->id);
             }
 
+            app(\App\Services\SupplierLedger\PurchasePaymentService::class)->guardAndDetachPurchaseOnDelete($purchase);
+
             $this->purchaseRepository->delete($purchase->id);
             DB::commit();
 
@@ -323,6 +366,29 @@ class PurchaseAPIController extends AppBaseController
         }
         $purchase->company_info = $companyInfo;
 
+        $allocs = \App\Models\PurchasePaymentAllocation::withoutGlobalScopes()
+            ->where('purchase_id', $purchase->id)
+            ->where('target_type', \App\Models\PurchasePaymentAllocation::TARGET_PURCHASE)
+            ->where('status', \App\Models\PurchasePaymentAllocation::STATUS_POSTED)
+            ->get();
+        if ($allocs->isNotEmpty()) {
+            $cashPaid = round((float) $allocs->whereIn('allocation_type', [
+                \App\Models\PurchasePaymentAllocation::TYPE_PAYMENT,
+                \App\Models\PurchasePaymentAllocation::TYPE_OPENING_ADVANCE,
+            ])->sum('amount'), 2);
+            $returnCredit = round((float) $allocs->where('allocation_type', \App\Models\PurchasePaymentAllocation::TYPE_RETURN_CREDIT)->sum('amount'), 2);
+            $due = round(max(0.0, (float) $purchase->grand_total - $cashPaid - $returnCredit), 2);
+        } else {
+            $cashPaid = round((float) ($purchase->paid_amount ?? 0), 2);
+            $returnCredit = 0.0;
+            $due = round(max(0.0, (float) $purchase->grand_total - $cashPaid), 2);
+        }
+        $purchase->payment_summary = [
+            'cash_paid' => $cashPaid,
+            'return_credit' => $returnCredit,
+            'due_amount' => $due,
+        ];
+
         return $this->sendResponse($purchase, 'Purchase information retrieved successfully');
     }
 
@@ -338,6 +404,10 @@ class PurchaseAPIController extends AppBaseController
             'supplier',
             'warehouse',
             'purchaseItems.product',
+            'paymentAllocations' => static function ($q) {
+                $q->where('target_type', \App\Models\PurchasePaymentAllocation::TARGET_PURCHASE)
+                    ->where('status', \App\Models\PurchasePaymentAllocation::STATUS_POSTED);
+            },
         ]);
 
         $purchases = $purchases->paginate($perPage);

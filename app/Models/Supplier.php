@@ -49,6 +49,9 @@ class Supplier extends BaseModel
 
     const JSON_API_TYPE = 'suppliers';
 
+    public const OPENING_PAYABLE = 'payable';
+    public const OPENING_ADVANCE = 'advance';
+
     protected $fillable = [
         'tenant_id',
         'name',
@@ -57,6 +60,16 @@ class Supplier extends BaseModel
         'country',
         'city',
         'address',
+        'opening_balance',
+        'opening_balance_type',
+        'opening_balance_date',
+        'opening_balance_notes',
+        'opening_balance_updated_by',
+    ];
+
+    protected $casts = [
+        'opening_balance' => 'double',
+        'opening_balance_date' => 'date:Y-m-d',
     ];
 
     public static function rules(): array
@@ -87,14 +100,40 @@ class Supplier extends BaseModel
             'country' => $this->country,
             'city' => $this->city,
             'address' => $this->address,
+            'opening_balance' => round((float) ($this->opening_balance ?? 0), 2),
+            'opening_balance_type' => $this->opening_balance_type ?? self::OPENING_PAYABLE,
+            'opening_balance_date' => $this->opening_balance_date?->format('Y-m-d'),
+            'opening_balance_notes' => $this->opening_balance_notes,
+            'opening_balance_updated_by' => $this->opening_balance_updated_by,
             'created_at' => $this->created_at,
         ];
 
         return $fields;
     }
 
+    /**
+     * Minimal safe supplier fields for non-supplier-management dropdowns
+     * (prevents exposing contact PII or financial opening-balance metadata).
+     */
+    public function prepareDropdownAttributes(): array
+    {
+        return [
+            'name' => $this->name,
+        ];
+    }
+
     public function purchases(): HasMany
     {
         return $this->hasMany(Purchase::class, 'supplier_id', 'id');
+    }
+
+    public function purchasePayments(): HasMany
+    {
+        return $this->hasMany(PurchasePayment::class, 'supplier_id', 'id');
+    }
+
+    public function purchasePaymentAllocations(): HasMany
+    {
+        return $this->hasMany(PurchasePaymentAllocation::class, 'supplier_id', 'id');
     }
 }

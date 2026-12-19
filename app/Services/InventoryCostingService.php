@@ -157,6 +157,7 @@ class InventoryCostingService
                 'layer_id' => $layer->id,
                 'quantity' => $take,
                 'unit_cost' => (float) $layer->unit_cost,
+                'received_at' => $layer->received_at?->toDateTimeString(),
             ];
         }
 
@@ -238,6 +239,8 @@ class InventoryCostingService
 
     /**
      * Consume layers specifically for a Purchase Return (linked purchase first, else FIFO/cost-matched).
+     *
+     * @return array<int, array<string, mixed>>
      */
     public function consumeForPurchaseReturn(
         int $warehouseId,
@@ -245,12 +248,13 @@ class InventoryCostingService
         float $quantity,
         ?int $linkedPurchaseId = null,
         ?float $unitCost = null
-    ): void {
+    ): array {
         if ($quantity <= self::EPSILON || ! $this->hasLayerTable()) {
-            return;
+            return [];
         }
 
         $remainingToDeduct = $quantity;
+        $allocations = [];
 
         if ($linkedPurchaseId !== null) {
             $linkedLayers = InventoryCostLayer::withoutGlobalScope('tenant')
@@ -272,6 +276,12 @@ class InventoryCostingService
                 $newRemaining = round($avail - $take, 6);
                 $layer->update(['quantity_remaining' => $newRemaining < self::EPSILON ? 0.0 : $newRemaining]);
                 $remainingToDeduct = round($remainingToDeduct - $take, 6);
+                $allocations[] = [
+                    'layer_id' => $layer->id,
+                    'quantity' => $take,
+                    'unit_cost' => (float) $layer->unit_cost,
+                    'received_at' => $layer->received_at?->toDateTimeString(),
+                ];
             }
         }
 
@@ -297,17 +307,53 @@ class InventoryCostingService
                     $newRemaining = round($avail - $take, 6);
                     $layer->update(['quantity_remaining' => $newRemaining < self::EPSILON ? 0.0 : $newRemaining]);
                     $remainingToDeduct = round($remainingToDeduct - $take, 6);
+                    $allocations[] = [
+                        'layer_id' => $layer->id,
+                        'quantity' => $take,
+                        'unit_cost' => (float) $layer->unit_cost,
+                        'received_at' => $layer->received_at?->toDateTimeString(),
+                    ];
                 }
             }
 
             if ($remainingToDeduct > self::EPSILON) {
-                $this->consumeFifo($warehouseId, $productId, $remainingToDeduct);
+                $fifoRes = $this->consumeFifo($warehouseId, $productId, $remainingToDeduct);
+                foreach ($fifoRes['allocations'] ?? [] as $alloc) {
+                    $allocations[] = $alloc;
+                }
 
-                return;
+                return $allocations;
             }
         }
 
         $this->syncProductMasterCost($productId);
+
+        return $allocations;
+    }
+
+    /**
+     * Compute quantity-weighted average unit cost from FIFO layer allocations.
+     *
+     * @param  array<int, array<string, mixed>>  $allocations
+     */
+    public function weightedCostFromAllocations(array $allocations, ?float $fallbackCost = null): ?float
+    {
+        $totalQty = 0.0;
+        $totalCost = 0.0;
+        foreach ($allocations as $alloc) {
+            $sliceQty = (float) ($alloc['quantity'] ?? 0);
+            if ($sliceQty <= self::EPSILON) {
+                continue;
+            }
+            $totalQty += $sliceQty;
+            $totalCost += $sliceQty * (float) ($alloc['unit_cost'] ?? 0);
+        }
+
+        if ($totalQty <= self::EPSILON) {
+            return $fallbackCost;
+        }
+
+        return round($totalCost / $totalQty, 6);
     }
 
     /**
@@ -417,6 +463,452 @@ class InventoryCostingService
         foreach ($affectedProductIds as $productId) {
             $this->syncProductMasterCost($productId);
         }
+    }
+
+    /**
+     * Record exact consumed FIFO batch snapshots (quantity_remaining = 0) so later
+     * transfer completions/edits/cancellations or purchase return reversals restore exact batch costs.
+     *
+     * @param  array<int, array<string, mixed>>  $allocations
+     */
+    public function recordConsumedBatchSnapshots(
+        string $batchSourceType,
+        int $warehouseId,
+        int $productId,
+        int $sourceId,
+        int $sourceItemId,
+        array $allocations,
+        ?float $fallbackUnitCost = null,
+        ?float $fallbackQty = null,
+        $fallbackReceivedAt = null,
+        ?string $tenantId = null
+    ): void {
+        if (! $this->hasLayerTable()) {
+            return;
+        }
+
+        $resolvedTenantId = $this->resolveTenantId($warehouseId, $productId, $tenantId);
+        $entries = [];
+
+        foreach ($allocations as $alloc) {
+            $q = round((float) ($alloc['quantity'] ?? 0), 6);
+            if ($q <= self::EPSILON) {
+                continue;
+            }
+            $entries[] = [
+                'unit_cost' => round((float) ($alloc['unit_cost'] ?? 0), 6),
+                'quantity' => $q,
+                'received_at' => ! empty($alloc['received_at'])
+                    ? Carbon::parse($alloc['received_at'])
+                    : ($fallbackReceivedAt ? Carbon::parse($fallbackReceivedAt) : Carbon::now()),
+            ];
+        }
+
+        $recordedQty = array_sum(array_column($entries, 'quantity'));
+        $remainingFallback = $fallbackQty !== null ? round($fallbackQty - $recordedQty, 6) : 0.0;
+        if ($remainingFallback > self::EPSILON && $fallbackUnitCost !== null) {
+            $entries[] = [
+                'unit_cost' => round($fallbackUnitCost, 6),
+                'quantity' => $remainingFallback,
+                'received_at' => $fallbackReceivedAt ? Carbon::parse($fallbackReceivedAt) : Carbon::now(),
+            ];
+        }
+
+        foreach ($entries as $entry) {
+            InventoryCostLayer::create([
+                'tenant_id' => $resolvedTenantId,
+                'warehouse_id' => $warehouseId,
+                'product_id' => $productId,
+                'source_type' => $batchSourceType,
+                'source_id' => $sourceId,
+                'source_item_id' => $sourceItemId,
+                'unit_cost' => $entry['unit_cost'],
+                'quantity_initial' => $entry['quantity'],
+                'quantity_remaining' => 0.0,
+                'received_at' => $entry['received_at'],
+            ]);
+        }
+    }
+
+    /**
+     * Restore exact source layers from previously recorded consumed batch snapshots (LIFO),
+     * falling back to legacy cost only when no snapshot rows exist.
+     */
+    public function restoreConsumedBatchSnapshots(
+        string $batchSourceType,
+        string $restoreSourceType,
+        int $warehouseId,
+        int $productId,
+        int $sourceId,
+        ?int $sourceItemId,
+        float $qtyToRestore,
+        ?float $legacyFallbackCost = null,
+        ?string $tenantId = null
+    ): void {
+        $this->restoreConsumedBatchSnapshotsDetailed(
+            $batchSourceType,
+            $restoreSourceType,
+            $warehouseId,
+            $productId,
+            $sourceId,
+            $sourceItemId,
+            $qtyToRestore,
+            $legacyFallbackCost,
+            $tenantId
+        );
+    }
+
+    /**
+     * Restore consumed batch snapshots (LIFO) and return total/unit restored cost metadata.
+     *
+     * @return array{total_cost: float, unit_cost: float|null, restored_qty: float}
+     */
+    public function restoreConsumedBatchSnapshotsDetailed(
+        string $batchSourceType,
+        string $restoreSourceType,
+        int $warehouseId,
+        int $productId,
+        int $sourceId,
+        ?int $sourceItemId,
+        float $qtyToRestore,
+        ?float $legacyFallbackCost = null,
+        ?string $tenantId = null
+    ): array {
+        if ($qtyToRestore <= self::EPSILON || ! $this->hasLayerTable()) {
+            return ['total_cost' => 0.0, 'unit_cost' => null, 'restored_qty' => 0.0];
+        }
+
+        $query = InventoryCostLayer::withoutGlobalScope('tenant')
+            ->where('source_type', $batchSourceType)
+            ->where('source_id', $sourceId)
+            ->where('warehouse_id', $warehouseId)
+            ->where('product_id', $productId)
+            ->orderByDesc('id');
+
+        if ($sourceItemId !== null) {
+            $query->where('source_item_id', $sourceItemId);
+        }
+
+        $snapshots = $query->lockForUpdate()->get();
+        $remaining = round($qtyToRestore, 6);
+        $restoredQty = 0.0;
+        $totalCost = 0.0;
+
+        foreach ($snapshots as $snap) {
+            if ($remaining <= self::EPSILON) {
+                break;
+            }
+            $avail = round((float) $snap->quantity_initial, 6);
+            if ($avail <= self::EPSILON) {
+                $snap->delete();
+                continue;
+            }
+
+            $take = min($avail, $remaining);
+            $sliceCost = (float) $snap->unit_cost;
+            $this->restoreLayer(
+                $warehouseId,
+                $productId,
+                $take,
+                $sliceCost,
+                $restoreSourceType,
+                $sourceId,
+                $sourceItemId,
+                $snap->received_at ?? Carbon::now(),
+                $tenantId
+            );
+
+            $restoredQty = round($restoredQty + $take, 6);
+            $totalCost += $take * $sliceCost;
+
+            $left = round($avail - $take, 6);
+            if ($left <= self::EPSILON) {
+                $snap->delete();
+            } else {
+                $snap->update(['quantity_initial' => $left]);
+            }
+
+            $remaining = round($remaining - $take, 6);
+        }
+
+        if ($remaining > self::EPSILON && $legacyFallbackCost !== null) {
+            $this->restoreLayer(
+                $warehouseId,
+                $productId,
+                $remaining,
+                $legacyFallbackCost,
+                $restoreSourceType,
+                $sourceId,
+                $sourceItemId,
+                Carbon::now(),
+                $tenantId
+            );
+            $restoredQty = round($restoredQty + $remaining, 6);
+            $totalCost += $remaining * (float) $legacyFallbackCost;
+        }
+
+        return [
+            'total_cost' => round($totalCost, 6),
+            'unit_cost' => $restoredQty > self::EPSILON ? round($totalCost / $restoredQty, 6) : null,
+            'restored_qty' => $restoredQty,
+        ];
+    }
+
+    /**
+     * Credit destination warehouse layers using the exact FIFO batch snapshots consumed at source.
+     */
+    public function creditLayersFromConsumedSnapshots(
+        string $batchSourceType,
+        string $destSourceType,
+        int $destWarehouseId,
+        int $productId,
+        int $sourceId,
+        int $sourceItemId,
+        float $qtyToCredit,
+        ?float $fallbackUnitCost = null,
+        $receivedAt = null,
+        ?string $tenantId = null
+    ): void {
+        if ($qtyToCredit <= self::EPSILON || ! $this->hasLayerTable()) {
+            return;
+        }
+
+        $snapshots = InventoryCostLayer::withoutGlobalScope('tenant')
+            ->where('source_type', $batchSourceType)
+            ->where('source_id', $sourceId)
+            ->where('source_item_id', $sourceItemId)
+            ->where('product_id', $productId)
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get();
+
+        // Skip slice quantities already credited to destination for this source item
+        $alreadyCredited = (float) InventoryCostLayer::withoutGlobalScope('tenant')
+            ->where('source_type', $destSourceType)
+            ->where('source_id', $sourceId)
+            ->where('source_item_id', $sourceItemId)
+            ->where('warehouse_id', $destWarehouseId)
+            ->where('product_id', $productId)
+            ->lockForUpdate()
+            ->sum('quantity_initial');
+
+        $skip = round($alreadyCredited, 6);
+        $need = round($qtyToCredit, 6);
+
+        foreach ($snapshots as $snap) {
+            if ($need <= self::EPSILON) {
+                break;
+            }
+            $batchQty = round((float) $snap->quantity_initial, 6);
+            if ($skip > self::EPSILON) {
+                $consumeSkip = min($skip, $batchQty);
+                $batchQty = round($batchQty - $consumeSkip, 6);
+                $skip = round($skip - $consumeSkip, 6);
+            }
+            if ($batchQty <= self::EPSILON) {
+                continue;
+            }
+
+            $take = min($batchQty, $need);
+            $this->restoreLayer(
+                $destWarehouseId,
+                $productId,
+                $take,
+                (float) $snap->unit_cost,
+                $destSourceType,
+                $sourceId,
+                $sourceItemId,
+                $receivedAt ?? ($snap->received_at ?? Carbon::now()),
+                $tenantId
+            );
+            $need = round($need - $take, 6);
+        }
+
+        if ($need > self::EPSILON && $fallbackUnitCost !== null) {
+            $this->restoreLayer(
+                $destWarehouseId,
+                $productId,
+                $need,
+                $fallbackUnitCost,
+                $destSourceType,
+                $sourceId,
+                $sourceItemId,
+                $receivedAt ?? Carbon::now(),
+                $tenantId
+            );
+        }
+    }
+
+    /**
+     * Reduce or reverse layers created by a specific source transaction/item,
+     * consuming any shortfall from remaining warehouse FIFO layers if part of the layer was already sold.
+     */
+    public function reduceOrReverseSourceLayer(
+        string $sourceType,
+        int $sourceId,
+        ?int $sourceItemId,
+        int $warehouseId,
+        int $productId,
+        float $qtyToReduce
+    ): void {
+        if ($qtyToReduce <= self::EPSILON || ! $this->hasLayerTable()) {
+            return;
+        }
+
+        $query = InventoryCostLayer::withoutGlobalScope('tenant')
+            ->where('source_type', $sourceType)
+            ->where('source_id', $sourceId)
+            ->where('warehouse_id', $warehouseId)
+            ->where('product_id', $productId)
+            ->orderByDesc('id');
+
+        if ($sourceItemId !== null) {
+            $query->where('source_item_id', $sourceItemId);
+        }
+
+        $layers = $query->lockForUpdate()->get();
+        $remainingToReduce = round($qtyToReduce, 6);
+        $touched = false;
+
+        foreach ($layers as $layer) {
+            if ($remainingToReduce <= self::EPSILON) {
+                break;
+            }
+            $avail = round((float) $layer->quantity_remaining, 6);
+            $initial = round((float) $layer->quantity_initial, 6);
+
+            if ($avail > self::EPSILON) {
+                $take = min($avail, $remainingToReduce);
+                $newRem = round($avail - $take, 6);
+                $newInit = max(0.0, round($initial - $take, 6));
+                if ($newInit <= self::EPSILON && $newRem <= self::EPSILON) {
+                    $layer->delete();
+                } else {
+                    $layer->update([
+                        'quantity_initial' => $newInit,
+                        'quantity_remaining' => $newRem < self::EPSILON ? 0.0 : $newRem,
+                    ]);
+                }
+                $remainingToReduce = round($remainingToReduce - $take, 6);
+                $touched = true;
+            } else {
+                // Layer already consumed downstream; delete empty placeholder if removing full item
+                if ($initial <= $remainingToReduce + self::EPSILON) {
+                    $layer->delete();
+                }
+            }
+        }
+
+        if ($remainingToReduce > self::EPSILON) {
+            $this->consumeFifo($warehouseId, $productId, $remainingToReduce);
+        } elseif ($touched) {
+            $this->syncProductMasterCost($productId);
+        }
+    }
+
+    /**
+     * Safely reduce or reverse an Adjustment addition layer using ONLY its own remaining unconsumed stock.
+     * Rejects reversal/reduction if any portion of the requested quantity was already sold or consumed downstream,
+     * preserving subsequent Purchase/Transfer layers intact.
+     *
+     * @return array{total_cost: float, unit_cost: float|null, reduced_qty: float, has_layer: bool}
+     */
+    public function reduceOrReverseAdjustmentAdditionLayer(
+        int $adjustmentId,
+        int $adjustmentItemId,
+        int $warehouseId,
+        int $productId,
+        float $qtyToReduce
+    ): array {
+        if ($qtyToReduce <= self::EPSILON || ! $this->hasLayerTable()) {
+            return ['total_cost' => 0.0, 'unit_cost' => null, 'reduced_qty' => 0.0, 'has_layer' => false];
+        }
+
+        $layers = InventoryCostLayer::withoutGlobalScope('tenant')
+            ->where('source_type', \App\Models\Adjustment::class)
+            ->where('source_id', $adjustmentId)
+            ->where('source_item_id', $adjustmentItemId)
+            ->where('warehouse_id', $warehouseId)
+            ->where('product_id', $productId)
+            ->orderByDesc('id')
+            ->lockForUpdate()
+            ->get();
+
+        if ($layers->isEmpty()) {
+            return ['total_cost' => 0.0, 'unit_cost' => null, 'reduced_qty' => 0.0, 'has_layer' => false];
+        }
+
+        $remainingInLayer = round((float) $layers->sum('quantity_remaining'), 6);
+        if (($remainingInLayer + self::EPSILON) < $qtyToReduce) {
+            $alreadyConsumed = round(max(0.0, $qtyToReduce - $remainingInLayer), 6);
+            throw new \Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException(
+                "Cannot reverse adjustment addition: {$alreadyConsumed} unit(s) from this adjustment batch have already been sold or consumed."
+            );
+        }
+
+        $remainingToDeduct = round($qtyToReduce, 6);
+        $totalCost = 0.0;
+        $reducedQty = 0.0;
+
+        foreach ($layers as $layer) {
+            if ($remainingToDeduct <= self::EPSILON) {
+                break;
+            }
+            $avail = round((float) $layer->quantity_remaining, 6);
+            $initial = round((float) $layer->quantity_initial, 6);
+            if ($avail <= self::EPSILON) {
+                continue;
+            }
+
+            $take = min($avail, $remainingToDeduct);
+            $newRem = round($avail - $take, 6);
+            $newInit = max(0.0, round($initial - $take, 6));
+            $layerCost = (float) $layer->unit_cost;
+
+            if ($newInit <= self::EPSILON && $newRem <= self::EPSILON) {
+                $layer->delete();
+            } else {
+                $layer->update([
+                    'quantity_initial' => $newInit,
+                    'quantity_remaining' => $newRem < self::EPSILON ? 0.0 : $newRem,
+                ]);
+            }
+
+            $totalCost += $take * $layerCost;
+            $reducedQty = round($reducedQty + $take, 6);
+            $remainingToDeduct = round($remainingToDeduct - $take, 6);
+        }
+
+        if ($reducedQty > self::EPSILON) {
+            $this->syncProductMasterCost($productId);
+        }
+
+        return [
+            'total_cost' => round($totalCost, 6),
+            'unit_cost' => $reducedQty > self::EPSILON ? round($totalCost / $reducedQty, 6) : null,
+            'reduced_qty' => $reducedQty,
+            'has_layer' => true,
+        ];
+    }
+
+    /**
+     * Delete all batch snapshot rows belonging to a source transaction (or item).
+     */
+    public function clearBatchSnapshots(string $batchSourceType, int $sourceId, ?int $sourceItemId = null): void
+    {
+        if (! $this->hasLayerTable()) {
+            return;
+        }
+
+        $query = InventoryCostLayer::withoutGlobalScope('tenant')
+            ->where('source_type', $batchSourceType)
+            ->where('source_id', $sourceId);
+
+        if ($sourceItemId !== null) {
+            $query->where('source_item_id', $sourceItemId);
+        }
+
+        $query->delete();
     }
 
     /**

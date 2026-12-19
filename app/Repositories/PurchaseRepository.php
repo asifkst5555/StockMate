@@ -150,6 +150,15 @@ class PurchaseRepository extends BaseRepository
                 }
             }
 
+            \App\Services\ProfitCalculationService::invalidateCacheForTenant($purchase->tenant_id ? (string) $purchase->tenant_id : null);
+
+            if ((float) ($purchase->paid_amount ?? 0) > 0.009) {
+                app(\App\Services\SupplierLedger\PurchasePaymentService::class)
+                    ->recordPurchasePaymentAtCreation($purchase, $input);
+                $purchase->refresh();
+                $purchase->load('purchaseItems');
+            }
+
             DB::commit();
 
             return $purchase;
@@ -236,6 +245,8 @@ class PurchaseRepository extends BaseRepository
         } else {
             throw new UnprocessableEntityHttpException(__('messages.error.shipping_amount_not_be_greater'));
         }
+
+        $input = $this->validateAndNormalizePurchasePayment($input, (float) $input['grand_total']);
 
         $input['reference_code'] = getSettingValue('purchase_code') . '_111' . $purchase->id;
         $purchase->update($input);
@@ -379,6 +390,79 @@ class PurchaseRepository extends BaseRepository
 
             $purchase = $this->updatePurchaseCalculation($input, $id);
 
+            $ledgerPaymentService = app(\App\Services\SupplierLedger\PurchasePaymentService::class);
+            $ledgerService = app(\App\Services\SupplierLedger\SupplierLedgerService::class);
+            $activeAllocSum = (float) \App\Models\PurchasePaymentAllocation::withoutGlobalScopes()
+                ->where('purchase_id', $purchase->id)
+                ->where('target_type', \App\Models\PurchasePaymentAllocation::TARGET_PURCHASE)
+                ->where('status', \App\Models\PurchasePaymentAllocation::STATUS_POSTED)
+                ->where('allocation_type', '!=', \App\Models\PurchasePaymentAllocation::TYPE_REVERSAL)
+                ->sum('amount');
+
+            if ($wasReceived && ! $willBeReceived) {
+                $ledgerPaymentService->guardPurchaseStatusTransitionToOpen($purchase, (float) $purchase->grand_total);
+            } else {
+                // Enforce grand_total >= SUM(active posted allocations) even when staying RECEIVED/OPEN
+                if ($activeAllocSum > ((float) $purchase->grand_total + \App\Services\SupplierLedger\SupplierLedgerService::EPSILON)) {
+                    throw new UnprocessableEntityHttpException(sprintf(
+                        'Cannot update purchase grand total (%.2f) below existing posted allocations (%.2f). Reverse excess allocations first.',
+                        (float) $purchase->grand_total,
+                        $activeAllocSum
+                    ));
+                }
+            }
+
+            if ($activeAllocSum > \App\Services\SupplierLedger\SupplierLedgerService::EPSILON
+                && (int) $purchase->payment_status === Purchase::UNPAID
+            ) {
+                throw new UnprocessableEntityHttpException('Cannot mark purchase unpaid while posted payment or credit allocations exist. Reverse allocations first.');
+            }
+
+            if ((int) $purchase->payment_status !== Purchase::UNPAID && ! $ledgerService->isExcludedRecord('purchases', (int) $purchase->id)) {
+                $submittedPaid = null;
+                if ((int) $purchase->payment_status === Purchase::PAID) {
+                    $explicitCand = null;
+                    foreach (['paid_amount', 'received_amount', 'partial_amount'] as $pf) {
+                        if (isset($input[$pf]) && $input[$pf] !== null && $input[$pf] !== '' && is_numeric($input[$pf])) {
+                            $explicitCand = round((float) $input[$pf], 2);
+                            break;
+                        }
+                    }
+                    $submittedPaid = $explicitCand ?? round((float) $purchase->grand_total, 2);
+                } elseif ((int) $purchase->payment_status === Purchase::PARTIAL) {
+                    $cand = $input['partial_amount'] ?? ($input['paid_amount'] ?? ($input['received_amount'] ?? null));
+                    if ($cand !== null && is_numeric($cand)) {
+                        $submittedPaid = round((float) $cand, 2);
+                    }
+                }
+
+                if ($submittedPaid !== null
+                    && $activeAllocSum > \App\Services\SupplierLedger\SupplierLedgerService::EPSILON
+                    && $submittedPaid < ($activeAllocSum - \App\Services\SupplierLedger\SupplierLedgerService::EPSILON)
+                    && (isset($input['paid_amount']) || isset($input['partial_amount']) || isset($input['received_amount']))
+                ) {
+                    throw new UnprocessableEntityHttpException(sprintf(
+                        'Cannot reduce paid amount (%.2f) below active ledger allocations (%.2f). Reverse allocations from the supplier ledger instead.',
+                        $submittedPaid,
+                        $activeAllocSum
+                    ));
+                }
+
+                if ($submittedPaid !== null && $submittedPaid > ($activeAllocSum + \App\Services\SupplierLedger\SupplierLedgerService::EPSILON)) {
+                    $deltaPay = round($submittedPaid - $activeAllocSum, 2);
+                    $ledgerPaymentService->recordPurchasePaymentAtCreation($purchase, array_merge($input, [
+                        'paid_amount' => $deltaPay,
+                        'notes' => $input['notes'] ?? ('Settlement update on purchase ' . ($purchase->reference_code ?? ('#' . $purchase->id))),
+                    ]));
+                    $purchase->refresh();
+                    $activeAllocSum = round($activeAllocSum + $deltaPay, 2);
+                }
+            }
+
+            if ($activeAllocSum > \App\Services\SupplierLedger\SupplierLedgerService::EPSILON) {
+                $purchase = $ledgerService->syncPurchasePaymentSummary($purchase);
+            }
+
             /** @var \App\Services\InventoryCostingService $costingService */
             $costingService = app(\App\Services\InventoryCostingService::class);
 
@@ -429,6 +513,8 @@ class PurchaseRepository extends BaseRepository
                 }
             }
 
+            \App\Services\ProfitCalculationService::invalidateCacheForTenant($purchase->tenant_id ? (string) $purchase->tenant_id : null);
+
             DB::commit();
 
             return $purchase;
@@ -466,6 +552,8 @@ class PurchaseRepository extends BaseRepository
 
         $input['grand_total'] += $input['shipping'];
 
+        $input = $this->validateAndNormalizePurchasePayment($input, (float) $input['grand_total'], $purchase);
+
         $purchaseInputArray = Arr::only($input, [
             'supplier_id',
             'warehouse_id',
@@ -486,6 +574,93 @@ class PurchaseRepository extends BaseRepository
         $purchase->update($purchaseInputArray);
 
         return $purchase;
+    }
+
+    /**
+     * Validate supplier payment amounts against server-computed grand total without silently rewriting values.
+     */
+    private function validateAndNormalizePurchasePayment(array $input, float $grandTotal, ?Purchase $existingPurchase = null): array
+    {
+        $maxPayable = round(max(0.0, $grandTotal), 2);
+        $paymentStatus = isset($input['payment_status']) && $input['payment_status'] !== ''
+            ? (int) $input['payment_status']
+            : ($existingPurchase ? (int) $existingPurchase->payment_status : null);
+
+        $explicitNonZero = false;
+        foreach (['paid_amount', 'received_amount', 'partial_amount'] as $field) {
+            if (! array_key_exists($field, $input) || $input[$field] === null || $input[$field] === '') {
+                if (array_key_exists($field, $input) && $input[$field] === '') {
+                    $input[$field] = null;
+                }
+                continue;
+            }
+            if (! is_numeric($input[$field])) {
+                throw new UnprocessableEntityHttpException("Invalid {$field} amount.");
+            }
+            $value = (float) $input[$field];
+            if ($value < 0) {
+                throw new UnprocessableEntityHttpException('Payment amount cannot be negative.');
+            }
+            if (round($value, 2) > $maxPayable + 0.0001) {
+                throw new UnprocessableEntityHttpException(sprintf(
+                    'Payment amount (%.2f) cannot exceed purchase grand total (%.2f).',
+                    $value,
+                    $maxPayable
+                ));
+            }
+            if ($value > 0.0001) {
+                $explicitNonZero = true;
+            }
+        }
+
+        if ($paymentStatus === Purchase::UNPAID) {
+            if ($explicitNonZero) {
+                throw new UnprocessableEntityHttpException('Unpaid purchase cannot have a non-zero payment amount.');
+            }
+            $input['paid_amount'] = 0.0;
+            $input['received_amount'] = 0.0;
+            $input['partial_amount'] = null;
+        } elseif ($paymentStatus === Purchase::PARTIAL) {
+            $resolvedPartial = $input['partial_amount']
+                ?? ($input['paid_amount'] ?? ($input['received_amount'] ?? ($existingPurchase ? ($existingPurchase->partial_amount ?? $existingPurchase->paid_amount) : null)));
+            if ($resolvedPartial !== null && is_numeric($resolvedPartial)) {
+                $resolvedPartial = round((float) $resolvedPartial, 2);
+                $input['paid_amount'] = $resolvedPartial;
+                $input['received_amount'] = $resolvedPartial;
+                $input['partial_amount'] = $resolvedPartial;
+            }
+        } elseif ($paymentStatus === Purchase::PAID) {
+            $resolvedPaid = $input['paid_amount']
+                ?? ($input['received_amount'] ?? ($input['partial_amount'] ?? null));
+            if ($resolvedPaid !== null && is_numeric($resolvedPaid)) {
+                $resolvedPaid = round((float) $resolvedPaid, 2);
+                $input['paid_amount'] = $resolvedPaid;
+                $input['received_amount'] = $resolvedPaid;
+            } elseif ($existingPurchase === null) {
+                $input['paid_amount'] = $maxPayable;
+                $input['received_amount'] = $maxPayable;
+                $input['partial_amount'] = null;
+            }
+        }
+
+        if ($existingPurchase !== null) {
+            $effectivePaid = array_key_exists('paid_amount', $input)
+                ? ($input['paid_amount'] !== null ? (float) $input['paid_amount'] : null)
+                : ($existingPurchase->paid_amount !== null ? (float) $existingPurchase->paid_amount : null);
+            $effectivePartial = array_key_exists('partial_amount', $input)
+                ? ($input['partial_amount'] !== null ? (float) $input['partial_amount'] : null)
+                : ($existingPurchase->partial_amount !== null ? (float) $existingPurchase->partial_amount : null);
+
+            if (($effectivePaid !== null && round($effectivePaid, 2) > $maxPayable + 0.0001)
+                || ($effectivePartial !== null && round($effectivePartial, 2) > $maxPayable + 0.0001)) {
+                throw new UnprocessableEntityHttpException(sprintf(
+                    'Existing payment amount exceeds updated purchase grand total (%.2f); adjust payment amount accordingly.',
+                    $maxPayable
+                ));
+            }
+        }
+
+        return $input;
     }
 
     public function updateItem($purchaseItem, $warehouseId, ?Purchase $purchase = null, bool $mutateStock = true): bool

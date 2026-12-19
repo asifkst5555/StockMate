@@ -354,9 +354,18 @@ class ReportAPIController extends AppBaseController
     {
         $perPage = getPageSize($request);
         $suppliers = $this->supplierRepository->withCount('purchases')->withSum('purchases', 'grand_total')->paginate($perPage);
+        $ledgerService = app(\App\Services\SupplierLedger\SupplierLedgerService::class);
 
         foreach ($suppliers as $key => $supplier) {
+            $summary = $ledgerService->computeSummary($supplier);
             $suppliers[$key]['total_grand_amount'] = round((float) ($supplier->purchases_sum_grand_total ?? 0), 2);
+            $suppliers[$key]['opening_balance'] = $summary['opening_balance'];
+            $suppliers[$key]['opening_balance_type'] = $summary['opening_balance_type'];
+            $suppliers[$key]['total_paid_amount'] = $summary['cash_paid_total'];
+            $suppliers[$key]['total_refunded_amount'] = $summary['cash_refunded_total'];
+            $suppliers[$key]['advance_credit'] = $summary['credit_available'];
+            $suppliers[$key]['total_due_amount'] = $summary['total_po_due'];
+            $suppliers[$key]['statement_balance'] = $summary['statement_balance'];
         }
 
         return $this->sendResponse($suppliers, 'Suppliers  retrieved successfully');
@@ -364,6 +373,8 @@ class ReportAPIController extends AppBaseController
 
     public function getSupplierPurchasesReport($supplierId, Request $request): JsonResponse
     {
+        Supplier::whereKey($supplierId)->firstOrFail();
+
         $perPage = getPageSize($request);
 
         $search = $request->filter['search'] ?? '';
@@ -396,6 +407,8 @@ class ReportAPIController extends AppBaseController
 
     public function getSupplierPurchasesReturnReport($supplierId, Request $request)
     {
+        Supplier::whereKey($supplierId)->firstOrFail();
+
         $perPage = getPageSize($request);
 
         $search = $request->filter['search'] ?? '';
@@ -434,14 +447,25 @@ class ReportAPIController extends AppBaseController
 
     public function getSupplierInfo($supplierId)
     {
+        $supplier = Supplier::whereKey($supplierId)->firstOrFail();
+
         $data = [];
         $purchases = $this->purchaseRepository->whereSupplierId($supplierId);
         $purchaseReturns = $this->purchaseReturnRepository->whereSupplierId($supplierId);
+        $summary = app(\App\Services\SupplierLedger\SupplierLedgerService::class)->computeSummary($supplier);
 
         $data['purchases_count'] = $purchases->count();
         $data['purchases_total_amount'] = $purchases->sum('grand_total');
         $data['purchases_returns_count'] = $purchaseReturns->count();
         $data['purchases_returns_total_amount'] = $purchaseReturns->sum('grand_total');
+        $data['opening_balance'] = $summary['opening_balance'];
+        $data['opening_balance_type'] = $summary['opening_balance_type'];
+        $data['total_paid_amount'] = $summary['cash_paid_total'];
+        $data['total_refunded_amount'] = $summary['cash_refunded_total'];
+        $data['advance_credit'] = $summary['credit_available'];
+        $data['total_due_amount'] = $summary['total_po_due'];
+        $data['deposit_held_on_open_orders'] = $summary['deposit_held_on_open_orders'];
+        $data['statement_balance'] = $summary['statement_balance'];
 
         return $this->sendResponse($data, 'Supplier info retrieved successfully');
     }

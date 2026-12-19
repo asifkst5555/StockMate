@@ -175,13 +175,48 @@ class ImportReconciliationService
             if ($record->entity_type === Purchase::class) {
                 $purchase = Purchase::withoutGlobalScope('tenant')->whereKey($record->entity_id)->lockForUpdate()->first();
                 if ($purchase) {
+                    $paymentService = app(\App\Services\SupplierLedger\PurchasePaymentService::class);
                     if ($record->action === ImportJobRecord::ACTION_UPDATED && ! empty($record->before_snapshot_json)) {
-                        $purchase->update($record->before_snapshot_json);
+                        $afterSnapshot = is_array($record->after_snapshot_json) ? $record->after_snapshot_json : [];
+                        if (! empty($afterSnapshot['ledger_payment_id'])) {
+                            $payment = \App\Models\PurchasePayment::withoutGlobalScope('tenant')
+                                ->whereKey((int) $afterSnapshot['ledger_payment_id'])
+                                ->first();
+                            if ($payment && ! $payment->is_reversed) {
+                                $paymentService->reversePayment((int) $payment->id, "Reversed by Import Rollback #{$job->id}");
+                            }
+                        } else {
+                            $purchase->update($record->before_snapshot_json);
+                        }
                         return "PURCH_RESTORE_{$job->id}_{$record->id}";
                     }
                     $hasReturns = PurchaseReturn::withoutGlobalScope('tenant')->where('purchase_id', $purchase->id)->exists();
                     if ($hasReturns) {
                         throw new UnprocessableEntityHttpException("Cannot reverse Purchase #{$purchase->id}: dependent returns exist.");
+                    }
+                    $activeAllocations = \App\Models\PurchasePaymentAllocation::withoutGlobalScope('tenant')
+                        ->where('purchase_id', $purchase->id)
+                        ->where('is_reversed', false)
+                        ->whereNull('reverses_allocation_id')
+                        ->get();
+                    foreach ($activeAllocations as $allocation) {
+                        $payment = \App\Models\PurchasePayment::withoutGlobalScope('tenant')
+                            ->whereKey($allocation->purchase_payment_id)
+                            ->first();
+                        if ($payment && ! $payment->is_reversed) {
+                            $otherActiveCount = \App\Models\PurchasePaymentAllocation::withoutGlobalScope('tenant')
+                                ->where('purchase_payment_id', $payment->id)
+                                ->where('id', '!=', $allocation->id)
+                                ->where('is_reversed', false)
+                                ->count();
+                            if ($otherActiveCount === 0) {
+                                $paymentService->reversePayment((int) $payment->id, "Reversed by Import Rollback #{$job->id}");
+                            } else {
+                                $paymentService->reverseAllocation((int) $allocation->id, "Reversed by Import Rollback #{$job->id}");
+                            }
+                        } elseif (! $allocation->is_reversed) {
+                            $paymentService->reverseAllocation((int) $allocation->id, "Reversed by Import Rollback #{$job->id}");
+                        }
                     }
                     $purchase->update([
                         'grand_total' => 0,

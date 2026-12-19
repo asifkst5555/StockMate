@@ -73,10 +73,10 @@ const Quotations = (props) => {
         quotationPdfAction(id);
     };
 
+    const safeQuotations = Array.isArray(quotations) ? quotations : [];
     const itemsValue =
         currencySymbol &&
-        quotations.length >= 0 &&
-        quotations.map((quotation) => ({
+        safeQuotations.map((quotation) => ({
             date: getFormattedDate(
                 quotation.attributes.date,
                 allConfigData && allConfigData
@@ -89,7 +89,7 @@ const Quotations = (props) => {
             status: quotation.attributes.status,
             grand_total: quotation.attributes.grand_total,
             paid_amount: quotation.attributes.paid_amount
-                ? sale.attributes.paid_amount
+                ? quotation.attributes.paid_amount
                 : (0.0).toFixed(2),
             id: quotation.id,
             currency: currencySymbol,

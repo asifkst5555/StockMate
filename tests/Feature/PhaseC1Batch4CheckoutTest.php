@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\BaseUnit;
 use App\Models\Brand;
 use App\Models\Currency;
 use App\Models\Customer;
@@ -47,7 +48,8 @@ class PhaseC1Batch4CheckoutTest extends TestCase
     private ?Product $productB = null;
     private ?PaymentMethod $pmA = null;
     private ?PaymentMethod $pmB = null;
-    private int $unitId = 1;
+    private int $unitAId = 1;
+    private int $unitBId = 1;
 
     protected function setUp(): void
     {
@@ -139,21 +141,46 @@ class PhaseC1Batch4CheckoutTest extends TestCase
         $catA = $this->createWithoutTenantScope(ProductCategory::class, ['tenant_id' => $this->tenantAId, 'name' => "C1B4 Cat A {$this->token}"]);
         $catB = $this->createWithoutTenantScope(ProductCategory::class, ['tenant_id' => $this->tenantBId, 'name' => "C1B4 Cat B {$this->token}"]);
 
-        $unit = Unit::first();
-        $this->unitId = $unit ? (int) $unit->id : 1;
+        $baseUnitA = $this->createWithoutTenantScope(BaseUnit::class, [
+            'tenant_id' => $this->tenantAId,
+            'name' => "Piece A {$this->token}",
+            'is_default' => 0,
+        ]);
+        $baseUnitB = $this->createWithoutTenantScope(BaseUnit::class, [
+            'tenant_id' => $this->tenantBId,
+            'name' => "Piece B {$this->token}",
+            'is_default' => 0,
+        ]);
+
+        $unitA = $this->createWithoutTenantScope(Unit::class, [
+            'tenant_id' => $this->tenantAId,
+            'name' => "Unit A {$this->token}",
+            'short_name' => 'pc',
+            'base_unit' => $baseUnitA->id,
+            'is_default' => 0,
+        ]);
+        $unitB = $this->createWithoutTenantScope(Unit::class, [
+            'tenant_id' => $this->tenantBId,
+            'name' => "Unit B {$this->token}",
+            'short_name' => 'pc',
+            'base_unit' => $baseUnitB->id,
+            'is_default' => 0,
+        ]);
+        $this->unitAId = (int) $unitA->id;
+        $this->unitBId = (int) $unitB->id;
 
         $mainA = $this->createWithoutTenantScope(MainProduct::class, [
             'tenant_id' => $this->tenantAId,
             'name' => "C1B4 Main A {$this->token}",
             'code' => "C1B4-MA-{$this->token}",
-            'product_unit' => (string) $this->unitId,
+            'product_unit' => (string) $this->unitAId,
             'product_type' => MainProduct::SINGLE_PRODUCT,
         ]);
         $mainB = $this->createWithoutTenantScope(MainProduct::class, [
             'tenant_id' => $this->tenantBId,
             'name' => "C1B4 Main B {$this->token}",
             'code' => "C1B4-MB-{$this->token}",
-            'product_unit' => (string) $this->unitId,
+            'product_unit' => (string) $this->unitBId,
             'product_type' => MainProduct::SINGLE_PRODUCT,
         ]);
 
@@ -167,9 +194,9 @@ class PhaseC1Batch4CheckoutTest extends TestCase
             'brand_id' => $brandA->id,
             'product_cost' => 40.00,
             'product_price' => 80.00,
-            'product_unit' => (string) $this->unitId,
-            'sale_unit' => (string) $this->unitId,
-            'purchase_unit' => (string) $this->unitId,
+            'product_unit' => (string) $this->unitAId,
+            'sale_unit' => (string) $this->unitAId,
+            'purchase_unit' => (string) $this->unitAId,
             'barcode_symbol' => Product::CODE128,
             'tax_type' => 1,
             'order_tax' => 0,
@@ -184,9 +211,9 @@ class PhaseC1Batch4CheckoutTest extends TestCase
             'brand_id' => $brandB->id,
             'product_cost' => 20.00,
             'product_price' => 50.00,
-            'product_unit' => (string) $this->unitId,
-            'sale_unit' => (string) $this->unitId,
-            'purchase_unit' => (string) $this->unitId,
+            'product_unit' => (string) $this->unitBId,
+            'sale_unit' => (string) $this->unitBId,
+            'purchase_unit' => (string) $this->unitBId,
             'barcode_symbol' => Product::CODE128,
             'tax_type' => 1,
             'order_tax' => 0,
@@ -230,6 +257,8 @@ class PhaseC1Batch4CheckoutTest extends TestCase
         DB::table('manage_stocks')->whereIn('tenant_id', $tenantIds)->delete();
         DB::table('products')->whereIn('tenant_id', $tenantIds)->delete();
         DB::table('main_products')->whereIn('tenant_id', $tenantIds)->delete();
+        DB::table('units')->whereIn('tenant_id', $tenantIds)->delete();
+        DB::table('base_units')->whereIn('tenant_id', $tenantIds)->delete();
         DB::table('product_categories')->whereIn('tenant_id', $tenantIds)->delete();
         DB::table('brands')->whereIn('tenant_id', $tenantIds)->delete();
         DB::table('payment_methods')->whereIn('tenant_id', $tenantIds)->delete();
@@ -320,7 +349,7 @@ class PhaseC1Batch4CheckoutTest extends TestCase
                     'discount_type' => Sale::FIXED,
                     'discount_value' => 0,
                     'discount_amount' => 0,
-                    'sale_unit' => $this->unitId,
+                    'sale_unit' => $isA ? $this->unitAId : $this->unitBId,
                     'quantity' => $qty,
                     'sub_total' => $total,
                 ],

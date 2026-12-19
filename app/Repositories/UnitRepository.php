@@ -44,7 +44,6 @@ class UnitRepository extends BaseRepository
             Product::class,
         ];
         $purchaseItemModels = [
-            PurchaseItem::class,
             \App\Models\PurchaseReturnItem::class,
         ];
         $saleItemModels = [
@@ -55,7 +54,14 @@ class UnitRepository extends BaseRepository
         $productUnitResult = canDelete($productModels, 'product_unit', $id);
         $productPurchaseResult = canDelete($productModels, 'purchase_unit', $id);
         $productSaleResult = canDelete($productModels, 'sale_unit', $id);
-        $purchaseResult = canDelete($purchaseItemModels, 'purchase_unit', $id);
+        $unitTenantId = Unit::withoutGlobalScope('tenant')->whereKey($id)->value('tenant_id');
+        $excludedPurchaseIds = app(\App\Services\SupplierLedger\SupplierLedgerService::class)->excludedIds('purchases');
+        $purchaseItemTenantScoped = PurchaseItem::where('purchase_unit', $id)
+            ->whereHas('purchase', fn ($q) => $q->withoutGlobalScopes()
+                ->when(! empty($excludedPurchaseIds), fn ($eq) => $eq->whereNotIn('purchases.id', $excludedPurchaseIds))
+                ->when($unitTenantId, fn ($tq) => $tq->where(fn ($w) => $w->where('purchases.tenant_id', $unitTenantId)->orWhereNull('purchases.tenant_id'))))
+            ->exists();
+        $purchaseResult = $purchaseItemTenantScoped || canDelete($purchaseItemModels, 'purchase_unit', $id);
         $saleResult = canDelete($saleItemModels, 'sale_unit', $id);
 
         if ($productUnitResult || $productPurchaseResult || $productSaleResult || $purchaseResult || $saleResult) {

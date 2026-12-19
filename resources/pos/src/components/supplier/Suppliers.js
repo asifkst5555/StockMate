@@ -82,22 +82,39 @@ const Suppliers = ( props ) => {
                 )
             }
         },
-        ...(getPermission(allConfigData?.permissions, Permissions.EDIT_SUPPLIERS) ||
-        getPermission(allConfigData?.permissions, Permissions.DELETE_SUPPLIERS) ? [{
+        {
             name: getFormattedMessage('react-data-table.action.column.label'),
             right: true,
             ignoreRowClick: true,
             allowOverflow: true,
             button: true,
-            cell: row =>
-                <ActionButton
-                    item={row}
-                    goToEditProduct={goToEditProduct}
-                    isEditMode={getPermission(allConfigData?.permissions, Permissions.EDIT_SUPPLIERS)}
-                    onClickDeleteModel={onClickDeleteModel}
-                    isDeleteMode={getPermission(allConfigData?.permissions, Permissions.DELETE_SUPPLIERS)}
-                />
-        }] : [])
+            width: '180px',
+            cell: row => (
+                <div className="d-flex align-items-center justify-content-end gap-2">
+                    <button
+                        type="button"
+                        className="btn btn-sm btn-outline-primary py-1 px-2"
+                        title="Supplier Ledger"
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            navigate(`/user/suppliers/${row.id}/ledger`);
+                        }}
+                    >
+                        Ledger
+                    </button>
+                    {(getPermission(allConfigData?.permissions, Permissions.EDIT_SUPPLIERS) ||
+                    getPermission(allConfigData?.permissions, Permissions.DELETE_SUPPLIERS)) ? (
+                        <ActionButton
+                            item={row}
+                            goToEditProduct={goToEditProduct}
+                            isEditMode={getPermission(allConfigData?.permissions, Permissions.EDIT_SUPPLIERS)}
+                            onClickDeleteModel={onClickDeleteModel}
+                            isDeleteMode={getPermission(allConfigData?.permissions, Permissions.DELETE_SUPPLIERS)}
+                        />
+                    ) : null}
+                </div>
+            )
+        }
     ];
 
     return (

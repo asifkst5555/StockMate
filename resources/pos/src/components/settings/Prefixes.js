@@ -5,7 +5,6 @@ import MasterLayout from '../MasterLayout';
 import TabTitle from '../../shared/tab-title/TabTitle';
 import { fetchSetting, editSetting } from '../../store/action/settingAction';
 import { fetchCurrencies } from '../../store/action/currencyAction';
-import { fetchAllCustomer } from '../../store/action/customerAction';
 import { fetchAllWarehouses } from '../../store/action/warehouseAction';
 import { getFormattedMessage, placeholderText } from '../../shared/sharedMethod';
 import HeaderTitle from "../header/HeaderTitle";
@@ -16,7 +15,6 @@ const Prefixes = ( props ) => {
     const {
         fetchSetting,
         fetchCurrencies,
-        fetchAllCustomer,
         fetchAllWarehouses,
         editSetting,
         isLoading,
@@ -44,7 +42,6 @@ const Prefixes = ( props ) => {
     useEffect( () => {
         fetchSetting();
         fetchCurrencies();
-        fetchAllCustomer();
         fetchAllWarehouses();
     }, [] );
 
@@ -199,14 +196,13 @@ const Prefixes = ( props ) => {
 }
 
 const mapStateToProps = ( state ) => {
-    const { customers, warehouses, isLoading, settings, currencies } = state;
-    return { customers, warehouses, isLoading, settings, currencies }
+    const { warehouses, isLoading, settings, currencies } = state;
+    return { warehouses, isLoading, settings, currencies }
 };
 
 export default connect( mapStateToProps, {
     fetchSetting,
     fetchCurrencies,
-    fetchAllCustomer,
     fetchAllWarehouses,
     editSetting
 } )( Prefixes );

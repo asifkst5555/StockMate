@@ -518,3 +518,74 @@ Full details, financial formulas, SQL optimizations, FIFO adjustment/transfer fi
 
 - **Local DB Backup Pre-Migration:** `/Users/macminim4/.gemini/antigravity-cli/brain/7e014cf5-5776-435e-9a2e-251c8ce2184e/scratch/digital_inventory_pos_pre_profit_audit_20261219.sql` (`SHA-256: 7942c5cdbec313084e56676e63ea1afa98825486316d8778cf7ee27839711058`).
 - **Key Additions:** `ProfitCalculationService` SQL aggregation + time-series bucketing + cache versioning, `InvalidatesProfitCache` across 10 models, `AdjustmentRepository` & `TransferRepository` FIFO lifecycle fixes, `GET /api/dashboard-profitability-chart`, 10-card 5-col Dashboard KPI grid, `Yesterday`/`This Year` presets & Warehouse filter, `ProfitabilityAnalysisChart`, `ProfitabilityDashboardComprehensiveTest` (`3/3`, `44` assertions), and `profitabilityDashboard.test.js`.
+
+---
+
+# Final FIFO Costing Integrity & Regression Fix (December 19, 2026)
+
+## 1. Findings & Root Causes Addressed
+1. **Purchase Return FIFO Synchronization (`PurchaseReturnRepository::updatePurchaseReturn` / `updateItem`, `PurchaseReturnAPIController::destroy`):**
+   - **Root Cause:** `storePurchaseReturn()` consumed FIFO layers via `InventoryCostingService::consumeForPurchaseReturn()`, whereas `updatePurchaseReturn()` only updated `ManageStock` across `PENDING -> COMPLETED`, `COMPLETED -> PENDING`, item additions, item removals, and quantity edits without touching `inventory_cost_layers`. `destroy()` also lacked multi-batch snapshot restoration.
+   - **Fix:** Added `recordConsumedBatchSnapshots('purchase_return_out_batch', ...)` / `restoreConsumedBatchSnapshots(...)` / `clearBatchSnapshots(...)` in `InventoryCostingService` and wired `PurchaseReturnRepository` (`storePurchaseReturn`, `updatePurchaseReturn`, `updateItem`) and `PurchaseReturnAPIController::destroy` so every status transition, item addition/removal, quantity change, and deletion keeps `ManageStock` and `inventory_cost_layers` strictly synchronized without double consumption or double restoration.
+2. **Sales Return FIFO Synchronization (`SaleReturnRepository::updateSaleReturn` / `updateItem`, `SaleReturnAPIController::destroy`):**
+   - **Root Cause:** Removing an item or changing quantities on an already-`RECEIVED` sale return updated `ManageStock` and `sale_return_items`, but left the corresponding `SaleReturn::class` layers in `inventory_cost_layers` untouched. Additionally, `RECEIVED -> PENDING` and `destroy()` used bare `reverseSourceLayers()`, which could leave layer vs stock mismatches if part of a returned layer had been sold downstream.
+   - **Fix:** Added `InventoryCostingService::reduceOrReverseSourceLayer()` (resizes/deletes source layers and consumes any already-sold shortfall from active warehouse FIFO layers) and wired `SaleReturnRepository::updateSaleReturn`, `updateItem`, and `SaleReturnAPIController::destroy` to resize, add, or reverse `SaleReturn::class` layers accurately while preserving historical `sale_return_items.product_cost`.
+3. **Transfer FIFO Exact Batch Cost Accuracy (`TransferRepository::storeTransferItems` / `updateTransfer`, `TransferAPIController::destroy`):**
+   - **Root Cause:** `SENT` transfers consumed source FIFO batches without persisting the per-batch allocations; `updateTransfer()` (`SENT -> COMPLETED`, `COMPLETED -> PENDING`, item removal/quantity change) and `TransferAPIController::destroy` subsequently fell back to global `products.product_cost`, corrupting warehouse batch valuation when catalog cost changed or multiple warehouses held different costs.
+   - **Fix:** Extended `InventoryCostingService::consumeFifo()` allocations with original `received_at`, recorded exact consumed FIFO slices via `'transfer_out_batch'` snapshots on source consumption, and added `creditLayersFromConsumedSnapshots()` + `resolveTransferFallbackCost()` (`StockMovement` `transfer_out` `unit_cost` fallback for legacy pre-fix transfers) so `SENT -> COMPLETED`, partial edits, cancellations, and deletions preserve exact per-batch FIFO costs across source and destination warehouses.
+4. **Profit Cache Invalidation (`InvalidatesProfitCache`, Child Models & Bulk Deletions):**
+   - **Root Cause:** Bulk query-builder deletions (`->whereIn('id', ...)->delete()`, `SalesPayment::whereSaleId(...)->delete()`) in transaction repositories bypass Eloquent child `deleted` events, and child models (`PurchaseItem`, `PurchaseReturnItem`, `AdjustmentItem`, `TransferItem`) did not carry `InvalidatesProfitCache`.
+   - **Fix:** Expanded `InvalidatesProfitCache` tenant resolution (`sale`, `saleReturn`, `purchase`, `purchaseReturn`, `adjustment`, `transfer`, `warehouse`), attached `InvalidatesProfitCache` to `PurchaseItem`, `PurchaseReturnItem`, `AdjustmentItem`, and `TransferItem`, and added explicit `ProfitCalculationService::invalidateCacheForTenant(...)` calls in `SaleRepository`, `PurchaseRepository`, `SaleReturnRepository`, `PurchaseReturnRepository`, `AdjustmentRepository`, and `TransferRepository`.
+5. **Jest Assertion Drift (`resources/pos/src/__tests__/phase5CompleteUxTransformation.test.js`):**
+   - **Root Cause:** Commit `e8c8be4` updated `resources/pos/src/assets/css/stockmate-theme.css` (`html, body`) from `overflow-x: hidden` to `overflow-x: clip` and updated the Phase 5 header comment to enable `position: sticky` on desktop sidebar/header.
+   - **Fix:** Aligned those two assertions in `phase5CompleteUxTransformation.test.js` with the sticky shell CSS (`PHASE 5 — GLOBAL RESPONSIVE SHELL, STICKY SIDEBAR & HEADER ARCHITECTURE` and `overflow-x: clip`) while retaining all layout, focus-visible, empty-state, and responsive assertions.
+
+## 2. Changed & Added Files
+- `app/Services/InventoryCostingService.php`
+- `app/Repositories/PurchaseReturnRepository.php`
+- `app/Repositories/SaleReturnRepository.php`
+- `app/Repositories/TransferRepository.php`
+- `app/Repositories/SaleRepository.php`
+- `app/Repositories/PurchaseRepository.php`
+- `app/Repositories/AdjustmentRepository.php`
+- `app/Http/Controllers/API/PurchaseReturnAPIController.php`
+- `app/Http/Controllers/API/SaleReturnAPIController.php`
+- `app/Http/Controllers/API/TransferAPIController.php`
+- `app/Traits/InvalidatesProfitCache.php`
+- `app/Models/PurchaseItem.php`
+- `app/Models/PurchaseReturnItem.php`
+- `app/Models/AdjustmentItem.php`
+- `app/Models/TransferItem.php`
+- `resources/pos/src/__tests__/phase5CompleteUxTransformation.test.js`
+- `tests/Feature/FifoLifecycleAndCacheIntegrityTest.php` *(new — 4 tests, 59 assertions)*
+
+## 3. Post-Fix Verification Results
+- **PHP Syntax (`php -l`):** `12/12` changed/new PHP files passed (`0` errors).
+- **MySQL PHPUnit (`digital_inventory_pos_testing`, `9/9` suites passed — `72 tests, 560 assertions`):**
+  - `FifoLifecycleAndCacheIntegrityTest`: **4 passed (59 assertions)**
+  - `ProfitabilityDashboardComprehensiveTest`: **3 passed (44 assertions)**
+  - `ProfitCalculationRegressionTest`: **5 passed (41 assertions)**
+  - `SalesReportRegressionTest`: **2 passed (38 assertions)**
+  - `UserRoleAndLoginRegressionTest`: **3 passed (48 assertions)**
+  - `Phase4B4ReportingAndExportTest`: **3 passed (30 assertions)**
+  - `MultiPricePhase1to3LiveMySqlTest`: **1 passed (22 assertions)**
+  - `PhaseC2Batch3ReturnsIntegrityTest`: **10 passed (175 assertions)**
+  - `PhaseC2Batch4BackendIntegrityTest`: **41 passed (123 assertions)**
+- **SQLite `:memory:` PHPUnit (`2/2` suites passed — `5 tests, 53 assertions`):**
+  - `Phase8UniversalReportExportTest`: **3 passed (38 assertions)**
+  - `DashboardRecentSalesOptimizationTest`: **2 passed (15 assertions)**
+- **Targeted Jest Suites (`8/8` suites passed — `36 passed, 36 total` tests):**
+  `profitabilityDashboard.test.js`, `pendingRoleAndProfitUi.test.js`, `saleReportCrashAndFlow.test.js`, `axiosInterceptorAndDashboard.test.js`, `masterLayoutWhiteScreenFix.test.js`, `authSettingsMenuEntitlement.test.js`, `subscriptionAccountGuard.test.js`, `phase5CompleteUxTransformation.test.js`.
+- **Full Jest Suite (`74` suites, `356` tests):** **`63 passed, 11 failed` (`333 passed, 23 failed`)** — `0` new regressions; `11` remaining failures are exclusively the pre-existing baseline failures (`10` documented in `STOCKMATE_MASTER_CONSOLIDATION_REPORT.md` + `phase3ProductImageGallery.test.js` `jest.mock` `File` hoisting).
+- **Production Mix Build (`npm run prod`):** `webpack compiled with 4 warnings` (pre-existing CSS autoprefixer deprecation warnings).
+- **FIFO Layer vs Stock Movement & SQL Reconciliation:**
+  - Runtime verification confirmed `PurchaseReturn PENDING -> COMPLETED` (`stock = 8.5`, `layers_before = 10.5 -> layers_after = 8.5`), Transfer `SENT -> COMPLETED -> CANCEL -> DELETE` (`WH1: 10 -> 6 -> 10`, `WH2: 0 -> 4 -> 0`), Partial Sale Return (`1.5/5`), Historical Fallback (`cost_source = estimated`), and Expense/Payment cache version increments.
+  - Independent PDO SQL vs `ProfitCalculationService` matched **18/18** combinations (`FreshMart Central`, `FreshMart Bheramara`, `NorthStar Manhattan`; `ALL` and per-warehouse; `2026-01-01..2026-12-19` and `2026-12-01..2026-12-19`).
+- **Playwright Browser QA (`http://127.0.0.1:8000`):**
+  - **Desktop (`1440×900`)**, **Laptop (`1366×768`)**, **Tablet (`768×1024`)**, **Mobile (`390×844`):** `overflowPx = 0`, `kpiCount = 10` (`2/2/5/10` rows), sticky sidebar (`top = 0`) & sticky header (`top = 0`) on Desktop/Laptop, off-canvas drawer (`left = -278`) on Tablet/Mobile, `0` console/page/5xx errors on Owner flows.
+  - Verified identical `This Year` totals across Dashboard (`net_sales=40754.85`, `product_cost=34128`, `gross_profit=6626.85`, `net_profit=-168473.15`), Chart, and P&L Report; Custom Range (`2026/12/01-2026/12/31`), `Today`/empty warehouse empty states, Sales Report (`10` rows, `hasCrash=false`), and Cashier (`cashier.central@freshmart.demo`) `403` isolation with `0` profit cards/chart rendered.
+
+## 4. Remaining Risks
+1. **Legacy Pre-Fix Transfers Without Batch Snapshots:** Transfers already in `SENT`/`COMPLETED` state prior to this patch have no `'transfer_out_batch'` rows in `inventory_cost_layers`; if later cancelled or deleted, they fall back cleanly to their recorded `stock_movements.unit_cost` (weighted average of the transfer) before `products.product_cost`.
+2. **Legacy Pre-FIFO Sales Without Cost Snapshots:** Historical rows seeded with `sale_items.product_cost = NULL` continue to use `products.product_cost` fallback and are explicitly flagged via `cost_source = "estimated"` / `"mixed"` banners.
+3. **Full Jest Baseline Debt (`11/74`):** 11 pre-existing legacy Jest suites remain unfixed outside this scope (CRA `resetMocks: true`, `echarts/core` ESM transform, `jest.mock` `File` hoisting, and legacy UI text/router drift).

@@ -160,7 +160,7 @@ class SaleReturnAPIController extends AppBaseController
             }
 
             if ((int) $saleReturn->status === SaleReturn::RECEIVED) {
-                app(\App\Services\InventoryCostingService::class)->reverseSourceLayers(SaleReturn::class, (int) $saleReturn->id);
+                $costingService = app(\App\Services\InventoryCostingService::class);
                 /** @var \App\Services\StockMovementService $stockService */
                 $stockService = app(\App\Services\StockMovementService::class);
                 $pairs = [];
@@ -181,7 +181,16 @@ class SaleReturnAPIController extends AppBaseController
                         'Sale return deletion reversal (' . ($saleReturn->reference_code ?? ('#' . $saleReturn->id)) . ')',
                         'Cannot delete sale return: insufficient stock available to reverse returned quantity.'
                     );
+                    $costingService->reduceOrReverseSourceLayer(
+                        SaleReturn::class,
+                        (int) $saleReturn->id,
+                        (int) $saleReturnItem->id,
+                        (int) $saleReturn->warehouse_id,
+                        (int) $saleReturnItem->product_id,
+                        (float) $saleReturnItem->quantity
+                    );
                 }
+                $costingService->reverseSourceLayers(SaleReturn::class, (int) $saleReturn->id);
             }
 
             $parentSaleId = $saleReturn->sale_id;

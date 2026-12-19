@@ -57,7 +57,9 @@ class VariableProductService
 
         $historyCounts = [
             'sales' => SaleItem::where('product_id', $originalProduct->id)->count(),
-            'purchases' => PurchaseItem::where('product_id', $originalProduct->id)->count(),
+            'purchases' => PurchaseItem::where('product_id', $originalProduct->id)
+                ->whereHas('purchase', fn ($q) => $q->withoutGlobalScope('tenant')->whereNotNull('purchases.tenant_id')->where('purchases.tenant_id', $originalProduct->tenant_id))
+                ->count(),
             'sale_returns' => SaleReturnItem::where('product_id', $originalProduct->id)->count(),
             'purchase_returns' => PurchaseReturnItem::where('product_id', $originalProduct->id)->count(),
             'stock_movements' => StockMovement::where('product_id', $originalProduct->id)->count(),

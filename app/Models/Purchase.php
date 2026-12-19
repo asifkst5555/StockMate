@@ -175,6 +175,17 @@ class Purchase extends BaseModel implements HasMedia, JsonResourceful
 
     public function prepareAttributes(): array
     {
+        $returnCredit = 0.0;
+        if ($this->relationLoaded('paymentAllocations')) {
+            $returnCredit = round((float) $this->paymentAllocations
+                ->where('target_type', PurchasePaymentAllocation::TARGET_PURCHASE)
+                ->where('status', PurchasePaymentAllocation::STATUS_POSTED)
+                ->where('allocation_type', PurchasePaymentAllocation::TYPE_RETURN_CREDIT)
+                ->sum('amount'), 2);
+        }
+        $cashPaid = round((float) ($this->paid_amount ?? $this->partial_amount ?? 0), 2);
+        $dueAmount = round(max(0.0, (float) ($this->grand_total ?? 0) - $cashPaid - $returnCredit), 2);
+
         $fields = [
             'date' => $this->date,
             'supplier_id' => $this->supplier_id,
@@ -189,6 +200,8 @@ class Purchase extends BaseModel implements HasMedia, JsonResourceful
             'received_amount' => $this->received_amount,
             'paid_amount' => $this->paid_amount,
             'partial_amount' => $this->partial_amount,
+            'return_credit_amount' => $returnCredit,
+            'due_amount' => $dueAmount,
             'payment_type' => $this->payment_type,
             'payment_status' => $this->payment_status,
             'notes' => $this->notes,
@@ -215,6 +228,11 @@ class Purchase extends BaseModel implements HasMedia, JsonResourceful
     public function purchaseItems(): HasMany
     {
         return $this->hasMany(PurchaseItem::class, 'purchase_id', 'id');
+    }
+
+    public function paymentAllocations(): HasMany
+    {
+        return $this->hasMany(PurchasePaymentAllocation::class, 'purchase_id', 'id');
     }
 
     public function scopeSearch($query, $search = '')

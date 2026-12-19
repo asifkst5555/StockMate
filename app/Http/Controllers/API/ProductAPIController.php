@@ -666,7 +666,6 @@ class ProductAPIController extends AppBaseController
         $product = Product::whereKey($id)->firstOrFail();
 
         $linkedItemModels = [
-            PurchaseItem::class,
             SaleItem::class,
             \App\Models\PurchaseReturnItem::class,
             \App\Models\SaleReturnItem::class,
@@ -676,7 +675,10 @@ class ProductAPIController extends AppBaseController
             \App\Models\HoldItem::class,
             \App\Models\StockMovement::class,
         ];
-        $hasLinkedRecords = canDelete($linkedItemModels, 'product_id', $product->id);
+        $hasLinkedPurchases = PurchaseItem::where('product_id', $product->id)
+            ->whereHas('purchase', fn ($q) => $q->withoutGlobalScope('tenant')->whereNotNull('purchases.tenant_id')->where('purchases.tenant_id', $product->tenant_id))
+            ->exists();
+        $hasLinkedRecords = $hasLinkedPurchases || canDelete($linkedItemModels, 'product_id', $product->id);
         $hasActiveStock = \App\Models\ManageStock::where('product_id', $product->id)
             ->where('quantity', '>', 0)
             ->exists();

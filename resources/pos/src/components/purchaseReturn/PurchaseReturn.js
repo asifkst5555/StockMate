@@ -75,11 +75,12 @@ const PurchaseReturn = (props) => {
         frontSetting.value &&
         frontSetting.value.currency_symbol;
 
+    const safePurchaseReturn = Array.isArray(purchaseReturn) ? purchaseReturn : [];
+    const safeSuppliers = Array.isArray(suppliers) ? suppliers : [];
     const itemsValue =
         currencySymbol &&
-        purchaseReturn.length >= 0 &&
-        purchaseReturn.map((purchase) => {
-            const supplier = suppliers.filter(
+        safePurchaseReturn.map((purchase) => {
+            const supplier = safeSuppliers.filter(
                 (supplier) => supplier.id === purchase.attributes.supplier_id
             );
             const supplierName =

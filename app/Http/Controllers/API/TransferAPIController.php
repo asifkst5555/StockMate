@@ -143,14 +143,16 @@ class TransferAPIController extends AppBaseController
             $legacyStates = $this->transferRepository->inspectAndValidateLegacyState($transfer);
 
             $costingService = app(\App\Services\InventoryCostingService::class);
-            $costingService->reverseSourceLayers(Transfer::class, (int) $transfer->id);
 
             foreach ($transfer->transferItems as $transferItem) {
                 $state = $legacyStates[$transferItem->id];
-                $productCost = \App\Models\Product::withoutGlobalScope('tenant')
-                    ->whereKey($transferItem->product_id)
-                    ->value('product_cost');
-                $resolvedCost = $productCost !== null ? (float) $productCost : null;
+                $product = \App\Models\Product::withoutGlobalScope('tenant')->find($transferItem->product_id);
+                $resolvedCost = $this->transferRepository->resolveTransferFallbackCost(
+                    (int) $transfer->id,
+                    (int) $transfer->from_warehouse_id,
+                    (int) $transferItem->product_id,
+                    $product
+                );
 
                 $stockService->reconcileTransferItem(
                     (int) $transfer->from_warehouse_id,
@@ -165,20 +167,34 @@ class TransferAPIController extends AppBaseController
                     $transfer->reference_code
                 );
 
-                if ($state['source_active'] > 0) {
-                    $costingService->restoreLayer(
-                        (int) $transfer->from_warehouse_id,
-                        (int) $transferItem->product_id,
-                        (float) $state['source_active'],
-                        $resolvedCost,
-                        'transfer_delete_reversal',
+                if ($state['dest_active'] > 0) {
+                    $costingService->reduceOrReverseSourceLayer(
+                        Transfer::class,
                         (int) $transfer->id,
                         (int) $transferItem->id,
-                        now(),
+                        (int) $transfer->to_warehouse_id,
+                        (int) $transferItem->product_id,
+                        (float) $state['dest_active']
+                    );
+                }
+
+                if ($state['source_active'] > 0) {
+                    $costingService->restoreConsumedBatchSnapshots(
+                        'transfer_out_batch',
+                        'transfer_delete_reversal',
+                        (int) $transfer->from_warehouse_id,
+                        (int) $transferItem->product_id,
+                        (int) $transfer->id,
+                        (int) $transferItem->id,
+                        (float) $state['source_active'],
+                        $resolvedCost,
                         $transfer->tenant_id
                     );
                 }
             }
+
+            $costingService->reverseSourceLayers(Transfer::class, (int) $transfer->id);
+            $costingService->clearBatchSnapshots('transfer_out_batch', (int) $transfer->id);
 
             $this->transferRepository->delete($transfer->id);
 

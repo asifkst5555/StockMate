@@ -52,7 +52,14 @@ const Settings = (props) => {
         fetchCacheClear,
         stores,
         fetchStore,
+        allConfigData,
     } = props;
+
+    const hasPosEntitlementField =
+        allConfigData?.entitlements &&
+        Object.prototype.hasOwnProperty.call(allConfigData.entitlements, "pos_management")
+            ? allConfigData.entitlements.pos_management === true
+            : null;
 
     const titlePlaceholder = placeholderText("settings.title");
     const customerPlaceholder = placeholderText("settings.system-settings.select.default-customer.placeholder.label");
@@ -78,12 +85,17 @@ const Settings = (props) => {
 
     useEffect(() => {
         fetchSetting();
-        fetchAllCustomer();
         fetchAllWarehouses();
         if (typeof fetchStore === "function") {
             fetchStore(false);
         }
     }, []);
+
+    useEffect(() => {
+        if (hasPosEntitlementField === true) {
+            fetchAllCustomer();
+        }
+    }, [hasPosEntitlementField]);
 
     useEffect(() => {
         if (settings?.attributes) {
@@ -198,7 +210,7 @@ const Settings = (props) => {
 
     const handleValidation = () => {
         const nextErrors = {};
-        if (!settingValue.default_customer) {
+        if (hasPosEntitlementField !== false && !settingValue.default_customer) {
             nextErrors.default_customer = getFormattedMessage("sale.select.customer.validate.label");
         } else if (!settingValue.default_warehouse) {
             nextErrors.default_warehouse = getFormattedMessage("product.input.warehouse.validate.label");
@@ -209,10 +221,12 @@ const Settings = (props) => {
 
     const prepareFormData = (data) => {
         const formData = new FormData();
-        formData.append(
-            "default_customer",
-            data.default_customer?.value ? data.default_customer.value : data.default_customer
-        );
+        const defaultCustomerValue = data.default_customer?.value
+            ? data.default_customer.value
+            : data.default_customer;
+        if (defaultCustomerValue) {
+            formData.append("default_customer", defaultCustomerValue);
+        }
         formData.append(
             "default_warehouse",
             data.default_warehouse?.value ? data.default_warehouse.value : data.default_warehouse
@@ -373,18 +387,20 @@ const Settings = (props) => {
                     </div>
                     <Form onSubmit={onEdit}>
                         <div className="row g-3">
-                            <div className="col-lg-6">
-                                {settings?.attributes && settingValue.default_customer && (
-                                    <ReactSelect
-                                        title={getFormattedMessage("settings.system-settings.select.default-customer.label")}
-                                        placeholder={customerPlaceholder}
-                                        defaultValue={settingValue.default_customer}
-                                        data={customers}
-                                        onChange={onCustomerChange}
-                                        errors={errors.default_customer}
-                                    />
-                                )}
-                            </div>
+                            {hasPosEntitlementField !== false && (
+                                <div className="col-lg-6">
+                                    {settings?.attributes && settingValue.default_customer && (
+                                        <ReactSelect
+                                            title={getFormattedMessage("settings.system-settings.select.default-customer.label")}
+                                            placeholder={customerPlaceholder}
+                                            defaultValue={settingValue.default_customer}
+                                            data={customers}
+                                            onChange={onCustomerChange}
+                                            errors={errors.default_customer}
+                                        />
+                                    )}
+                                </div>
+                            )}
                             <div className="col-lg-6">
                                 {settings?.attributes && settingValue.default_warehouse && (
                                     <ReactSelect
@@ -494,6 +510,7 @@ const mapStateToProps = (state) => {
         settings,
         dateFormat,
         stores,
+        allConfigData,
     } = state;
     return {
         customers,
@@ -501,6 +518,7 @@ const mapStateToProps = (state) => {
         settings,
         dateFormat,
         stores,
+        allConfigData,
     };
 };
 

@@ -8,22 +8,15 @@ import { editPosSetting, fetchPosSetting } from '../../store/action/posSettingAc
 import { Modal, OverlayTrigger, Tooltip } from 'react-bootstrap';
 import { faQuestionCircle } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import {
+    ALLOWED_GRID_COLUMNS,
+    POS_DISPLAY_DEFAULTS,
+    parseBoolSetting,
+    parseGridColumns,
+} from '../../frontend/shared/posDisplaySettings';
 import './PosSetting.css';
 
-export const ALLOWED_GRID_COLUMNS = [2, 3, 4, 5, 6];
-
-export const POS_DISPLAY_DEFAULTS = {
-    pos_grid_columns: 6,
-    pos_show_product_image: true,
-    pos_show_product_name: true,
-    pos_show_product_price: true,
-    pos_show_stock_badge: true,
-    pos_show_sku: false,
-    pos_show_brand: true,
-    pos_show_category_filter: true,
-    pos_show_brand_filter: true,
-    pos_use_default_warehouse: true,
-};
+export { ALLOWED_GRID_COLUMNS, POS_DISPLAY_DEFAULTS };
 
 export const POS_PRODUCT_INFO_FIELDS = [
     { key: 'pos_show_product_image', label: 'Product Image' },
@@ -38,30 +31,6 @@ export const POS_FILTER_FIELDS = [
     { key: 'pos_show_category_filter', label: 'Category Filter' },
     { key: 'pos_show_brand_filter', label: 'Brand Filter' },
 ];
-
-const parseBoolSetting = (value, fallback) => {
-    if (value === undefined || value === null || value === '') {
-        return fallback;
-    }
-    if (typeof value === 'boolean') {
-        return value;
-    }
-    const normalized = String(value).trim().toLowerCase();
-    if (normalized === 'true' || normalized === '1') {
-        return true;
-    }
-    if (normalized === 'false' || normalized === '0') {
-        return false;
-    }
-    return fallback;
-};
-
-const parseGridColumns = (value) => {
-    const parsed = parseInt(value, 10);
-    return ALLOWED_GRID_COLUMNS.includes(parsed)
-        ? parsed
-        : POS_DISPLAY_DEFAULTS.pos_grid_columns;
-};
 
 const PosSetting = () => {
     const dispatch = useDispatch();

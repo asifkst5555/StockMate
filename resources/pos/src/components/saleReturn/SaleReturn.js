@@ -66,10 +66,10 @@ const SaleReturn = (props) => {
         navigate("/user/sale-return/detail/" + id);
     };
 
+    const safeSalesReturn = Array.isArray(salesReturn) ? salesReturn : [];
     const itemsValue =
         currencySymbol &&
-        salesReturn.length >= 0 &&
-        salesReturn.map((sale) => ({
+        safeSalesReturn.map((sale) => ({
             created_at: getFormattedDate(
                 sale.attributes.date,
                 allConfigData && allConfigData

@@ -163,40 +163,41 @@ class TransferRepository extends BaseRepository
             $qty = $stockService->assertPositiveQuantity($transferItem['quantity'] ?? null, 'Transfer quantity must be greater than zero.');
             $target = $this->targetQuantitiesForStatus($status, $qty);
 
+            $item = $this->calculationTransferItems($transferItem, $productModel);
+            $transferItemModel = new TransferItem($item);
+            $transfer->transferItems()->save($transferItemModel);
+
             $transferCost = $productModel->product_cost !== null ? (float) $productModel->product_cost : null;
             if ($target['source'] > 0) {
                 $consumed = $costingService->consumeFifo((int) $transfer->from_warehouse_id, $pid, (float) $target['source']);
                 if ($consumed['unit_cost'] !== null) {
                     $transferCost = (float) $consumed['unit_cost'];
                 }
+                $costingService->recordConsumedBatchSnapshots(
+                    'transfer_out_batch',
+                    (int) $transfer->from_warehouse_id,
+                    $pid,
+                    (int) $transfer->id,
+                    (int) $transferItemModel->id,
+                    $consumed['allocations'] ?? [],
+                    $transferCost,
+                    (float) $target['source'],
+                    $transfer->date ?? now(),
+                    $transfer->tenant_id
+                );
                 if ($target['dest'] > 0) {
-                    if (! empty($consumed['allocations'])) {
-                        foreach ($consumed['allocations'] as $alloc) {
-                            $costingService->restoreLayer(
-                                (int) $transfer->to_warehouse_id,
-                                $pid,
-                                (float) $alloc['quantity'],
-                                (float) $alloc['unit_cost'],
-                                Transfer::class,
-                                (int) $transfer->id,
-                                null,
-                                $transfer->date ?? now(),
-                                $transfer->tenant_id
-                            );
-                        }
-                    } else {
-                        $costingService->restoreLayer(
-                            (int) $transfer->to_warehouse_id,
-                            $pid,
-                            (float) $target['dest'],
-                            $transferCost,
-                            Transfer::class,
-                            (int) $transfer->id,
-                            null,
-                            $transfer->date ?? now(),
-                            $transfer->tenant_id
-                        );
-                    }
+                    $costingService->creditLayersFromConsumedSnapshots(
+                        'transfer_out_batch',
+                        Transfer::class,
+                        (int) $transfer->to_warehouse_id,
+                        $pid,
+                        (int) $transfer->id,
+                        (int) $transferItemModel->id,
+                        (float) $target['dest'],
+                        $transferCost,
+                        $transfer->date ?? now(),
+                        $transfer->tenant_id
+                    );
                 }
             }
 
@@ -212,10 +213,6 @@ class TransferRepository extends BaseRepository
                 $transferCost,
                 $transfer->reference_code
             );
-
-            $item = $this->calculationTransferItems($transferItem, $productModel);
-            $transferItemModel = new TransferItem($item);
-            $transfer->transferItems()->save($transferItemModel);
         }
 
         return $this->applyServerHeaderTotals($transfer, $input);
@@ -395,45 +392,54 @@ class TransferRepository extends BaseRepository
             $transferItemOldIds = $existingItemsById->keys()->map(fn ($v) => (int) $v)->all();
             $removeItemIds = array_values(array_diff($transferItemOldIds, $keptItemIds));
 
-            // 1. Reverse removed items first (using actual recorded movement state)
+            // 1. Reverse removed items first (using actual recorded movement state & exact batch snapshots)
             if (! empty($removeItemIds)) {
                 foreach ($removeItemIds as $removeItemId) {
                     /** @var TransferItem $oldTransferItem */
                     $oldTransferItem = $existingItemsById->get($removeItemId);
                     $state = $legacyStates[$oldTransferItem->id];
-                    $prod = $productsById[(int) $oldTransferItem->product_id]
-                        ?? Product::withoutGlobalScope('tenant')->find((int) $oldTransferItem->product_id);
-                    $prodCost = $prod && $prod->product_cost !== null ? (float) $prod->product_cost : null;
+                    $pid = (int) $oldTransferItem->product_id;
+                    $prod = $productsById[$pid] ?? Product::withoutGlobalScope('tenant')->find($pid);
+                    $fallbackCost = $this->resolveTransferFallbackCost((int) $transfer->id, $fromWhId, $pid, $prod);
 
                     $stockService->reconcileTransferItem(
                         $fromWhId,
                         $toWhId,
-                        (int) $oldTransferItem->product_id,
+                        $pid,
                         $state['source_active'],
                         $state['dest_active'],
                         0.0,
                         0.0,
                         (int) $transfer->id,
-                        $prodCost,
+                        $fallbackCost,
                         $transfer->reference_code
                     );
 
                     if ($state['dest_active'] > 0) {
-                        $costingService->consumeFifo($toWhId, (int) $oldTransferItem->product_id, (float) $state['dest_active']);
-                    }
-                    if ($state['source_active'] > 0) {
-                        $costingService->restoreLayer(
-                            $fromWhId,
-                            (int) $oldTransferItem->product_id,
-                            (float) $state['source_active'],
-                            $prodCost,
-                            'transfer_reversal_in',
+                        $costingService->reduceOrReverseSourceLayer(
+                            Transfer::class,
                             (int) $transfer->id,
                             (int) $oldTransferItem->id,
-                            now(),
+                            $toWhId,
+                            $pid,
+                            (float) $state['dest_active']
+                        );
+                        $costingService->reverseSourceLayers(Transfer::class, (int) $transfer->id, (int) $oldTransferItem->id);
+                    }
+                    if ($state['source_active'] > 0) {
+                        $costingService->restoreConsumedBatchSnapshots(
+                            'transfer_out_batch',
+                            'transfer_reversal_in',
+                            $fromWhId,
+                            $pid,
+                            (int) $transfer->id,
+                            (int) $oldTransferItem->id,
+                            (float) $state['source_active'],
+                            $fallbackCost,
                             $transfer->tenant_id
                         );
                     }
+                    $costingService->clearBatchSnapshots('transfer_out_batch', (int) $transfer->id, (int) $oldTransferItem->id);
                 }
 
                 $transfer->transferItems()->whereIn('id', $removeItemIds)->delete();
@@ -456,7 +462,76 @@ class TransferRepository extends BaseRepository
 
                 $calculated = $this->calculationTransferItems($transferItem, $productModel, $existingItem);
 
-                $prodCost = $productModel->product_cost !== null ? (float) $productModel->product_cost : null;
+                $fallbackCost = $this->resolveTransferFallbackCost((int) $transfer->id, $fromWhId, $pid, $productModel);
+
+                // First adjust destination layers if dest_active is decreasing
+                if (($state['dest_active'] - $target['dest']) > 1e-6) {
+                    $costingService->reduceOrReverseSourceLayer(
+                        Transfer::class,
+                        (int) $transfer->id,
+                        (int) $existingItem->id,
+                        $toWhId,
+                        $pid,
+                        round($state['dest_active'] - $target['dest'], 6)
+                    );
+                    if ($target['dest'] <= 1e-6) {
+                        $costingService->reverseSourceLayers(Transfer::class, (int) $transfer->id, (int) $existingItem->id);
+                    }
+                }
+
+                // Consume additional source FIFO if source is increasing (and append batch snapshots)
+                $movementCost = $fallbackCost;
+                if (($target['source'] - $state['source_active']) > 1e-6) {
+                    $extraSource = round($target['source'] - $state['source_active'], 6);
+                    $consumed = $costingService->consumeFifo($fromWhId, $pid, $extraSource);
+                    if ($consumed['unit_cost'] !== null) {
+                        $movementCost = (float) $consumed['unit_cost'];
+                    }
+                    $costingService->recordConsumedBatchSnapshots(
+                        'transfer_out_batch',
+                        $fromWhId,
+                        $pid,
+                        (int) $transfer->id,
+                        (int) $existingItem->id,
+                        $consumed['allocations'] ?? [],
+                        $movementCost,
+                        $extraSource,
+                        $transfer->date ?? now(),
+                        $transfer->tenant_id
+                    );
+                }
+
+                // Credit destination layers from exact source batch snapshots when dest is increasing
+                if (($target['dest'] - $state['dest_active']) > 1e-6) {
+                    $costingService->creditLayersFromConsumedSnapshots(
+                        'transfer_out_batch',
+                        Transfer::class,
+                        $toWhId,
+                        $pid,
+                        (int) $transfer->id,
+                        (int) $existingItem->id,
+                        round($target['dest'] - $state['dest_active'], 6),
+                        $movementCost,
+                        $transfer->date ?? now(),
+                        $transfer->tenant_id
+                    );
+                }
+
+                // Restore exact source batch snapshots if source is decreasing (e.g. SENT/COMPLETED -> PENDING or qty reduction)
+                if (($state['source_active'] - $target['source']) > 1e-6) {
+                    $costingService->restoreConsumedBatchSnapshots(
+                        'transfer_out_batch',
+                        'transfer_reversal_in',
+                        $fromWhId,
+                        $pid,
+                        (int) $transfer->id,
+                        (int) $existingItem->id,
+                        round($state['source_active'] - $target['source'], 6),
+                        $fallbackCost,
+                        $transfer->tenant_id
+                    );
+                }
+
                 $stockService->reconcileTransferItem(
                     $fromWhId,
                     $toWhId,
@@ -466,26 +541,9 @@ class TransferRepository extends BaseRepository
                     $target['source'],
                     $target['dest'],
                     (int) $transfer->id,
-                    $prodCost,
+                    $movementCost,
                     $transfer->reference_code
                 );
-
-                if (($state['dest_active'] - $target['dest']) > 1e-6) {
-                    $costingService->consumeFifo($toWhId, $pid, round($state['dest_active'] - $target['dest'], 6));
-                }
-                $consumedUnitCost = $prodCost;
-                if (($target['source'] - $state['source_active']) > 1e-6) {
-                    $consumed = $costingService->consumeFifo($fromWhId, $pid, round($target['source'] - $state['source_active'], 6));
-                    if ($consumed['unit_cost'] !== null) {
-                        $consumedUnitCost = (float) $consumed['unit_cost'];
-                    }
-                }
-                if (($state['source_active'] - $target['source']) > 1e-6) {
-                    $costingService->restoreLayer($fromWhId, $pid, round($state['source_active'] - $target['source'], 6), $prodCost, 'transfer_reversal_in', (int) $transfer->id, (int) $existingItem->id, now(), $transfer->tenant_id);
-                }
-                if (($target['dest'] - $state['dest_active']) > 1e-6) {
-                    $costingService->restoreLayer($toWhId, $pid, round($target['dest'] - $state['dest_active'], 6), $consumedUnitCost, Transfer::class, (int) $transfer->id, (int) $existingItem->id, $transfer->date ?? now(), $transfer->tenant_id);
-                }
 
                 unset($calculated['transfer_item_id']);
                 $existingItem->update($calculated);
@@ -505,6 +563,44 @@ class TransferRepository extends BaseRepository
                 $calculated = $this->calculationTransferItems($transferItem, $productModel);
 
                 $prodCost = $productModel->product_cost !== null ? (float) $productModel->product_cost : null;
+                unset($calculated['transfer_item_id']);
+                $transferItemModel = new TransferItem($calculated);
+                $transfer->transferItems()->save($transferItemModel);
+
+                $transferCost = $prodCost;
+                if ($target['source'] > 0) {
+                    $consumed = $costingService->consumeFifo($fromWhId, $pid, (float) $target['source']);
+                    if ($consumed['unit_cost'] !== null) {
+                        $transferCost = (float) $consumed['unit_cost'];
+                    }
+                    $costingService->recordConsumedBatchSnapshots(
+                        'transfer_out_batch',
+                        $fromWhId,
+                        $pid,
+                        (int) $transfer->id,
+                        (int) $transferItemModel->id,
+                        $consumed['allocations'] ?? [],
+                        $transferCost,
+                        (float) $target['source'],
+                        $transfer->date ?? now(),
+                        $transfer->tenant_id
+                    );
+                    if ($target['dest'] > 0) {
+                        $costingService->creditLayersFromConsumedSnapshots(
+                            'transfer_out_batch',
+                            Transfer::class,
+                            $toWhId,
+                            $pid,
+                            (int) $transfer->id,
+                            (int) $transferItemModel->id,
+                            (float) $target['dest'],
+                            $transferCost,
+                            $transfer->date ?? now(),
+                            $transfer->tenant_id
+                        );
+                    }
+                }
+
                 $stockService->reconcileTransferItem(
                     $fromWhId,
                     $toWhId,
@@ -514,24 +610,14 @@ class TransferRepository extends BaseRepository
                     $target['source'],
                     $target['dest'],
                     (int) $transfer->id,
-                    $prodCost,
+                    $transferCost,
                     $transfer->reference_code
                 );
-
-                unset($calculated['transfer_item_id']);
-                $transferItemModel = new TransferItem($calculated);
-                $transfer->transferItems()->save($transferItemModel);
-
-                if ($target['source'] > 0) {
-                    $consumed = $costingService->consumeFifo($fromWhId, $pid, (float) $target['source']);
-                    $transferCost = $consumed['unit_cost'] ?? $prodCost;
-                    if ($target['dest'] > 0) {
-                        $costingService->restoreLayer($toWhId, $pid, (float) $target['dest'], $transferCost, Transfer::class, (int) $transfer->id, (int) $transferItemModel->id, $transfer->date ?? now(), $transfer->tenant_id);
-                    }
-                }
             }
 
             $transfer = $this->updateTransferCalculation($input, $transfer);
+
+            \App\Services\ProfitCalculationService::invalidateCacheForTenant($transfer->tenant_id ? (string) $transfer->tenant_id : null);
 
             DB::commit();
 
@@ -543,6 +629,31 @@ class TransferRepository extends BaseRepository
             DB::rollBack();
             throw new UnprocessableEntityHttpException($e->getMessage());
         }
+    }
+
+    /**
+     * Resolve legacy fallback cost from recorded transfer_out StockMovement before falling back to product_cost.
+     */
+    public function resolveTransferFallbackCost(int $transferId, int $fromWarehouseId, int $productId, ?Product $product = null): ?float
+    {
+        $movementCost = StockMovement::withoutGlobalScope('tenant')
+            ->where('reference_type', Transfer::class)
+            ->where('reference_id', $transferId)
+            ->where('warehouse_id', $fromWarehouseId)
+            ->where('product_id', $productId)
+            ->where('type', 'transfer_out')
+            ->orderByDesc('id')
+            ->value('unit_cost');
+
+        if ($movementCost !== null) {
+            return (float) $movementCost;
+        }
+
+        if ($product && $product->product_cost !== null) {
+            return (float) $product->product_cost;
+        }
+
+        return null;
     }
 
     /**

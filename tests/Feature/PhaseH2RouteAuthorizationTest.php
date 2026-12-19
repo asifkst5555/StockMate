@@ -259,6 +259,7 @@ class PhaseH2RouteAuthorizationTest extends TestCase
 
         $this->actingAs($user, 'sanctum');
 
+        $this->getJson('/api/customers')->assertStatus(403);
         $this->postJson('/api/customers', [])->assertStatus(403);
         $this->postJson('/api/import-customers', [])->assertStatus(403);
         $this->getJson('/api/sales')->assertStatus(403);
@@ -275,6 +276,7 @@ class PhaseH2RouteAuthorizationTest extends TestCase
 
         $this->actingAs($user, 'sanctum');
 
+        $this->getJson('/api/suppliers')->assertStatus(403);
         $this->postJson('/api/suppliers', [])->assertStatus(403);
         $this->getJson('/api/purchases')->assertStatus(403);
         $this->getJson('/api/purchases-return')->assertStatus(403);
@@ -309,11 +311,13 @@ class PhaseH2RouteAuthorizationTest extends TestCase
 
         $this->actingAs($user, 'sanctum');
 
+        $this->getJson('/api/customers')->assertStatus(403);
         $this->postJson('/api/customers', [])->assertStatus(403);
         $this->postJson('/api/import-customers', [])->assertStatus(403);
         $this->getJson('/api/sales')->assertStatus(403);
         $this->getJson('/api/quotations')->assertStatus(403);
         $this->getJson('/api/sales-return')->assertStatus(403);
+        $this->getJson('/api/suppliers')->assertStatus(403);
         $this->postJson('/api/suppliers', [])->assertStatus(403);
         $this->getJson('/api/purchases')->assertStatus(403);
         $this->getJson('/api/purchases-return')->assertStatus(403);

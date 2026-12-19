@@ -59,6 +59,7 @@ import { fetchAllCustomer } from "../../store/action/customerAction.js";
 import { fetchAllWarehouses } from "../../store/action/warehouseAction.js";
 import { fetchAllProductCategories } from "../../store/action/productCategoryAction.js";
 import { fetchAllBrands } from "../../store/action/brandsAction.js";
+import { resolvePosDisplayOptions } from "../shared/posDisplaySettings";
 import "./pos-redesign.css";
 
 const PosMainPage = (props) => {
@@ -134,6 +135,19 @@ const PosMainPage = (props) => {
     const { closeRegisterDetails } = useSelector((state) => state);
     const dispatch = useDispatch();
     const navigate = useNavigate();
+    const displayOptions = resolvePosDisplayOptions(settings);
+
+    useEffect(() => {
+        if (!displayOptions.showCategoryFilter && categoryId !== undefined) {
+            setCategoryId(undefined);
+        }
+    }, [displayOptions.showCategoryFilter, categoryId]);
+
+    useEffect(() => {
+        if (!displayOptions.showBrandFilter && brandId !== undefined) {
+            setBrandId(undefined);
+        }
+    }, [displayOptions.showBrandFilter, brandId]);
 
     //total Qty on cart item
     const localCart = updateProducts.map((updateQty) =>
@@ -969,29 +983,37 @@ const PosMainPage = (props) => {
             </header>
 
             {/* THREE-COLUMN DESKTOP WORKSPACE: LEFT CATEGORY | CENTER CATALOG | RIGHT CART */}
-            <div className="pos-workspace">
+            <div
+                className={`pos-workspace ${
+                    !displayOptions.showCategoryFilter ? "pos-workspace--no-category" : ""
+                }`}
+            >
                 {/* B. LEFT CATEGORY SIDEBAR */}
-                <div className="pos-panel pos-left-category" data-testid="pos-category-column">
-                    <Category
-                        variant="sidebar"
-                        setCategory={setCategory}
-                        brandId={brandId}
-                        selectedOption={selectedOption}
-                    />
-                </div>
+                {displayOptions.showCategoryFilter && (
+                    <div className="pos-panel pos-left-category" data-testid="pos-category-column">
+                        <Category
+                            variant="sidebar"
+                            setCategory={setCategory}
+                            brandId={brandId}
+                            selectedOption={selectedOption}
+                        />
+                    </div>
+                )}
 
                 {/* C. CENTER PRODUCT CATALOG */}
                 <div
                     className="pos-panel pos-catalog-panel right-content"
                     data-testid="pos-catalog-column"
                 >
-                    <div className="pos-catalog-panel__brands">
-                        <Brands
-                            categoryId={categoryId}
-                            setBrand={setBrand}
-                            selectedOption={selectedOption}
-                        />
-                    </div>
+                    {displayOptions.showBrandFilter && (
+                        <div className="pos-catalog-panel__brands">
+                            <Brands
+                                categoryId={categoryId}
+                                setBrand={setBrand}
+                                selectedOption={selectedOption}
+                            />
+                        </div>
+                    )}
                     <Product
                         cartProducts={updateProducts}
                         updateCart={addToCarts}
@@ -1063,9 +1085,19 @@ const PosMainPage = (props) => {
                                     <tr>
                                         <td
                                             colSpan={4}
-                                            className="custom-text-center text-gray-900 fw-bold py-5"
+                                            className="custom-text-center pos-empty-cart"
                                         >
-                                            {getFormattedMessage("sale.product.table.no-data.label")}
+                                            <div className="pos-empty-cart__content">
+                                                <div className="pos-empty-cart__icon" aria-hidden="true">
+                                                    <i className="bi bi-cart3" />
+                                                </div>
+                                                <div className="pos-empty-cart__title">
+                                                    {getFormattedMessage("sale.product.table.no-data.label")}
+                                                </div>
+                                                <div className="pos-empty-cart__subtitle">
+                                                    Select a product or scan a barcode to start an order.
+                                                </div>
+                                            </div>
                                         </td>
                                     </tr>
                                 )}

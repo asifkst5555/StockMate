@@ -514,7 +514,7 @@ const PurchaseDetails = (props) => {
                                                                     .value
                                                                     .currency_symbol,
                                                             purchaseDetails &&
-                                                                (purchaseDetails.payment_status == 1 ? purchaseDetails.grand_total : purchaseDetails.partial_amount)
+                                                                (purchaseDetails.paid_amount ?? purchaseDetails.partial_amount ?? (purchaseDetails.payment_status == 1 ? purchaseDetails.grand_total : 0))
                                                         )}
                                                     </td>
                                                 </tr>}
@@ -536,6 +536,31 @@ const PurchaseDetails = (props) => {
                                                         )}
                                                     </td>
                                                 </tr>
+                                                {Number(purchaseDetails?.payment_summary?.return_credit || 0) > 0.009 ? (
+                                                    <tr>
+                                                        <td className="py-3 text-info">Return Credit Applied</td>
+                                                        <td className="py-3 text-info">
+                                                            {currencySymbolHandling(
+                                                                allConfigData,
+                                                                frontSetting.value && frontSetting.value.currency_symbol,
+                                                                Number(purchaseDetails.payment_summary.return_credit)
+                                                            )}
+                                                        </td>
+                                                    </tr>
+                                                ) : null}
+                                                {purchaseDetails?.supplier_id ? (
+                                                    <tr>
+                                                        <td className="py-3 text-muted">Due / Settlement</td>
+                                                        <td className="py-3">
+                                                            {currencySymbolHandling(
+                                                                allConfigData,
+                                                                frontSetting.value && frontSetting.value.currency_symbol,
+                                                                purchaseDetails?.payment_summary?.due_amount ??
+                                                                    Math.max(0, Number(purchaseDetails.grand_total || 0) - Number(purchaseDetails.paid_amount ?? purchaseDetails.partial_amount ?? 0))
+                                                            )}
+                                                        </td>
+                                                    </tr>
+                                                ) : null}
                                             </tbody>
                                         </table>
                                     </div>

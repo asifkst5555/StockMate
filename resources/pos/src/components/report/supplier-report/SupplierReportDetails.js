@@ -3,7 +3,7 @@ import { Row, Tab, Tabs } from 'react-bootstrap';
 import MasterLayout from '../../MasterLayout';
 import TabTitle from '../../../shared/tab-title/TabTitle';
 import { getFormattedMessage, placeholderText } from '../../../shared/sharedMethod';
-import { useParams } from 'react-router-dom';
+import { useParams, useNavigate } from 'react-router-dom';
 import PurchaseTab from "./supplier-tab/PurchaseTabs";
 import PurchaseReturnTabs from "./supplier-tab/PurchaseReturnTabs";
 import HeaderTitle from '../../header/HeaderTitle';
@@ -18,20 +18,28 @@ import DocumentActionMenu from "../../../shared/documents/DocumentActionMenu";
 const SupplierReportDetails = () => {
     const [ key, setKey ] = useState( 'purchase' );
     const { id } = useParams();
+    const navigate = useNavigate();
     const dispatch = useDispatch()
     const { supplierReportWidgetData, frontSetting, allConfigData } = useSelector( state => state )
     const currencySymbol = frontSetting && frontSetting.value && frontSetting.value.currency_symbol
 
     useEffect( () => {
         id && dispatch( fetchSupplierReportWidget( id ) )
-    }, [] )
+    }, [ id ] )
 
     return (
         <MasterLayout>
             <TopProgressBar />
             <HeaderTitle title={getFormattedMessage( 'supplier.report.details.title' )} to='/user/report/suppliers' />
             <TabTitle title={placeholderText( 'supplier.report.details.title' )} />
-            <div className="d-flex justify-content-end mb-3">
+            <div className="d-flex flex-wrap justify-content-end gap-2 mb-3">
+                <button
+                    type="button"
+                    className="btn btn-outline-primary btn-sm"
+                    onClick={() => navigate(`/user/suppliers/${id}/ledger`)}
+                >
+                    Open Supplier Ledger
+                </button>
                 <DocumentActionMenu
                     documentType="report"
                     allowThermal={false}
@@ -66,12 +74,12 @@ const SupplierReportDetails = () => {
                 <Widget title={getFormattedMessage( 'purchases.title' )}
                     className='bg-success' iconClass='bg-green-300'
                     icon={<FontAwesomeIcon icon={faCartPlus} className='fs-1-xl text-white' />} currency={''}
-                    value={supplierReportWidgetData?.purchases_count ? parseFloat( supplierReportWidgetData?.purchases_count ).toFixed( 2 ) : '0.00'} />
+                    value={String( parseInt( supplierReportWidgetData?.purchases_count ?? 0, 10 ) || 0 )} />
                 <Widget title={getFormattedMessage( 'dashboard.purchaseReturn.title' )}
                     className='bg-warning' iconClass='bg-yellow-300'
                     icon={<FontAwesomeIcon icon={faArrowLeft} className='fs-1-xl text-white' />}
                     currency={''}
-                    value={supplierReportWidgetData?.purchases_returns_count ? parseFloat( supplierReportWidgetData?.purchases_returns_count ).toFixed( 2 ) : '0.00'} />
+                    value={String( parseInt( supplierReportWidgetData?.purchases_returns_count ?? 0, 10 ) || 0 )} />
                 <Widget title={getFormattedMessage( 'purchases.total.amount.title' )}
                     className='bg-info' iconClass='bg-blue-300'
                     icon={<FontAwesomeIcon icon={faArrowRight} className='fs-1-xl text-white' />}
@@ -83,6 +91,36 @@ const SupplierReportDetails = () => {
                     currency={currencySymbol}
                     value={supplierReportWidgetData?.purchases_returns_total_amount ? parseFloat( supplierReportWidgetData?.purchases_returns_total_amount ).toFixed( 2 ) : '0.00'} />
             </Row>
+            <div className="card mt-4 mb-2">
+                <div className="card-body py-3">
+                    <div className="row g-3 text-center">
+                        <div className="col-6 col-md-2">
+                            <div className="text-muted small">Opening Balance</div>
+                            <div className="fw-bold">{currencySymbol}{parseFloat(supplierReportWidgetData?.opening_balance || 0).toFixed(2)}</div>
+                        </div>
+                        <div className="col-6 col-md-2">
+                            <div className="text-muted small">Cash Paid</div>
+                            <div className="fw-bold text-success">{currencySymbol}{parseFloat(supplierReportWidgetData?.total_paid_amount || 0).toFixed(2)}</div>
+                        </div>
+                        <div className="col-6 col-md-2">
+                            <div className="text-muted small">Cash Refunded</div>
+                            <div className="fw-bold text-info">{currencySymbol}{parseFloat(supplierReportWidgetData?.total_refunded_amount || 0).toFixed(2)}</div>
+                        </div>
+                        <div className="col-6 col-md-2">
+                            <div className="text-muted small">Advance Credit</div>
+                            <div className="fw-bold text-primary">{currencySymbol}{parseFloat(supplierReportWidgetData?.advance_credit || 0).toFixed(2)}</div>
+                        </div>
+                        <div className="col-6 col-md-2">
+                            <div className="text-muted small">Open PO Due</div>
+                            <div className="fw-bold text-warning">{currencySymbol}{parseFloat(supplierReportWidgetData?.total_due_amount || 0).toFixed(2)}</div>
+                        </div>
+                        <div className="col-6 col-md-2">
+                            <div className="text-muted small">Statement Balance</div>
+                            <div className="fw-bold">{currencySymbol}{parseFloat(supplierReportWidgetData?.statement_balance || 0).toFixed(2)}</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
             <Tabs defaultActiveKey='purchase' id='uncontrolled-tab-example' onSelect={( k ) => setKey( k )}
                 className='mt-7 mb-5'>
                 <Tab eventKey='purchase' title={getFormattedMessage( 'purchase.title' )}

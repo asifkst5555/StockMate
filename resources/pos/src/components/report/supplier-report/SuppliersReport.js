@@ -110,31 +110,39 @@ const SuppliersReport = (props) => {
             ignoreRowClick: true,
             allowOverflow: true,
             button: true,
-            width: "150px",
+            width: "210px",
             style: {
                 justifyContent: "start",
             },
-            cell: (row) => 
-                row.purchase > 0 ? (
-                    <>
-                        <button
-                            className="btn btn-sm btn-primary me-3"
-                            variant="primary"
-                            onClick={() => onPdfClick(row)}
-                        >
-                            <FontAwesomeIcon icon={faFilePdf} />
-                        </button>
-                        <button
-                            className="btn btn-sm btn-primary"
-                            variant="primary"
-                            onClick={() => onReportsClick(row)}
-                        >
-                            {getFormattedMessage("reports.title")}
-                        </button>
-                    </>
-                ) : (
-                    <span className="text-center w-50">-</span>
-                ),
+            cell: (row) => (
+                <div className="d-flex align-items-center gap-2">
+                    <button
+                        type="button"
+                        className="btn btn-sm btn-outline-primary"
+                        onClick={() => navigate("/user/suppliers/" + row.id + "/ledger")}
+                    >
+                        Ledger
+                    </button>
+                    {row.purchase > 0 ? (
+                        <>
+                            <button
+                                className="btn btn-sm btn-primary"
+                                variant="primary"
+                                onClick={() => onPdfClick(row)}
+                            >
+                                <FontAwesomeIcon icon={faFilePdf} />
+                            </button>
+                            <button
+                                className="btn btn-sm btn-primary"
+                                variant="primary"
+                                onClick={() => onReportsClick(row)}
+                            >
+                                {getFormattedMessage("reports.title")}
+                            </button>
+                        </>
+                    ) : null}
+                </div>
+            ),
         },
     ];
 

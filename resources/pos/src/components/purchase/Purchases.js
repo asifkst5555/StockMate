@@ -16,7 +16,7 @@ import {
 } from "../../shared/sharedMethod";
 import { getFormattedMessage } from "../../shared/sharedMethod";
 import { purchasePdfAction } from "../../store/action/purchasePdfAction";
-import ShowPayment from "../../shared/showPayment/ShowPayment";
+import PurchasePaymentModal from "./PurchasePaymentModal";
 import TopProgressBar from "../../shared/components/loaders/TopProgressBar";
 import { useNavigate } from "react-router";
 import { Permissions } from "../../constants";
@@ -39,6 +39,8 @@ const Product = (props) => {
     const [deleteModel, setDeleteModel] = useState(false);
     const [isDelete, setIsDelete] = useState(null);
     const [isShowPaymentModel, setIsShowPaymentModel] = useState(false);
+    const [selectedPurchaseRow, setSelectedPurchaseRow] = useState(null);
+    const [lastFilter, setLastFilter] = useState({});
     const currencySymbol =
         frontSetting &&
         frontSetting.value &&
@@ -55,6 +57,7 @@ const Product = (props) => {
     };
 
     const onChange = (filter) => {
+        setLastFilter(filter || {});
         fetchPurchases(filter, true);
     };
 
@@ -67,8 +70,21 @@ const Product = (props) => {
         navigate("/user/purchases/detail/" + ProductId);
     };
 
-    const onShowPaymentClick = () => {
-        setIsShowPaymentModel(!isShowPaymentModel);
+    const onShowPaymentClick = (item = null) => {
+        if (item && item.id) {
+            setSelectedPurchaseRow(item);
+            setIsShowPaymentModel(true);
+            return;
+        }
+        setIsShowPaymentModel(false);
+        setSelectedPurchaseRow(null);
+    };
+
+    const onCreatePaymentClick = (item = null) => {
+        if (item && item.id) {
+            setSelectedPurchaseRow(item);
+            setIsShowPaymentModel(true);
+        }
     };
 
     //onClick pdf function
@@ -76,32 +92,46 @@ const Product = (props) => {
         purchasePdfAction(id);
     };
 
+    const normalizedPaymentMethods = Array.isArray(paymentMethods)
+        ? paymentMethods
+        : Array.isArray(paymentMethods?.data)
+        ? paymentMethods.data
+        : [];
+
     const itemsValue =
-        currencySymbol &&
-        paymentMethods.length >=0 &&
-        purchases.length >= 0 &&
+        Array.isArray(purchases) &&
         purchases.map((purchase) => {
             let paid = 0;
             let due = 0;
             let partial = 0;
 
             const status = purchase.attributes.payment_status == null ? 2 : purchase.attributes.payment_status;
+            const returnCredit = Number(purchase.attributes.return_credit_amount ?? 0);
+            const hasExplicitCashPaid = purchase.attributes.paid_amount != null || purchase.attributes.partial_amount != null;
+            const recordedPaid = Number(purchase.attributes.paid_amount ?? purchase.attributes.partial_amount ?? 0);
 
             if (status == 1) {
-                paid = purchase.attributes.grand_total;
-                due = 0;
+                paid = hasExplicitCashPaid ? recordedPaid : Math.max(0, Number(purchase.attributes.grand_total || 0) - returnCredit);
+                due = purchase.attributes.due_amount != null
+                    ? Number(purchase.attributes.due_amount)
+                    : Math.max(0, Number(purchase.attributes.grand_total || 0) - paid - returnCredit);
                 partial = 0;
             } else if (status == 2) {
                 paid = 0;
-                due = purchase.attributes.grand_total;
+                due = purchase.attributes.due_amount != null
+                    ? Number(purchase.attributes.due_amount)
+                    : Number(purchase.attributes.grand_total || 0);
                 partial = 0;
             } else if (status == 3) {
-                partial = purchase.attributes.partial_amount ?? purchase.attributes.paid_amount ?? 0;
+                partial = recordedPaid;
                 paid = partial;
-                due = purchase.attributes.grand_total - partial;
+                due = purchase.attributes.due_amount != null
+                    ? Number(purchase.attributes.due_amount)
+                    : Math.max(0, Number(purchase.attributes.grand_total || 0) - partial - returnCredit);
             }
             return {
                 reference_code: purchase.attributes.reference_code,
+                supplier_id: purchase.attributes.supplier_id,
                 supplier: purchase.attributes.supplier_name,
                 warehouse: purchase.attributes.warehouse_name,
                 status: purchase.attributes.status,
@@ -111,7 +141,7 @@ const Product = (props) => {
                 payment_type: purchase.attributes.payment_type,
                 payment_type_name: {
                     value: purchase.attributes.payment_type,
-                    label: paymentMethodName(paymentMethods, purchases && purchase.attributes)
+                    label: paymentMethodName(normalizedPaymentMethods, purchases && purchase.attributes)
                 },
                 date: getFormattedDate(
                     purchase.attributes.date,
@@ -119,7 +149,7 @@ const Product = (props) => {
                 ),
                 time: moment(purchase.attributes.created_at).format("LT"),
                 grand_total: purchase.attributes.grand_total,
-                currency: currencySymbol,
+                currency: currencySymbol || "",
                 id: purchase.id,
                 is_return: purchase.attributes.is_return,
             };
@@ -153,14 +183,14 @@ const Product = (props) => {
                 due: sumField("due"),
                 id: "totalRows",
                 payment: "",
-                currency: currencySymbol,
+                currency: currencySymbol || "",
             };
             const newItemValue =
                 itemsValue.length && newObject && itemsValue.concat(newObject);
             const latestArray = newItemValue && newItemValue.map((item) => item);
             newItemValue && newItemValue.length && setTableArray(latestArray);
         }
-    }, [purchases]);
+    }, [purchases, currencySymbol, paymentMethods, allConfigData]);
 
     useEffect(() => {
         if (purchases.length === 0) {
@@ -410,7 +440,10 @@ const Product = (props) => {
                         isViewIcon={getPermission(allConfigData?.permissions, Permissions.VIEW_PURCHASES)}
                         onPdfClick={onPdfClick}
                         goToDetailScreen={goToDetailScreen}
+                        isPaymentShow={true}
                         onShowPaymentClick={onShowPaymentClick}
+                        isCreatePayment={getPermission(allConfigData?.permissions, Permissions.CREATE_PURCHASES) || getPermission(allConfigData?.permissions, Permissions.EDIT_PURCHASES)}
+                        onCreatePaymentClick={onCreatePaymentClick}
                         title={getFormattedMessage("purchase.title")}
                         isCreatePurchaseReturn={getPermission(allConfigData?.permissions, Permissions.EDIT_PURCHASE_RETURN) || getPermission(allConfigData?.permissions, Permissions.CREATE_PURCHASE_RETURN)}
                         onCreatePurchaseReturnClick={onCreatePurchaseReturnClick}
@@ -449,9 +482,12 @@ const Product = (props) => {
                 deleteModel={deleteModel}
                 onDelete={isDelete}
             />
-            <ShowPayment
-                onShowPaymentClick={onShowPaymentClick}
-                isShowPaymentModel={isShowPaymentModel}
+            <PurchasePaymentModal
+                show={isShowPaymentModel}
+                onHide={() => onShowPaymentClick(null)}
+                purchaseRow={selectedPurchaseRow}
+                currencySymbol={currencySymbol}
+                onPaymentUpdated={() => fetchPurchases(lastFilter, true)}
             />
         </MasterLayout>
     );

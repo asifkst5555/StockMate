@@ -7,6 +7,7 @@ use App\Models\AdjustmentItem;
 use App\Models\ManageStock;
 use App\Models\Product;
 use App\Models\Warehouse;
+use App\Services\InventoryCostingService;
 use App\Services\StockMovementService;
 use Exception;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -84,6 +85,7 @@ class AdjustmentRepository extends BaseRepository
             $adjustment->update(['reference_code' => $reference_code]);
 
             $adjustment = $this->storeAdjustmentItems($adjustment, $input, $warehouse);
+            \App\Services\ProfitCalculationService::invalidateCacheForTenant($adjustment->tenant_id ? (string) $adjustment->tenant_id : null);
 
             DB::commit();
 
@@ -128,40 +130,100 @@ class AdjustmentRepository extends BaseRepository
                 'quantity' => $qty,
             ]);
 
-            $stockAfter = $stockService->adjust(
-                (int) $adjustment->warehouse_id,
-                $pid,
-                $qty,
-                $methodType,
-                (int) $adjustment->id
-            );
-
             $productModel = $productsById[$pid] ?? Product::withoutGlobalScope('tenant')->find($pid);
-            if ($methodType === AdjustmentItem::METHOD_ADDITION) {
-                $unitCost = ($productModel && $productModel->product_cost !== null && (float) $productModel->product_cost > 0)
-                    ? (float) $productModel->product_cost
-                    : null;
-                if ($unitCost !== null) {
-                    $preQty = max(0.0, (float) $stockAfter->quantity - $qty);
-                    $costingService->recordPurchaseLayer(
-                        (int) $adjustment->warehouse_id,
-                        $pid,
-                        $qty,
-                        $unitCost,
-                        Adjustment::class,
-                        (int) $adjustment->id,
-                        (int) $createdItem->id,
-                        $adjustment->date ?? now(),
-                        $adjustment->tenant_id,
-                        $preQty
-                    );
-                }
-            } else {
-                $costingService->consumeFifo((int) $adjustment->warehouse_id, $pid, $qty);
-            }
+            $this->applyAdjustmentItemStockAndFifo(
+                $adjustment,
+                $createdItem,
+                $methodType,
+                $qty,
+                $productModel,
+                $stockService,
+                $costingService
+            );
         }
 
         return $adjustment;
+    }
+
+    /**
+     * Synchronize ManageStock, StockMovement (recording actual FIFO unit cost on subtractions),
+     * and InventoryCostLayer for a newly added adjustment item.
+     */
+    private function applyAdjustmentItemStockAndFifo(
+        Adjustment $adjustment,
+        AdjustmentItem $createdItem,
+        int $methodType,
+        float $qty,
+        ?Product $productModel,
+        StockMovementService $stockService,
+        InventoryCostingService $costingService,
+        ?string $note = null
+    ): void {
+        $warehouseId = (int) $adjustment->warehouse_id;
+        $productId = (int) $createdItem->product_id;
+
+        if ($methodType === AdjustmentItem::METHOD_ADDITION) {
+            $unitCost = ($productModel && $productModel->product_cost !== null && (float) $productModel->product_cost > 0)
+                ? (float) $productModel->product_cost
+                : null;
+
+            $stockAfter = $stockService->increase(
+                $warehouseId,
+                $productId,
+                $qty,
+                'adjustment_add',
+                Adjustment::class,
+                (int) $adjustment->id,
+                $unitCost,
+                $note
+            );
+
+            if ($unitCost !== null) {
+                $preQty = max(0.0, (float) $stockAfter->quantity - $qty);
+                $costingService->recordPurchaseLayer(
+                    $warehouseId,
+                    $productId,
+                    $qty,
+                    $unitCost,
+                    Adjustment::class,
+                    (int) $adjustment->id,
+                    (int) $createdItem->id,
+                    $adjustment->date ?? now(),
+                    $adjustment->tenant_id,
+                    $preQty
+                );
+            }
+
+            return;
+        }
+
+        $consumed = $costingService->consumeFifo($warehouseId, $productId, $qty);
+        $consumedUnitCost = $consumed['unit_cost'] !== null ? (float) $consumed['unit_cost'] : null;
+
+        $costingService->recordConsumedBatchSnapshots(
+            'adjustment_out_batch',
+            $warehouseId,
+            $productId,
+            (int) $adjustment->id,
+            (int) $createdItem->id,
+            $consumed['allocations'] ?? [],
+            $consumedUnitCost,
+            $qty,
+            $adjustment->date ?? now(),
+            $adjustment->tenant_id
+        );
+
+        $stockService->decrease(
+            $warehouseId,
+            $productId,
+            $qty,
+            'adjustment_sub',
+            Adjustment::class,
+            (int) $adjustment->id,
+            $consumedUnitCost,
+            $note,
+            'Quantity exceeds quantity available in stock.'
+        );
     }
 
     public function updateAdjustment($input, $id)
@@ -194,6 +256,7 @@ class AdjustmentRepository extends BaseRepository
             $adjustment->update($adjustmentInputArray);
 
             $adjustment = $this->updateAdjustmentItems($adjustment, $input, $warehouse);
+            \App\Services\ProfitCalculationService::invalidateCacheForTenant($adjustment->tenant_id ? (string) $adjustment->tenant_id : null);
 
             DB::commit();
 
@@ -264,37 +327,55 @@ class AdjustmentRepository extends BaseRepository
             foreach ($removeItemIds as $removeItemId) {
                 /** @var AdjustmentItem $oldItem */
                 $oldItem = $existingItemsById->get($removeItemId);
-                $reverseDelta = ((int) $oldItem->method_type === AdjustmentItem::METHOD_ADDITION)
-                    ? -(float) $oldItem->quantity
-                    : (float) $oldItem->quantity;
-
-                $stockService->reverse(
-                    (int) $adjustment->warehouse_id,
-                    (int) $oldItem->product_id,
-                    $reverseDelta,
-                    'adjustment_update_reversal',
-                    Adjustment::class,
-                    (int) $adjustment->id,
-                    null,
-                    'Adjustment item removed (' . ($adjustment->reference_code ?? ('#' . $adjustment->id)) . ')',
-                    'Cannot remove adjustment item: insufficient stock available to reverse addition.'
-                );
+                $whId = (int) $adjustment->warehouse_id;
+                $pid = (int) $oldItem->product_id;
+                $oldQty = (float) $oldItem->quantity;
+                $noteText = 'Adjustment item removed (' . ($adjustment->reference_code ?? ('#' . $adjustment->id)) . ')';
 
                 if ((int) $oldItem->method_type === AdjustmentItem::METHOD_ADDITION) {
-                    $costingService->reverseSourceLayers(Adjustment::class, (int) $adjustment->id, (int) $oldItem->id);
-                } else {
-                    $restoredCost = Product::withoutGlobalScope('tenant')->whereKey((int) $oldItem->product_id)->value('product_cost');
-                    $costingService->restoreLayer(
-                        (int) $adjustment->warehouse_id,
-                        (int) $oldItem->product_id,
-                        (float) $oldItem->quantity,
-                        $restoredCost !== null ? (float) $restoredCost : null,
-                        'adjustment_update_reversal',
+                    $rev = $costingService->reduceOrReverseAdjustmentAdditionLayer(
                         (int) $adjustment->id,
                         (int) $oldItem->id,
-                        now(),
+                        $whId,
+                        $pid,
+                        $oldQty
+                    );
+                    $stockService->reverse(
+                        $whId,
+                        $pid,
+                        -$oldQty,
+                        'adjustment_update_reversal',
+                        Adjustment::class,
+                        (int) $adjustment->id,
+                        $rev['unit_cost'],
+                        $noteText,
+                        'Cannot remove adjustment item: insufficient stock available to reverse addition.'
+                    );
+                } else {
+                    $fallbackCost = Product::withoutGlobalScope('tenant')->whereKey($pid)->value('product_cost');
+                    $restored = $costingService->restoreConsumedBatchSnapshotsDetailed(
+                        'adjustment_out_batch',
+                        'adjustment_update_reversal',
+                        $whId,
+                        $pid,
+                        (int) $adjustment->id,
+                        (int) $oldItem->id,
+                        $oldQty,
+                        $fallbackCost !== null ? (float) $fallbackCost : null,
                         $adjustment->tenant_id
                     );
+                    $stockService->reverse(
+                        $whId,
+                        $pid,
+                        $oldQty,
+                        'adjustment_update_reversal',
+                        Adjustment::class,
+                        (int) $adjustment->id,
+                        $restored['unit_cost'],
+                        $noteText,
+                        'Cannot remove adjustment item: insufficient stock available to reverse addition.'
+                    );
+                    $costingService->clearBatchSnapshots('adjustment_out_batch', (int) $adjustment->id, (int) $oldItem->id);
                 }
             }
             $adjustment->adjustmentItems()->whereIn('id', $removeItemIds)->delete();
@@ -317,102 +398,29 @@ class AdjustmentRepository extends BaseRepository
                     'quantity' => $qty,
                 ]);
 
-                $stockAfter = $stockService->adjust(
-                    (int) $adjustment->warehouse_id,
-                    $pid,
-                    $qty,
+                $productModel = $productsById[$pid] ?? Product::withoutGlobalScope('tenant')->find($pid);
+                $this->applyAdjustmentItemStockAndFifo(
+                    $adjustment,
+                    $createdItem,
                     $newMethod,
-                    (int) $adjustment->id,
+                    $qty,
+                    $productModel,
+                    $stockService,
+                    $costingService,
                     'Adjustment item added (' . ($adjustment->reference_code ?? ('#' . $adjustment->id)) . ')'
                 );
-
-                $productModel = $productsById[$pid] ?? Product::withoutGlobalScope('tenant')->find($pid);
-                if ($newMethod === AdjustmentItem::METHOD_ADDITION) {
-                    $unitCost = ($productModel && $productModel->product_cost !== null && (float) $productModel->product_cost > 0)
-                        ? (float) $productModel->product_cost
-                        : null;
-                    if ($unitCost !== null) {
-                        $preQty = max(0.0, (float) $stockAfter->quantity - $qty);
-                        $costingService->recordPurchaseLayer(
-                            (int) $adjustment->warehouse_id,
-                            $pid,
-                            $qty,
-                            $unitCost,
-                            Adjustment::class,
-                            (int) $adjustment->id,
-                            (int) $createdItem->id,
-                            $adjustment->date ?? now(),
-                            $adjustment->tenant_id,
-                            $preQty
-                        );
-                    }
-                } else {
-                    $costingService->consumeFifo((int) $adjustment->warehouse_id, $pid, $qty);
-                }
             } else {
                 /** @var AdjustmentItem $exitAdjustmentItem */
                 $exitAdjustmentItem = $existingItemsById->get((int) $rawItemId);
-                $pid = (int) $exitAdjustmentItem->product_id;
-                $oldMethod = (int) $exitAdjustmentItem->method_type;
-                $oldQty = (float) $exitAdjustmentItem->quantity;
-
-                $oldSigned = ($oldMethod === AdjustmentItem::METHOD_ADDITION) ? $oldQty : -$oldQty;
-                $newSigned = ($newMethod === AdjustmentItem::METHOD_ADDITION) ? $qty : -$qty;
-                $netDelta = $newSigned - $oldSigned;
-
-                $stockService->applyDelta(
-                    (int) $adjustment->warehouse_id,
-                    $pid,
-                    $netDelta,
-                    $netDelta >= 0 ? 'adjustment_add' : 'adjustment_sub',
-                    Adjustment::class,
-                    (int) $adjustment->id,
-                    null,
-                    'Adjustment item updated (' . ($adjustment->reference_code ?? ('#' . $adjustment->id)) . ')',
-                    'Quantity exceeds quantity available in stock.'
+                $this->applyUpdatedAdjustmentItemDelta(
+                    $adjustment,
+                    $exitAdjustmentItem,
+                    $newMethod,
+                    $qty,
+                    $productsById,
+                    $stockService,
+                    $costingService
                 );
-
-                if (abs($netDelta) > 1e-6 || $oldMethod !== $newMethod) {
-                    // Reverse prior layer impact for this item, then apply new layer impact
-                    if ($oldMethod === AdjustmentItem::METHOD_ADDITION) {
-                        $costingService->reverseSourceLayers(Adjustment::class, (int) $adjustment->id, (int) $exitAdjustmentItem->id);
-                    } else {
-                        $restoredCost = Product::withoutGlobalScope('tenant')->whereKey($pid)->value('product_cost');
-                        $costingService->restoreLayer(
-                            (int) $adjustment->warehouse_id,
-                            $pid,
-                            $oldQty,
-                            $restoredCost !== null ? (float) $restoredCost : null,
-                            'adjustment_update_reversal',
-                            (int) $adjustment->id,
-                            (int) $exitAdjustmentItem->id,
-                            now(),
-                            $adjustment->tenant_id
-                        );
-                    }
-
-                    if ($newMethod === AdjustmentItem::METHOD_ADDITION) {
-                        $productModel = $productsById[$pid] ?? Product::withoutGlobalScope('tenant')->find($pid);
-                        $unitCost = ($productModel && $productModel->product_cost !== null && (float) $productModel->product_cost > 0)
-                            ? (float) $productModel->product_cost
-                            : null;
-                        if ($unitCost !== null) {
-                            $costingService->recordPurchaseLayer(
-                                (int) $adjustment->warehouse_id,
-                                $pid,
-                                $qty,
-                                $unitCost,
-                                Adjustment::class,
-                                (int) $adjustment->id,
-                                (int) $exitAdjustmentItem->id,
-                                $adjustment->date ?? now(),
-                                $adjustment->tenant_id
-                            );
-                        }
-                    } else {
-                        $costingService->consumeFifo((int) $adjustment->warehouse_id, $pid, $qty);
-                    }
-                }
 
                 $exitAdjustmentItem->update([
                     'quantity' => $qty,
@@ -422,6 +430,154 @@ class AdjustmentRepository extends BaseRepository
         }
 
         return $adjustment;
+    }
+
+    /**
+     * Apply incremental FIFO, snapshot, and StockMovement updates when editing an existing adjustment item line.
+     *
+     * @param  array<int, Product>  $productsById
+     */
+    private function applyUpdatedAdjustmentItemDelta(
+        Adjustment $adjustment,
+        AdjustmentItem $exitAdjustmentItem,
+        int $newMethod,
+        float $newQty,
+        array $productsById,
+        StockMovementService $stockService,
+        InventoryCostingService $costingService
+    ): void {
+        $whId = (int) $adjustment->warehouse_id;
+        $pid = (int) $exitAdjustmentItem->product_id;
+        $itemId = (int) $exitAdjustmentItem->id;
+        $oldMethod = (int) $exitAdjustmentItem->method_type;
+        $oldQty = (float) $exitAdjustmentItem->quantity;
+        $oldSigned = ($oldMethod === AdjustmentItem::METHOD_ADDITION) ? $oldQty : -$oldQty;
+        $newSigned = ($newMethod === AdjustmentItem::METHOD_ADDITION) ? $newQty : -$newQty;
+        $netDelta = round($newSigned - $oldSigned, 6);
+
+        if (abs($netDelta) <= 1e-6 && $oldMethod === $newMethod) {
+            return;
+        }
+
+        $note = 'Adjustment item updated (' . ($adjustment->reference_code ?? ('#' . $adjustment->id)) . ')';
+
+        if ($oldMethod === $newMethod) {
+            if ($oldMethod === AdjustmentItem::METHOD_SUBTRACTION) {
+                if ($newQty > $oldQty) {
+                    $extra = round($newQty - $oldQty, 6);
+                    $consumed = $costingService->consumeFifo($whId, $pid, $extra);
+                    $unitCost = $consumed['unit_cost'] !== null ? (float) $consumed['unit_cost'] : null;
+                    $costingService->recordConsumedBatchSnapshots(
+                        'adjustment_out_batch',
+                        $whId,
+                        $pid,
+                        (int) $adjustment->id,
+                        $itemId,
+                        $consumed['allocations'] ?? [],
+                        $unitCost,
+                        $extra,
+                        $adjustment->date ?? now(),
+                        $adjustment->tenant_id
+                    );
+                    $stockService->applyDelta($whId, $pid, -$extra, 'adjustment_sub', Adjustment::class, (int) $adjustment->id, $unitCost, $note, 'Quantity exceeds quantity available in stock.');
+                } else {
+                    $restoreQty = round($oldQty - $newQty, 6);
+                    $fallbackCost = Product::withoutGlobalScope('tenant')->whereKey($pid)->value('product_cost');
+                    $restored = $costingService->restoreConsumedBatchSnapshotsDetailed(
+                        'adjustment_out_batch',
+                        'adjustment_update_reversal',
+                        $whId,
+                        $pid,
+                        (int) $adjustment->id,
+                        $itemId,
+                        $restoreQty,
+                        $fallbackCost !== null ? (float) $fallbackCost : null,
+                        $adjustment->tenant_id
+                    );
+                    $stockService->applyDelta($whId, $pid, $restoreQty, 'adjustment_add', Adjustment::class, (int) $adjustment->id, $restored['unit_cost'], $note, 'Quantity exceeds quantity available in stock.');
+                }
+
+                return;
+            }
+
+            // Both ADDITION
+            if ($newQty > $oldQty) {
+                $extra = round($newQty - $oldQty, 6);
+                $productModel = $productsById[$pid] ?? Product::withoutGlobalScope('tenant')->find($pid);
+                $unitCost = ($productModel && $productModel->product_cost !== null && (float) $productModel->product_cost > 0)
+                    ? (float) $productModel->product_cost
+                    : null;
+                $stockAfter = $stockService->applyDelta($whId, $pid, $extra, 'adjustment_add', Adjustment::class, (int) $adjustment->id, $unitCost, $note);
+                if ($unitCost !== null) {
+                    $preQty = max(0.0, (float) ($stockAfter?->quantity ?? $extra) - $extra);
+                    $costingService->recordPurchaseLayer($whId, $pid, $extra, $unitCost, Adjustment::class, (int) $adjustment->id, $itemId, $adjustment->date ?? now(), $adjustment->tenant_id, $preQty);
+                }
+            } else {
+                $reduceQty = round($oldQty - $newQty, 6);
+                $reduced = $costingService->reduceOrReverseAdjustmentAdditionLayer((int) $adjustment->id, $itemId, $whId, $pid, $reduceQty);
+                $stockService->applyDelta($whId, $pid, -$reduceQty, 'adjustment_sub', Adjustment::class, (int) $adjustment->id, $reduced['unit_cost'], $note, 'Quantity exceeds quantity available in stock.');
+            }
+
+            return;
+        }
+
+        // Method flipped: reverse old impact cleanly, apply new impact cleanly, record exact combined movement unit_cost
+        if ($oldMethod === AdjustmentItem::METHOD_ADDITION) {
+            $rev = $costingService->reduceOrReverseAdjustmentAdditionLayer((int) $adjustment->id, $itemId, $whId, $pid, $oldQty);
+            $consumed = $costingService->consumeFifo($whId, $pid, $newQty);
+            $consumedUnitCost = $consumed['unit_cost'] !== null ? (float) $consumed['unit_cost'] : null;
+            $costingService->recordConsumedBatchSnapshots(
+                'adjustment_out_batch',
+                $whId,
+                $pid,
+                (int) $adjustment->id,
+                $itemId,
+                $consumed['allocations'] ?? [],
+                $consumedUnitCost,
+                $newQty,
+                $adjustment->date ?? now(),
+                $adjustment->tenant_id
+            );
+
+            $revCost = $rev['unit_cost'] ?? (Product::withoutGlobalScope('tenant')->whereKey($pid)->value('product_cost') !== null ? (float) Product::withoutGlobalScope('tenant')->whereKey($pid)->value('product_cost') : null);
+            $totalOut = ($oldQty * ($revCost ?? 0.0)) + ($newQty * ($consumedUnitCost ?? 0.0));
+            $combinedUnitCost = ($revCost !== null || $consumedUnitCost !== null) && ($oldQty + $newQty) > 1e-6
+                ? round($totalOut / ($oldQty + $newQty), 6)
+                : null;
+
+            $stockService->applyDelta($whId, $pid, $netDelta, 'adjustment_sub', Adjustment::class, (int) $adjustment->id, $combinedUnitCost, $note, 'Quantity exceeds quantity available in stock.');
+
+            return;
+        }
+
+        // SUBTRACTION -> ADDITION
+        $fallbackCost = Product::withoutGlobalScope('tenant')->whereKey($pid)->value('product_cost');
+        $restored = $costingService->restoreConsumedBatchSnapshotsDetailed(
+            'adjustment_out_batch',
+            'adjustment_update_reversal',
+            $whId,
+            $pid,
+            (int) $adjustment->id,
+            $itemId,
+            $oldQty,
+            $fallbackCost !== null ? (float) $fallbackCost : null,
+            $adjustment->tenant_id
+        );
+        $costingService->clearBatchSnapshots('adjustment_out_batch', (int) $adjustment->id, $itemId);
+
+        $freshCost = Product::withoutGlobalScope('tenant')->whereKey($pid)->value('product_cost');
+        $addUnitCost = ($freshCost !== null && (float) $freshCost > 0) ? (float) $freshCost : null;
+        $revUnitCost = $restored['unit_cost'] ?? ($freshCost !== null ? (float) $freshCost : null);
+        $totalIn = ($oldQty * ($revUnitCost ?? 0.0)) + ($newQty * ($addUnitCost ?? 0.0));
+        $combinedUnitCost = ($revUnitCost !== null || $addUnitCost !== null) && ($oldQty + $newQty) > 1e-6
+            ? round($totalIn / ($oldQty + $newQty), 6)
+            : null;
+
+        $stockAfter = $stockService->applyDelta($whId, $pid, $netDelta, 'adjustment_add', Adjustment::class, (int) $adjustment->id, $combinedUnitCost, $note);
+        if ($addUnitCost !== null) {
+            $preQty = max(0.0, (float) ($stockAfter?->quantity ?? $newQty) - $newQty);
+            $costingService->recordPurchaseLayer($whId, $pid, $newQty, $addUnitCost, Adjustment::class, (int) $adjustment->id, $itemId, $adjustment->date ?? now(), $adjustment->tenant_id, $preQty);
+        }
     }
 
     /**

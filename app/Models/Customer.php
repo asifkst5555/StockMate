@@ -119,6 +119,17 @@ class Customer extends BaseModel
         return $fields;
     }
 
+    /**
+     * Minimal safe customer fields for settings/report dropdown callers
+     * without full customer-management or POS/sales permissions.
+     */
+    public function prepareDropdownAttributes(): array
+    {
+        return [
+            'name' => $this->name,
+        ];
+    }
+
     public function sales(): HasMany
     {
         return $this->hasMany(Sale::class, 'customer_id', 'id');

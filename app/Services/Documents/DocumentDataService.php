@@ -269,6 +269,22 @@ class DocumentDataService
             'subtotal' => (float) $item->sub_total,
         ])->values()->all();
 
+        $allocs = \App\Models\PurchasePaymentAllocation::withoutGlobalScopes()
+            ->where('purchase_id', $purchase->id)
+            ->where('target_type', \App\Models\PurchasePaymentAllocation::TARGET_PURCHASE)
+            ->where('status', \App\Models\PurchasePaymentAllocation::STATUS_POSTED)
+            ->get();
+        $cashPaid = $allocs->isNotEmpty()
+            ? round((float) $allocs->whereIn('allocation_type', [
+                \App\Models\PurchasePaymentAllocation::TYPE_PAYMENT,
+                \App\Models\PurchasePaymentAllocation::TYPE_OPENING_ADVANCE,
+            ])->sum('amount'), 2)
+            : round((float) ($purchase->paid_amount ?? $purchase->partial_amount ?? 0), 2);
+        $returnCredit = $allocs->isNotEmpty()
+            ? round((float) $allocs->where('allocation_type', \App\Models\PurchasePaymentAllocation::TYPE_RETURN_CREDIT)->sum('amount'), 2)
+            : 0.0;
+        $due = round(max(0.0, (float) $purchase->grand_total - $cashPaid - $returnCredit), 2);
+
         return [
             'title' => 'PURCHASE ORDER',
             'reference' => $purchase->reference_code ?? ('PU-' . $purchase->id),
@@ -290,7 +306,12 @@ class DocumentDataService
                 'shipping' => (float) ($purchase->shipping ?? 0),
                 'grandTotal' => (float) $purchase->grand_total,
             ],
-            'notes' => $purchase->note ?? '',
+            'payment' => [
+                'paid' => $cashPaid,
+                'return_credit' => $returnCredit,
+                'due' => $due,
+            ],
+            'notes' => $purchase->note ?? $purchase->notes ?? '',
         ];
     }
 

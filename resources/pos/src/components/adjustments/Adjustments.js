@@ -70,10 +70,10 @@ const Adjustments = (props) => {
         setIsDetails(isDetails);
     };
 
+    const safeAdjustments = Array.isArray(adjustments) ? adjustments : [];
     const itemsValue =
         currencySymbol &&
-        adjustments.length >= 0 &&
-        adjustments.map((item) => ({
+        safeAdjustments.map((item) => ({
             reference_code: item.attributes.reference_code,
             total_products: item.attributes.total_products,
             date: getFormattedDate(
@@ -155,40 +155,38 @@ const Adjustments = (props) => {
         },
     ];
 
-    const array = warehouses;
+    const safeWarehouses = Array.isArray(warehouses) ? warehouses : [];
     const newFirstElement = {
         attributes: { name: getFormattedMessage("unit.filter.all.label") },
         id: "0",
     };
-    const newArray = [newFirstElement].concat(array);
+    const newArray = [newFirstElement].concat(safeWarehouses);
 
     return (
         <MasterLayout>
             <TopProgressBar />
             <TabTitle title={placeholderText("adjustments.title")} />
-            {newArray.length > 1 && (
-                <ReactDataTable
-                    columns={columns}
-                    items={itemsValue}
-                    searchPlaceholder="Search adjustments by reference or warehouse..."
-                    {...(getPermission(allConfigData?.permissions, Permissions.CREATE_ADJUSTMENTS) &&
-                    {
-                        to: "/user/adjustments/create",
-                        buttonValue: getFormattedMessage("adjustments.create.title")
-                    }
-                    )}
-                    isCallSaleApi={isCallSaleApi}
-                    onChange={onChange}
-                    totalRows={totalRecord}
-                    goToEdit={goToEdit}
-                    isShowFilterField
-                    isLoading={isLoading}
-                    isWarehouseType={true}
-                    warehouseOptions={newArray}
-                    warehouses={warehouses}
-                    isCallFetchDataApi={isCallFetchDataApi}
-                />
-            )}
+            <ReactDataTable
+                columns={columns}
+                items={itemsValue || []}
+                searchPlaceholder="Search adjustments by reference or warehouse..."
+                {...(getPermission(allConfigData?.permissions, Permissions.CREATE_ADJUSTMENTS) &&
+                {
+                    to: "/user/adjustments/create",
+                    buttonValue: getFormattedMessage("adjustments.create.title")
+                }
+                )}
+                isCallSaleApi={isCallSaleApi}
+                onChange={onChange}
+                totalRows={totalRecord}
+                goToEdit={goToEdit}
+                isShowFilterField
+                isLoading={isLoading}
+                isWarehouseType={true}
+                warehouseOptions={newArray}
+                warehouses={safeWarehouses}
+                isCallFetchDataApi={isCallFetchDataApi}
+            />
             <div className="d-flex justify-content-end mt-3">
                 <DocumentActionMenu
                     documentType="report"
@@ -208,7 +206,7 @@ const Adjustments = (props) => {
                             { key: "warehouse_name", label: "Warehouse" },
                             { key: "total_products", label: "Products", align: "right" },
                         ],
-                        rows: (adjustments || []).map((adj) => ({
+                        rows: safeAdjustments.map((adj) => ({
                             date: getFormattedDate(adj.attributes?.date, allConfigData),
                             reference_code: adj.attributes?.reference_code || "",
                             warehouse_name: adj.attributes?.warehouse_name || "",

@@ -1,4 +1,4 @@
-import React, {useEffect} from 'react';
+import React, {useEffect, useRef} from 'react';
 import {connect} from 'react-redux';
 import MasterLayout from '../MasterLayout';
 import HeaderTitle from '../header/HeaderTitle';
@@ -20,8 +20,22 @@ const CreatePurchase = (props) => {
         fetchPaymentMethods();
     }, []);
 
+    const idempotencyKeyRef = useRef(null);
+    const payloadSigRef = useRef(null);
+
     const addPurchaseData = (formValue) => {
-        addPurchase(formValue, navigate);
+        const sig = JSON.stringify(formValue);
+        if (!idempotencyKeyRef.current || payloadSigRef.current !== sig) {
+            idempotencyKeyRef.current = `pur_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+            payloadSigRef.current = sig;
+        }
+        addPurchase(formValue, navigate, {
+            idempotencyKey: idempotencyKeyRef.current,
+            onSuccess: () => {
+                idempotencyKeyRef.current = null;
+                payloadSigRef.current = null;
+            },
+        });
     };
 
     return (

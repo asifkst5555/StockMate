@@ -1815,6 +1815,191 @@ textarea:focus-visible {
     }
 }
 
+/* ==========================================================================
+   DASHBOARD 10-CARD KPI GRID & PROFITABILITY CHART
+   ========================================================================== */
+.sm-dashboard-warehouse-select {
+    width: auto !important;
+    min-width: 190px;
+    max-width: 240px;
+    border-radius: 0.5rem !important;
+    border-color: #CBD5E1 !important;
+    font-size: 0.875rem !important;
+    font-weight: 500;
+    color: #092B48 !important;
+    background-color: #FFFFFF !important;
+    height: 40px;
+}
+
+.sm-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 14px;
+}
+
+@media (max-width: 1199.98px) {
+    .sm-kpi-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 900px) {
+    .sm-kpi-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 520px) {
+    .sm-kpi-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .sm-dashboard-warehouse-select {
+        width: 100% !important;
+        max-width: 100%;
+    }
+}
+
+.sm-kpi-card {
+    min-height: 118px;
+    padding: 14px 14px !important;
+    border-radius: 12px !important;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    transition: transform 0.16s ease, box-shadow 0.16s ease;
+    cursor: pointer;
+    box-shadow: 0 4px 12px rgba(9, 43, 72, 0.08);
+}
+
+.sm-kpi-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 20px rgba(9, 43, 72, 0.14);
+}
+
+.sm-kpi-card__content {
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+.sm-kpi-card__title {
+    font-size: 0.84rem !important;
+    line-height: 1.25;
+    white-space: normal;
+}
+
+.sm-kpi-card__value {
+    font-size: 1.32rem !important;
+    line-height: 1.2;
+    word-break: break-word;
+}
+
+.sm-kpi-card__icon-wrap {
+    flex: 0 0 auto;
+    font-size: 1.2rem;
+    opacity: 0.9;
+}
+
+.sm-kpi-card--gross-profit {
+    background: linear-gradient(135deg, #092B48 0%, #0F4C81 100%) !important;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.sm-kpi-card--net-profit {
+    background: linear-gradient(135deg, #EA580C 0%, #F97316 55%, #FF8A00 100%) !important;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+.sm-kpi-card--negative {
+    background: linear-gradient(135deg, #991B1B 0%, #DC2626 100%) !important;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+.sm-profit-chart-card {
+    border: 1px solid #E2E8F0 !important;
+    border-radius: 14px !important;
+    box-shadow: 0 2px 10px rgba(9, 43, 72, 0.04);
+    overflow: hidden;
+}
+
+.sm-profit-chart-card__header {
+    background: #FFFFFF !important;
+    border-bottom: 1px solid #E2E8F0 !important;
+    padding: 16px 20px !important;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.sm-profit-chart-card__title {
+    font-size: 1.08rem;
+    font-weight: 700;
+    color: #092B48;
+}
+
+.sm-profit-chart-card__subtitle {
+    font-size: 0.8rem;
+    color: #64748B;
+}
+
+.sm-profit-chart-card__controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.sm-profit-summary-strip {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+}
+
+@media (max-width: 991.98px) {
+    .sm-profit-summary-strip {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 480px) {
+    .sm-profit-summary-strip {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+.sm-profit-pill {
+    background: #F8FAFC;
+    border: 1px solid #E2E8F0;
+    border-radius: 10px;
+    padding: 10px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.sm-profit-pill__label {
+    font-size: 0.74rem;
+    font-weight: 600;
+    color: #64748B;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+}
+
+.sm-profit-pill__value {
+    font-size: 1.05rem;
+    font-weight: 700;
+}
+
+.sm-profit-chart-canvas {
+    position: relative;
+    height: 330px;
+    width: 100%;
+}
+
+
 
 
 

@@ -119,6 +119,9 @@ class AdjustmentAPIController extends AppBaseController
             }
             $stockService->lockStockRows($pairs);
 
+            $costingService = app(\App\Services\InventoryCostingService::class);
+            $costingService->reverseSourceLayers(Adjustment::class, (int) $adjustment->id);
+
             foreach ($adjustment->adjustmentItems as $adjustmentItem) {
                 $delta = ((int) $adjustmentItem->method_type === AdjustmentItem::METHOD_ADDITION)
                     ? -(float) $adjustmentItem->quantity
@@ -135,6 +138,23 @@ class AdjustmentAPIController extends AppBaseController
                     'Adjustment deletion reversal (' . ($adjustment->reference_code ?? ('#' . $adjustment->id)) . ')',
                     'Cannot delete adjustment: insufficient stock available to reverse addition.'
                 );
+
+                if ((int) $adjustmentItem->method_type === AdjustmentItem::METHOD_SUBTRACTION) {
+                    $restoredCost = \App\Models\Product::withoutGlobalScope('tenant')
+                        ->whereKey((int) $adjustmentItem->product_id)
+                        ->value('product_cost');
+                    $costingService->restoreLayer(
+                        (int) $adjustment->warehouse_id,
+                        (int) $adjustmentItem->product_id,
+                        (float) $adjustmentItem->quantity,
+                        $restoredCost !== null ? (float) $restoredCost : null,
+                        'adjustment_delete_reversal',
+                        (int) $adjustment->id,
+                        (int) $adjustmentItem->id,
+                        now(),
+                        $adjustment->tenant_id
+                    );
+                }
             }
 
             $this->adjustmentRepository->delete($adjustment->id);

@@ -101,16 +101,26 @@ export const ProtectedRoute = (props) => {
 };
 
 export const formatAmount = (num) => {
-    if (num >= 1000000000) {
-        return (num / 1000000000).toFixed(1).replace(/\.0$/, "") + "B";
+    const n = Number(num);
+    if (!Number.isFinite(n)) {
+        return "0.00";
     }
-    if (num >= 1000000) {
-        return (num / 1000000).toFixed(1).replace(/\.0$/, "") + "M";
+    const sign = n < 0 ? "-" : "";
+    const abs = Math.abs(n);
+    if (abs >= 1000000000) {
+        return sign + (abs / 1000000000).toFixed(1).replace(/\.0$/, "") + "B";
     }
-    if (num >= 1000) {
-        return (num / 1000).toFixed(1).replace(/\.0$/, "") + "K";
+    if (abs >= 1000000) {
+        return sign + (abs / 1000000).toFixed(1).replace(/\.0$/, "") + "M";
     }
-    return num;
+    if (abs >= 1000) {
+        return sign + (abs / 1000).toFixed(1).replace(/\.0$/, "") + "K";
+    }
+    if (typeof num === "string") {
+        const cleaned = num.trim().replace(/^-/, "");
+        return cleaned ? sign + cleaned : "0.00";
+    }
+    return sign + (Number.isInteger(abs) ? String(abs) : abs.toFixed(2));
 };
 
 export const currencySymbolHandling = (
@@ -119,19 +129,24 @@ export const currencySymbolHandling = (
     value,
     is_forment
 ) => {
+    const numeric = Number(value);
+    const safeNumeric = Number.isFinite(numeric) ? numeric : 0;
+    const isNegative = safeNumeric < 0;
+    const absNumeric = Math.abs(safeNumeric);
+    const prefix = isNegative ? "-" : "";
+    const symbol = currency || "";
+    const formattedInput = typeof value === "string" ? value.trim().replace(/^-/, "") : absNumeric;
+
     if (isRightside?.is_currency_right === "true") {
         if (is_forment) {
-            return formatAmount(value) + " " + currency;
-        } else {
-            return parseFloat(value).toFixed(2) + " " + currency;
+            return prefix + formatAmount(formattedInput) + (symbol ? " " + symbol : "");
         }
-    } else {
-        if (is_forment) {
-            return currency + " " + formatAmount(value);
-        } else {
-            return currency + " " + parseFloat(value).toFixed(2);
-        }
+        return prefix + absNumeric.toFixed(2) + (symbol ? " " + symbol : "");
     }
+    if (is_forment) {
+        return prefix + (symbol ? symbol + " " : "") + formatAmount(formattedInput);
+    }
+    return prefix + (symbol ? symbol + " " : "") + absNumeric.toFixed(2);
 };
 
 export const getFormattedDate = (date, config) => {

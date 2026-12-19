@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Traits\HasJsonResourcefulData;
+use App\Traits\InvalidatesProfitCache;
 use App\Traits\Multitenantable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -44,7 +45,7 @@ use Stancl\Tenancy\Database\Concerns\BelongsToTenant;
  */
 class Expense extends BaseModel
 {
-    use HasFactory, HasJsonResourcefulData, BelongsToTenant, Multitenantable;
+    use HasFactory, HasJsonResourcefulData, BelongsToTenant, Multitenantable, InvalidatesProfitCache;
 
     protected $table = 'expenses';
 

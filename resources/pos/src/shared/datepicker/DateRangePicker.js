@@ -10,10 +10,12 @@ import {getFormattedMessage, placeholderText} from '../sharedMethod';
 import {FontAwesomeIcon} from '@fortawesome/react-fontawesome';
 import {faCalendarAlt} from '@fortawesome/free-solid-svg-icons';
 import {ar, de, enGB, es, fr, tr, vi, zhCN} from "date-fns/locale";
+import {useIntl} from "react-intl";
 import {useSelector} from "react-redux";
 
 const DateRangePicker = ( props ) => {
     const {onDateSelector, isProfitReport} = props;
+    const intl = useIntl();
     const [date, setDate] = useState();
     const [selectedMinDate, setSelectedMinDate] = useState( moment().locale("en").startOf( 'month' ).toDate() );
     const [selectedMaxDate, setSelectedMaxDate] = useState( moment().locale("en").endOf( 'month' ).toDate() );
@@ -23,21 +25,25 @@ const DateRangePicker = ( props ) => {
     const toggle = () => setPopoverOpen( true );
     const toggleChild = () => setChildPopoverOpen( !childPopoverOpen );
     const today = moment().locale("en").format( dateFormat.NATIVE );
+    const yesterday = moment().locale("en").subtract( 1, 'days' ).format( dateFormat.NATIVE );
     const nextWeek = moment().locale("en").startOf( 'week' ).format( dateFormat.NATIVE );
     const lastWeek = moment().locale("en").subtract( 1, 'week' ).startOf( 'isoWeek' ).format( dateFormat.NATIVE );
     const startMonth = moment().locale("en").startOf( 'month' ).format( dateFormat.NATIVE );
     const nextMonth = moment().locale("en").endOf( 'month' ).format( dateFormat.NATIVE );
     const startOfLastMonth = moment().locale("en").subtract( 1, 'months' ).startOf( 'month' ).format( dateFormat.NATIVE );
     const endOfLastMonth = moment().locale("en").subtract( 1, 'months' ).endOf( 'month' ).format( dateFormat.NATIVE );
+    const startYear = moment().locale("en").startOf( 'year' ).format( dateFormat.NATIVE );
     const interStartMediateDate = moment( selectedMinDate ).locale("en").format( dateFormat.NATIVE );
     const interMediateEndDate = moment( selectedMaxDate ).locale("en").format( dateFormat.NATIVE );
     const inputToady = moment().locale("en").format( dateFormat.CHART_DATE );
+    const inputYesterday = moment().locale("en").subtract( 1, 'days' ).format( dateFormat.CHART_DATE );
     const inputNextWeek = moment().locale("en").startOf( 'week' ).format( dateFormat.CHART_DATE );
     const inputLastWeek = moment().locale("en").subtract( 1, 'week' ).startOf( 'isoWeek' ).format( dateFormat.CHART_DATE );
     const inputStartMonth = moment().locale("en").startOf( 'month' ).format( dateFormat.CHART_DATE );
     const inputNextMonth = moment().locale("en").endOf( 'month' ).format( dateFormat.CHART_DATE );
     const inputStartOfLastMonth = moment().locale("en").subtract( 1, 'months' ).startOf( 'month' ).format( dateFormat.CHART_DATE );
     const inputEndOfLastMonth = moment().locale("en").subtract( 1, 'months' ).endOf( 'month' ).format( dateFormat.CHART_DATE );
+    const inputStartYear = moment().locale("en").startOf( 'year' ).format( dateFormat.CHART_DATE );
     const inputInterStartMediateDate = moment( selectedMinDate ).format( dateFormat.CHART_DATE );
     const inputInterMediateEndDate = moment( selectedMaxDate ).format( dateFormat.CHART_DATE );
     const [language, setLanguage] = useState( enGB );
@@ -87,6 +93,11 @@ const DateRangePicker = ( props ) => {
         params: {start_date: today, end_date: today}
     };
 
+    const yesterdayParams = {
+        type: dateLabelSelector.YESTERDAY,
+        params: {start_date: yesterday, end_date: yesterday}
+    };
+
     const currentWeekParams = {
         type: dateLabelSelector.THIS_WEEK,
         params: {start_date: nextWeek, end_date: today}
@@ -107,13 +118,18 @@ const DateRangePicker = ( props ) => {
         params: {start_date: startOfLastMonth, end_date: endOfLastMonth}
     };
 
+    const thisYearParams = {
+        type: dateLabelSelector.THIS_YEAR,
+        params: {start_date: startYear, end_date: today}
+    };
+
     const interMediateParams = {
         type: dateLabelSelector.CUSTOM,
         params: {start_date: interStartMediateDate, end_date: interMediateEndDate}
     };
 
     const [dateColor, setDateColor] = useState( {
-        clear: '', today: '', this_week: '', last_week: '', this_month: '', last_month: '', custom: ''
+        clear: '', today: '', yesterday: '', this_week: '', last_week: '', this_month: '', last_month: '', this_year: '', custom: ''
     } );
 
     useEffect( () => {
@@ -161,6 +177,12 @@ const DateRangePicker = ( props ) => {
                 setDateColor( 'today' );
                 setPopoverOpen( false )
                 break;
+            case dateLabelSelector.YESTERDAY:
+                setDate( inputYesterday + '-' + inputYesterday );
+                onDateSelector( yesterdayParams );
+                setDateColor( 'yesterday' );
+                setPopoverOpen( false )
+                break;
             case dateLabelSelector.THIS_WEEK:
                 setDate( inputNextWeek + '-' + inputToady );
                 onDateSelector( currentWeekParams );
@@ -183,6 +205,12 @@ const DateRangePicker = ( props ) => {
                 setDate( inputStartOfLastMonth + '-' + inputEndOfLastMonth );
                 onDateSelector( lastMonthParams );
                 setDateColor( 'last_month' )
+                setPopoverOpen( false )
+                break;
+            case dateLabelSelector.THIS_YEAR:
+                setDate( inputStartYear + '-' + inputToady );
+                onDateSelector( thisYearParams );
+                setDateColor( 'this_year' )
                 setPopoverOpen( false )
                 break;
             case dateLabelSelector.CUSTOM:
@@ -235,6 +263,10 @@ const DateRangePicker = ( props ) => {
                                 onClick={() => onSelectDate( dateLabelSelector.TODAY )}>
                                 {getFormattedMessage( 'date-picker.filter.today.label' )}
                             </ListGroupItem>
+                            <ListGroupItem className={`${dateColor === 'yesterday' ? 'bg-primary text-white' : null} border-0 rounded`}
+                                onClick={() => onSelectDate( dateLabelSelector.YESTERDAY )}>
+                                {intl.formatMessage({ id: 'date-picker.filter.yesterday.label', defaultMessage: 'Yesterday' })}
+                            </ListGroupItem>
                             <ListGroupItem className={`${dateColor === 'this_week' ? 'bg-primary text-white' : null} border-0 rounded`}
                                 onClick={() => onSelectDate( dateLabelSelector.THIS_WEEK )}>
                                 {getFormattedMessage( 'date-picker.filter.this-week.label' )}
@@ -250,6 +282,10 @@ const DateRangePicker = ( props ) => {
                             <ListGroupItem className={`${dateColor === 'last_month' ? 'bg-primary text-white' : null} border-0 rounded`}
                                 onClick={() => onSelectDate( dateLabelSelector.LAST_MONTH )}>
                                 {getFormattedMessage( 'date-picker.filter.last-month.label' )}
+                            </ListGroupItem>
+                            <ListGroupItem className={`${dateColor === 'this_year' ? 'bg-primary text-white' : null} border-0 rounded`}
+                                onClick={() => onSelectDate( dateLabelSelector.THIS_YEAR )}>
+                                {intl.formatMessage({ id: 'date-picker.filter.this-year.label', defaultMessage: 'This Year' })}
                             </ListGroupItem>
                             <ListGroupItem className={`${dateColor === 'custom' ? 'bg-primary text-white' : null} border-0 rounded`}    >
                                 <span id='Popover2' onClick={() => onClickCustomRange()}>

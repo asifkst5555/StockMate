@@ -7,13 +7,19 @@ import isEmpty from "lodash/isEmpty";
 
 export const fetchAllSalePurchaseCount = (filter) => async (dispatch) => {
     dispatch(setLoading(true));
-    let url = apiBaseURL.ALL_SALE_PURCHASE
-    if (
-        !isEmpty(filter)
-    ) {
-        url += requestParam(filter, null, null, null, url);
+    const cleaned = {};
+    if (filter?.start_date) cleaned.start_date = filter.start_date;
+    if (filter?.end_date) cleaned.end_date = filter.end_date;
+    if (filter?.warehouse_id && filter.warehouse_id !== "all") {
+        cleaned.warehouse_id = filter.warehouse_id;
     }
-    apiConfig
+    if (filter?.search) cleaned.search = filter.search;
+
+    let url = apiBaseURL.ALL_SALE_PURCHASE;
+    if (!isEmpty(cleaned)) {
+        url += requestParam(cleaned, null, null, null, url);
+    }
+    return apiConfig
         .get(url)
         .then((response) => {
             dispatch({
@@ -21,11 +27,18 @@ export const fetchAllSalePurchaseCount = (filter) => async (dispatch) => {
                 payload: response.data.data,
             });
             dispatch(setLoading(false));
+            return response.data.data;
         })
-        .catch((response) => {
+        .catch((error) => {
+            dispatch({
+                type: dashboardActionType.FETCH_ALL_SALE_PURCHASE,
+                payload: {
+                    __error: error?.response?.data?.message || "Failed to load dashboard summary metrics.",
+                },
+            });
             dispatch(
                 addToast({
-                    text: response?.response?.data?.message,
+                    text: error?.response?.data?.message || "Failed to load dashboard summary metrics.",
                     type: toastType.ERROR,
                 })
             );

@@ -480,9 +480,31 @@ class ReportAPIController extends AppBaseController
 
         $startDate = (string) ($request->get('start_date') ?: Carbon::now()->startOfMonth()->toDateString());
         $endDate = (string) ($request->get('end_date') ?: Carbon::now()->toDateString());
-        $warehouseId = $request->filled('warehouse_id') && $request->get('warehouse_id') !== 'all'
-            ? (int) $request->get('warehouse_id')
-            : null;
+
+        try {
+            $parsedStart = Carbon::createFromFormat('Y-m-d', $startDate);
+            $parsedEnd = Carbon::createFromFormat('Y-m-d', $endDate);
+            if (! $parsedStart || ! $parsedEnd || $parsedStart->format('Y-m-d') !== $startDate || $parsedEnd->format('Y-m-d') !== $endDate) {
+                return $this->sendError('Invalid date format. Expected YYYY-MM-DD.', 422);
+            }
+            if ($parsedStart->gt($parsedEnd)) {
+                return $this->sendError('The start_date cannot be after end_date.', 422);
+            }
+        } catch (\Throwable $e) {
+            return $this->sendError('Invalid date range.', 422);
+        }
+
+        $rawWarehouse = $request->get('warehouse_id');
+        $warehouseId = null;
+        if ($rawWarehouse !== null && $rawWarehouse !== '' && $rawWarehouse !== 'null' && $rawWarehouse !== 'all') {
+            if (! is_numeric($rawWarehouse) || (int) $rawWarehouse <= 0) {
+                return $this->sendError('Invalid warehouse filter.', 422);
+            }
+            $warehouseId = (int) $rawWarehouse;
+            if (! Warehouse::whereKey($warehouseId)->exists()) {
+                return $this->sendError('You are not authorized to access data for this warehouse.', 403);
+            }
+        }
 
         $data = app(\App\Services\ProfitCalculationService::class)->getProfitLossSummary(
             $startDate,

@@ -380,19 +380,23 @@ class InventoryCostingService
     }
 
     /**
-     * Reverse/remove all layers created by a specific source transaction (e.g., purchase reverted/deleted).
+     * Reverse/remove all layers created by a specific source transaction (or a specific item line).
      */
-    public function reverseSourceLayers(string $sourceType, int $sourceId): void
+    public function reverseSourceLayers(string $sourceType, int $sourceId, ?int $sourceItemId = null): void
     {
         if (! $this->hasLayerTable()) {
             return;
         }
 
-        $layers = InventoryCostLayer::withoutGlobalScope('tenant')
+        $query = InventoryCostLayer::withoutGlobalScope('tenant')
             ->where('source_type', $sourceType)
-            ->where('source_id', $sourceId)
-            ->lockForUpdate()
-            ->get();
+            ->where('source_id', $sourceId);
+
+        if ($sourceItemId !== null) {
+            $query->where('source_item_id', $sourceItemId);
+        }
+
+        $layers = $query->lockForUpdate()->get();
 
         if ($layers->isEmpty()) {
             return;
@@ -400,10 +404,15 @@ class InventoryCostingService
 
         $affectedProductIds = $layers->pluck('product_id')->map(fn ($id) => (int) $id)->unique()->all();
 
-        InventoryCostLayer::withoutGlobalScope('tenant')
+        $deleteQuery = InventoryCostLayer::withoutGlobalScope('tenant')
             ->where('source_type', $sourceType)
-            ->where('source_id', $sourceId)
-            ->delete();
+            ->where('source_id', $sourceId);
+
+        if ($sourceItemId !== null) {
+            $deleteQuery->where('source_item_id', $sourceItemId);
+        }
+
+        $deleteQuery->delete();
 
         foreach ($affectedProductIds as $productId) {
             $this->syncProductMasterCost($productId);

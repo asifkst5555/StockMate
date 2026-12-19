@@ -103,7 +103,9 @@ class AdjustmentRepository extends BaseRepository
         $stockService = app(StockMovementService::class);
         $warehouse = $warehouse ?: Warehouse::withoutGlobalScope('tenant')->findOrFail((int) $adjustment->warehouse_id);
 
-        $this->validateAndLoadProducts($input['adjustment_items'], (string) $warehouse->tenant_id, $stockService);
+        $productsById = $this->validateAndLoadProducts($input['adjustment_items'], (string) $warehouse->tenant_id, $stockService);
+        /** @var \App\Services\InventoryCostingService $costingService */
+        $costingService = app(\App\Services\InventoryCostingService::class);
 
         $pairs = [];
         foreach ($input['adjustment_items'] as $adjustmentItem) {
@@ -112,26 +114,51 @@ class AdjustmentRepository extends BaseRepository
         $stockService->lockStockRows($pairs);
 
         foreach ($input['adjustment_items'] as $adjustmentItem) {
+            $pid = (int) $adjustmentItem['product_id'];
             $qty = $stockService->assertPositiveQuantity($adjustmentItem['quantity'] ?? null, 'Adjustment quantity must be greater than zero.');
             $methodType = (int) ($adjustmentItem['method_type'] ?? 0);
             if (! in_array($methodType, [AdjustmentItem::METHOD_ADDITION, AdjustmentItem::METHOD_SUBTRACTION], true)) {
                 throw new UnprocessableEntityHttpException('Invalid adjustment method type.');
             }
 
-            AdjustmentItem::create([
+            $createdItem = AdjustmentItem::create([
                 'adjustment_id' => $adjustment->id,
-                'product_id' => (int) $adjustmentItem['product_id'],
+                'product_id' => $pid,
                 'method_type' => $methodType,
                 'quantity' => $qty,
             ]);
 
-            $stockService->adjust(
+            $stockAfter = $stockService->adjust(
                 (int) $adjustment->warehouse_id,
-                (int) $adjustmentItem['product_id'],
+                $pid,
                 $qty,
                 $methodType,
                 (int) $adjustment->id
             );
+
+            $productModel = $productsById[$pid] ?? Product::withoutGlobalScope('tenant')->find($pid);
+            if ($methodType === AdjustmentItem::METHOD_ADDITION) {
+                $unitCost = ($productModel && $productModel->product_cost !== null && (float) $productModel->product_cost > 0)
+                    ? (float) $productModel->product_cost
+                    : null;
+                if ($unitCost !== null) {
+                    $preQty = max(0.0, (float) $stockAfter->quantity - $qty);
+                    $costingService->recordPurchaseLayer(
+                        (int) $adjustment->warehouse_id,
+                        $pid,
+                        $qty,
+                        $unitCost,
+                        Adjustment::class,
+                        (int) $adjustment->id,
+                        (int) $createdItem->id,
+                        $adjustment->date ?? now(),
+                        $adjustment->tenant_id,
+                        $preQty
+                    );
+                }
+            } else {
+                $costingService->consumeFifo((int) $adjustment->warehouse_id, $pid, $qty);
+            }
         }
 
         return $adjustment;
@@ -187,7 +214,9 @@ class AdjustmentRepository extends BaseRepository
         $adjustment->loadMissing('adjustmentItems');
         $warehouse = $warehouse ?: Warehouse::withoutGlobalScope('tenant')->findOrFail((int) $adjustment->warehouse_id);
 
-        $this->validateAndLoadProducts($input['adjustment_items'], (string) $warehouse->tenant_id, $stockService);
+        $productsById = $this->validateAndLoadProducts($input['adjustment_items'], (string) $warehouse->tenant_id, $stockService);
+        /** @var \App\Services\InventoryCostingService $costingService */
+        $costingService = app(\App\Services\InventoryCostingService::class);
 
         $existingItemsById = $adjustment->adjustmentItems->keyBy('id');
         $seenChildIds = [];
@@ -250,6 +279,23 @@ class AdjustmentRepository extends BaseRepository
                     'Adjustment item removed (' . ($adjustment->reference_code ?? ('#' . $adjustment->id)) . ')',
                     'Cannot remove adjustment item: insufficient stock available to reverse addition.'
                 );
+
+                if ((int) $oldItem->method_type === AdjustmentItem::METHOD_ADDITION) {
+                    $costingService->reverseSourceLayers(Adjustment::class, (int) $adjustment->id, (int) $oldItem->id);
+                } else {
+                    $restoredCost = Product::withoutGlobalScope('tenant')->whereKey((int) $oldItem->product_id)->value('product_cost');
+                    $costingService->restoreLayer(
+                        (int) $adjustment->warehouse_id,
+                        (int) $oldItem->product_id,
+                        (float) $oldItem->quantity,
+                        $restoredCost !== null ? (float) $restoredCost : null,
+                        'adjustment_update_reversal',
+                        (int) $adjustment->id,
+                        (int) $oldItem->id,
+                        now(),
+                        $adjustment->tenant_id
+                    );
+                }
             }
             $adjustment->adjustmentItems()->whereIn('id', $removeItemIds)->delete();
         }
@@ -263,35 +309,60 @@ class AdjustmentRepository extends BaseRepository
             }
 
             if ($rawItemId === null || $rawItemId === '') {
-                AdjustmentItem::create([
+                $pid = (int) $adjustmentItem['product_id'];
+                $createdItem = AdjustmentItem::create([
                     'adjustment_id' => $adjustment->id,
-                    'product_id' => (int) $adjustmentItem['product_id'],
+                    'product_id' => $pid,
                     'method_type' => $newMethod,
                     'quantity' => $qty,
                 ]);
 
-                $stockService->adjust(
+                $stockAfter = $stockService->adjust(
                     (int) $adjustment->warehouse_id,
-                    (int) $adjustmentItem['product_id'],
+                    $pid,
                     $qty,
                     $newMethod,
                     (int) $adjustment->id,
                     'Adjustment item added (' . ($adjustment->reference_code ?? ('#' . $adjustment->id)) . ')'
                 );
+
+                $productModel = $productsById[$pid] ?? Product::withoutGlobalScope('tenant')->find($pid);
+                if ($newMethod === AdjustmentItem::METHOD_ADDITION) {
+                    $unitCost = ($productModel && $productModel->product_cost !== null && (float) $productModel->product_cost > 0)
+                        ? (float) $productModel->product_cost
+                        : null;
+                    if ($unitCost !== null) {
+                        $preQty = max(0.0, (float) $stockAfter->quantity - $qty);
+                        $costingService->recordPurchaseLayer(
+                            (int) $adjustment->warehouse_id,
+                            $pid,
+                            $qty,
+                            $unitCost,
+                            Adjustment::class,
+                            (int) $adjustment->id,
+                            (int) $createdItem->id,
+                            $adjustment->date ?? now(),
+                            $adjustment->tenant_id,
+                            $preQty
+                        );
+                    }
+                } else {
+                    $costingService->consumeFifo((int) $adjustment->warehouse_id, $pid, $qty);
+                }
             } else {
                 /** @var AdjustmentItem $exitAdjustmentItem */
                 $exitAdjustmentItem = $existingItemsById->get((int) $rawItemId);
+                $pid = (int) $exitAdjustmentItem->product_id;
+                $oldMethod = (int) $exitAdjustmentItem->method_type;
+                $oldQty = (float) $exitAdjustmentItem->quantity;
 
-                $oldSigned = ((int) $exitAdjustmentItem->method_type === AdjustmentItem::METHOD_ADDITION)
-                    ? (float) $exitAdjustmentItem->quantity
-                    : -(float) $exitAdjustmentItem->quantity;
-
+                $oldSigned = ($oldMethod === AdjustmentItem::METHOD_ADDITION) ? $oldQty : -$oldQty;
                 $newSigned = ($newMethod === AdjustmentItem::METHOD_ADDITION) ? $qty : -$qty;
                 $netDelta = $newSigned - $oldSigned;
 
                 $stockService->applyDelta(
                     (int) $adjustment->warehouse_id,
-                    (int) $exitAdjustmentItem->product_id,
+                    $pid,
                     $netDelta,
                     $netDelta >= 0 ? 'adjustment_add' : 'adjustment_sub',
                     Adjustment::class,
@@ -300,6 +371,48 @@ class AdjustmentRepository extends BaseRepository
                     'Adjustment item updated (' . ($adjustment->reference_code ?? ('#' . $adjustment->id)) . ')',
                     'Quantity exceeds quantity available in stock.'
                 );
+
+                if (abs($netDelta) > 1e-6 || $oldMethod !== $newMethod) {
+                    // Reverse prior layer impact for this item, then apply new layer impact
+                    if ($oldMethod === AdjustmentItem::METHOD_ADDITION) {
+                        $costingService->reverseSourceLayers(Adjustment::class, (int) $adjustment->id, (int) $exitAdjustmentItem->id);
+                    } else {
+                        $restoredCost = Product::withoutGlobalScope('tenant')->whereKey($pid)->value('product_cost');
+                        $costingService->restoreLayer(
+                            (int) $adjustment->warehouse_id,
+                            $pid,
+                            $oldQty,
+                            $restoredCost !== null ? (float) $restoredCost : null,
+                            'adjustment_update_reversal',
+                            (int) $adjustment->id,
+                            (int) $exitAdjustmentItem->id,
+                            now(),
+                            $adjustment->tenant_id
+                        );
+                    }
+
+                    if ($newMethod === AdjustmentItem::METHOD_ADDITION) {
+                        $productModel = $productsById[$pid] ?? Product::withoutGlobalScope('tenant')->find($pid);
+                        $unitCost = ($productModel && $productModel->product_cost !== null && (float) $productModel->product_cost > 0)
+                            ? (float) $productModel->product_cost
+                            : null;
+                        if ($unitCost !== null) {
+                            $costingService->recordPurchaseLayer(
+                                (int) $adjustment->warehouse_id,
+                                $pid,
+                                $qty,
+                                $unitCost,
+                                Adjustment::class,
+                                (int) $adjustment->id,
+                                (int) $exitAdjustmentItem->id,
+                                $adjustment->date ?? now(),
+                                $adjustment->tenant_id
+                            );
+                        }
+                    } else {
+                        $costingService->consumeFifo((int) $adjustment->warehouse_id, $pid, $qty);
+                    }
+                }
 
                 $exitAdjustmentItem->update([
                     'quantity' => $qty,

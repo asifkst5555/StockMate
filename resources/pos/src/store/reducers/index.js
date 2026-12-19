@@ -35,6 +35,7 @@ import dashboardReducers from "./dashboardReducers";
 import recentSaleDashboardReducer from "./recentSaleDashboardReducer";
 import topSellingProductReducer from "./topSellingProductReducer";
 import weekSalePurchaseReducer from "./weekSalePurchaseReducer";
+import profitabilityChartReducer from "./profitabilityChartReducer";
 import salesReturnReducer from "./salesReturnReducer";
 import yearTopProductReducer from "./yearTopProductReducer";
 import topCustomersReducer from "./topCustomersReducer";
@@ -190,6 +191,7 @@ export default combineReducers({
     isSaving: saveButtonReducer,
     adjustments: adjustMentReducer,
     allSalePurchase: allSalePurchaseReducer,
+    profitabilityChart: profitabilityChartReducer,
     adjustmentsDetails: adjustMentDetailsReducer,
     allConfigData: allConfigReducer,
     countryState: countryStateReducer,

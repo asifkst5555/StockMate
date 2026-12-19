@@ -10,24 +10,140 @@ use App\Models\SaleItem;
 use App\Models\SaleReturn;
 use App\Models\SaleReturnItem;
 use App\Models\SalesPayment;
+use Carbon\Carbon;
+use Carbon\CarbonPeriod;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Centralized profit & loss calculation service.
+ * Centralized Profit & Loss and Profitability Time-Series Service.
  *
- * Ensures consistent gross profit and net profit formulas across
- * Profit & Loss reports, Dashboard summaries, and Invoice-level queries.
+ * Financial Single Source of Truth across Dashboard KPIs, Charts, Profit & Loss
+ * Report, and Invoice-level profitability summaries.
+ *
+ * Accounting conventions preserved:
+ *  - Gross Sales (`sales`): SUM(sales.grand_total) after item discounts/taxes, order discount, order tax & shipping.
+ *  - Sales Returns (`sale_returns`): SUM(sales_return.grand_total) on sales_return.date.
+ *  - Net Sales (`Revenue`): Gross Sales - Sales Returns.
+ *  - COGS (`product_cost`): Historical FIFO/snapshot `sale_items.product_cost * qty` (plus clearly flagged legacy fallback when snapshot is NULL) minus returned `sale_return_items` historical cost for `SaleReturn::RECEIVED` returns.
+ *  - Gross Profit (`gross_profit`): Net Sales - Net COGS.
+ *  - Operating Expenses (`expenses`): SUM(expenses.amount).
+ *  - Net Profit (`net_profit`): Gross Profit - Operating Expenses.
+ *  - Purchases (`purchases`): SUM(purchases.grand_total) - SUM(purchases_return.grand_total) (kept strictly separate from COGS).
+ *  - Cash Received (`payments_received`): SUM(sales_payments.amount) + SUM(purchases_return.grand_total) (never substitutes for sales revenue).
  */
 class ProfitCalculationService
 {
+    private const CACHE_TTL_SECONDS = 300;
+
+    public static function cacheVersionKey(?string $tenantId): string
+    {
+        return 'profit_cache_ver:' . ($tenantId ?: 'global');
+    }
+
+    public static function getCacheVersion(?string $tenantId): int
+    {
+        try {
+            return (int) Cache::get(self::cacheVersionKey($tenantId), 1);
+        } catch (\Throwable $e) {
+            return 1;
+        }
+    }
+
+    public static function invalidateCacheForTenant(?string $tenantId): void
+    {
+        try {
+            $key = self::cacheVersionKey($tenantId);
+            $next = self::getCacheVersion($tenantId) + 1;
+            Cache::forever($key, $next);
+        } catch (\Throwable $e) {
+            // Cache backend unavailability must never break core financial transactions.
+        }
+    }
+
     public function getProfitLossSummary(string $startDate, string $endDate, ?int $warehouseId = null): array
+    {
+        $start = Carbon::parse($startDate)->toDateString();
+        $end = Carbon::parse($endDate)->toDateString();
+
+        $tenantKey = Auth::hasUser() ? (string) (Auth::user()->tenant_id ?? 'global') : 'global';
+        $ver = self::getCacheVersion($tenantKey);
+        $whKey = $warehouseId !== null ? (string) $warehouseId : 'all';
+        $cacheKey = "profit_summary:v{$ver}:t:{$tenantKey}:w:{$whKey}:{$start}:{$end}";
+
+        return Cache::remember($cacheKey, self::CACHE_TTL_SECONDS, function () use ($start, $end, $warehouseId) {
+            return $this->computeProfitLossSummary($start, $end, $warehouseId);
+        });
+    }
+
+    /**
+     * Build profitability time-series & period totals for Dashboard analytics.
+     *
+     * @return array{
+     *   group_by: string,
+     *   start_date: string,
+     *   end_date: string,
+     *   series: array<int, array<string, mixed>>,
+     *   totals: array<string, mixed>,
+     *   has_missing_cost: bool,
+     *   has_estimated_cost: bool,
+     *   missing_cost_item_count: int,
+     *   cost_source: string
+     * }
+     */
+    public function getProfitabilityChartSeries(
+        string $startDate,
+        string $endDate,
+        ?int $warehouseId = null,
+        string $groupBy = 'auto'
+    ): array {
+        $start = Carbon::parse($startDate)->toDateString();
+        $end = Carbon::parse($endDate)->toDateString();
+
+        $resolvedGroup = $this->resolveGroupBy($start, $end, $groupBy);
+
+        $tenantKey = Auth::hasUser() ? (string) (Auth::user()->tenant_id ?? 'global') : 'global';
+        $ver = self::getCacheVersion($tenantKey);
+        $whKey = $warehouseId !== null ? (string) $warehouseId : 'all';
+        $cacheKey = "profit_chart:v{$ver}:t:{$tenantKey}:w:{$whKey}:{$start}:{$end}:{$resolvedGroup}";
+
+        return Cache::remember($cacheKey, self::CACHE_TTL_SECONDS, function () use ($start, $end, $warehouseId, $resolvedGroup) {
+            return $this->computeProfitabilityChartSeries($start, $end, $warehouseId, $resolvedGroup);
+        });
+    }
+
+    private function resolveGroupBy(string $start, string $end, string $groupBy): string
+    {
+        $normalized = strtolower(trim($groupBy));
+        if (in_array($normalized, ['daily', 'weekly', 'monthly'], true)) {
+            return $normalized;
+        }
+
+        $days = Carbon::parse($start)->diffInDays(Carbon::parse($end)) + 1;
+        if ($days <= 31) {
+            return 'daily';
+        }
+        if ($days <= 120) {
+            return 'weekly';
+        }
+
+        return 'monthly';
+    }
+
+    private function computeProfitLossSummary(string $startDate, string $endDate, ?int $warehouseId = null): array
     {
         $salesQuery = Sale::whereBetween('date', [$startDate, $endDate]);
         $purchaseReturnQuery = PurchaseReturn::whereHas('warehouse')->whereBetween('date', [$startDate, $endDate]);
         $purchaseQuery = Purchase::whereHas('warehouse')->whereBetween('date', [$startDate, $endDate]);
         $saleReturnQuery = SaleReturn::whereHas('warehouse')->whereBetween('date', [$startDate, $endDate]);
         $expenseQuery = Expense::whereHas('warehouse')->whereBetween('date', [$startDate, $endDate]);
-        $salesPaymentQuery = SalesPayment::whereHas('sale')->whereBetween('payment_date', [$startDate, $endDate]);
+        $salesPaymentQuery = SalesPayment::whereHas('sale', function ($q) use ($warehouseId) {
+            if ($warehouseId !== null) {
+                $q->where('warehouse_id', $warehouseId);
+            }
+        })->whereBetween('payment_date', [$startDate, $endDate]);
 
         if ($warehouseId !== null) {
             $salesQuery->where('warehouse_id', $warehouseId);
@@ -35,7 +151,6 @@ class ProfitCalculationService
             $purchaseQuery->where('warehouse_id', $warehouseId);
             $saleReturnQuery->where('warehouse_id', $warehouseId);
             $expenseQuery->where('warehouse_id', $warehouseId);
-            $salesPaymentQuery->whereHas('sale', fn ($q) => $q->where('warehouse_id', $warehouseId));
         }
 
         $salesTotal = (float) $salesQuery->sum('grand_total');
@@ -48,37 +163,27 @@ class ProfitCalculationService
         $revenue = $salesTotal - $saleReturnsTotal;
         $paymentsReceived = $salesPaymentAmount + $purchaseReturnsTotal;
 
-        $sales = (clone $salesQuery)->with('saleItems.product')->get();
+        // SQL aggregation for sold COGS (eliminates N+1 Eloquent hydration across large ranges)
+        $cogsRow = Sale::query()
+            ->join('sale_items', 'sale_items.sale_id', '=', 'sales.id')
+            ->leftJoin('products', 'products.id', '=', 'sale_items.product_id')
+            ->whereBetween('sales.date', [$startDate, $endDate])
+            ->when($warehouseId !== null, fn ($q) => $q->where('sales.warehouse_id', $warehouseId))
+            ->selectRaw('
+                COALESCE(SUM(CASE WHEN sale_items.product_cost IS NOT NULL THEN sale_items.quantity * sale_items.product_cost ELSE 0 END), 0) AS actual_cost,
+                COALESCE(SUM(CASE WHEN sale_items.product_cost IS NULL AND products.product_cost IS NOT NULL THEN sale_items.quantity * products.product_cost ELSE 0 END), 0) AS estimated_cost,
+                COALESCE(SUM(CASE WHEN sale_items.product_cost IS NOT NULL THEN 1 ELSE 0 END), 0) AS actual_count,
+                COALESCE(SUM(CASE WHEN sale_items.product_cost IS NULL AND products.product_cost IS NOT NULL THEN 1 ELSE 0 END), 0) AS estimated_count,
+                COALESCE(SUM(CASE WHEN sale_items.product_cost IS NULL AND (products.product_cost IS NULL OR products.product_cost <= 0) THEN 1 ELSE 0 END), 0) AS missing_count
+            ')
+            ->first();
 
-        $soldProductCost = 0.0;
-        $actualProductCost = 0.0;
-        $estimatedProductCost = 0.0;
-        $actualCostItemCount = 0;
-        $estimatedCostItemCount = 0;
-        $missingCostItemCount = 0;
-
-        foreach ($sales as $sale) {
-            foreach ($sale->saleItems as $saleItem) {
-                $qty = (float) ($saleItem->quantity ?? 0);
-                if ($saleItem->product_cost !== null) {
-                    $lineCost = ((float) $saleItem->product_cost) * $qty;
-                    $actualProductCost += $lineCost;
-                    $actualCostItemCount++;
-                    $soldProductCost += $lineCost;
-                } elseif ($saleItem->product && $saleItem->product->product_cost !== null) {
-                    $masterCost = (float) $saleItem->product->product_cost;
-                    $lineCost = $masterCost * $qty;
-                    $estimatedProductCost += $lineCost;
-                    $estimatedCostItemCount++;
-                    $soldProductCost += $lineCost;
-                    if ($masterCost <= 0.0) {
-                        $missingCostItemCount++;
-                    }
-                } else {
-                    $missingCostItemCount++;
-                }
-            }
-        }
+        $actualProductCost = (float) ($cogsRow->actual_cost ?? 0.0);
+        $estimatedProductCost = (float) ($cogsRow->estimated_cost ?? 0.0);
+        $actualCostItemCount = (int) ($cogsRow->actual_count ?? 0);
+        $estimatedCostItemCount = (int) ($cogsRow->estimated_count ?? 0);
+        $missingCostItemCount = (int) ($cogsRow->missing_count ?? 0);
+        $soldProductCost = $actualProductCost + $estimatedProductCost;
 
         // Sale returns: match return date (not original sale date) and RECEIVED returns only for inventory COGS reversal.
         $hasReturnCostCol = Schema::hasColumn('sale_return_items', 'product_cost');
@@ -86,50 +191,29 @@ class ProfitCalculationService
             'sale_return_items.quantity',
             'sale_return_items.product_id',
             'sales_return.sale_id as orig_sale_id',
+            'products.product_cost as master_product_cost',
         ];
         if ($hasReturnCostCol) {
             $returnSelectCols[] = 'sale_return_items.product_cost as return_item_cost';
         }
 
-        $returnItemsQuery = SaleReturnItem::join('sales_return', 'sales_return.id', '=', 'sale_return_items.sale_return_id')
-            ->whereHas('saleReturn', function ($q) use ($warehouseId) {
-                $q->whereHas('warehouse');
-                if ($warehouseId !== null) {
-                    $q->where('warehouse_id', $warehouseId);
-                }
-            })
+        $allSaleReturnsItems = SaleReturn::query()
+            ->join('sale_return_items', 'sale_return_items.sale_return_id', '=', 'sales_return.id')
+            ->leftJoin('products', 'products.id', '=', 'sale_return_items.product_id')
+            ->whereHas('warehouse')
             ->whereBetween('sales_return.date', [$startDate, $endDate])
             ->where('sales_return.status', SaleReturn::RECEIVED)
-            ->select($returnSelectCols)
-            ->with('product');
+            ->when($warehouseId !== null, fn ($q) => $q->where('sales_return.warehouse_id', $warehouseId))
+            ->get($returnSelectCols);
 
-        $allSaleReturnsItems = $returnItemsQuery->get();
+        $needOrigLookupSaleIds = $allSaleReturnsItems
+            ->filter(fn ($row) => (! $hasReturnCostCol || $row->return_item_cost === null) && ! empty($row->orig_sale_id))
+            ->pluck('orig_sale_id')
+            ->unique()
+            ->values()
+            ->all();
 
-        // Preload original sale_items costs keyed by "sale_id:product_id" for historical return cost lookup
-        $origSaleIds = $allSaleReturnsItems->pluck('orig_sale_id')->filter()->unique()->values()->all();
-        $origSaleCostMap = [];
-        if (! empty($origSaleIds)) {
-            $origSaleItems = SaleItem::whereIn('sale_id', $origSaleIds)
-                ->get(['sale_id', 'product_id', 'product_cost', 'quantity']);
-            $grouped = [];
-            foreach ($origSaleItems as $osi) {
-                if ($osi->product_cost === null) {
-                    continue;
-                }
-                $key = $osi->sale_id . ':' . $osi->product_id;
-                $q = max(0.0, (float) $osi->quantity);
-                if (! isset($grouped[$key])) {
-                    $grouped[$key] = ['cost' => 0.0, 'qty' => 0.0];
-                }
-                $grouped[$key]['cost'] += ((float) $osi->product_cost) * $q;
-                $grouped[$key]['qty'] += $q;
-            }
-            foreach ($grouped as $key => $agg) {
-                if ($agg['qty'] > 0.0) {
-                    $origSaleCostMap[$key] = $agg['cost'] / $agg['qty'];
-                }
-            }
-        }
+        $origSaleCostMap = $this->buildOrigSaleCostMap($needOrigLookupSaleIds);
 
         $returnedProductCost = 0.0;
         foreach ($allSaleReturnsItems as $returnItem) {
@@ -142,8 +226,8 @@ class ProfitCalculationService
                 $origKey = ($returnItem->orig_sale_id ?? '') . ':' . $returnItem->product_id;
                 if (isset($origSaleCostMap[$origKey])) {
                     $unitCost = (float) $origSaleCostMap[$origKey];
-                } elseif ($returnItem->product && $returnItem->product->product_cost !== null) {
-                    $unitCost = (float) $returnItem->product->product_cost;
+                } elseif ($returnItem->master_product_cost !== null) {
+                    $unitCost = (float) $returnItem->master_product_cost;
                 }
             }
 
@@ -176,10 +260,271 @@ class ProfitCalculationService
             'actual_cost_item_count' => $actualCostItemCount,
             'estimated_cost_item_count' => $estimatedCostItemCount,
             'missing_cost_item_count' => $missingCostItemCount,
+            'has_missing_cost' => $missingCostItemCount > 0,
+            'has_estimated_cost' => $estimatedCostItemCount > 0,
             'cost_source' => $costSource,
             'gross_profit' => $grossProfit,
             'net_profit' => $netProfit,
         ];
+    }
+
+    private function computeProfitabilityChartSeries(
+        string $startDate,
+        string $endDate,
+        ?int $warehouseId,
+        string $groupBy
+    ): array {
+        $totals = $this->computeProfitLossSummary($startDate, $endDate, $warehouseId);
+
+        // Daily SQL aggregates (100% SQLite & MySQL portable)
+        $dailySales = Sale::query()
+            ->whereBetween('date', [$startDate, $endDate])
+            ->when($warehouseId !== null, fn ($q) => $q->where('warehouse_id', $warehouseId))
+            ->groupBy('date')
+            ->get([
+                'date',
+                DB::raw('COALESCE(SUM(grand_total), 0) AS total_amount'),
+            ])
+            ->keyBy(fn ($r) => Carbon::parse($r->date)->toDateString());
+
+        $dailyReturns = SaleReturn::query()
+            ->whereHas('warehouse')
+            ->whereBetween('date', [$startDate, $endDate])
+            ->when($warehouseId !== null, fn ($q) => $q->where('warehouse_id', $warehouseId))
+            ->groupBy('date')
+            ->get([
+                'date',
+                DB::raw('COALESCE(SUM(grand_total), 0) AS total_amount'),
+            ])
+            ->keyBy(fn ($r) => Carbon::parse($r->date)->toDateString());
+
+        $dailyExpenses = Expense::query()
+            ->whereHas('warehouse')
+            ->whereBetween('date', [$startDate, $endDate])
+            ->when($warehouseId !== null, fn ($q) => $q->where('warehouse_id', $warehouseId))
+            ->groupBy('date')
+            ->get([
+                'date',
+                DB::raw('COALESCE(SUM(amount), 0) AS total_amount'),
+            ])
+            ->keyBy(fn ($r) => Carbon::parse($r->date)->toDateString());
+
+        $dailySoldCogs = Sale::query()
+            ->join('sale_items', 'sale_items.sale_id', '=', 'sales.id')
+            ->leftJoin('products', 'products.id', '=', 'sale_items.product_id')
+            ->whereBetween('sales.date', [$startDate, $endDate])
+            ->when($warehouseId !== null, fn ($q) => $q->where('sales.warehouse_id', $warehouseId))
+            ->groupBy('sales.date')
+            ->get([
+                'sales.date as tx_date',
+                DB::raw('COALESCE(SUM(CASE WHEN sale_items.product_cost IS NOT NULL THEN sale_items.quantity * sale_items.product_cost WHEN products.product_cost IS NOT NULL THEN sale_items.quantity * products.product_cost ELSE 0 END), 0) AS cogs_amount'),
+                DB::raw('COALESCE(SUM(CASE WHEN sale_items.product_cost IS NULL AND products.product_cost IS NOT NULL THEN 1 ELSE 0 END), 0) AS estimated_count'),
+                DB::raw('COALESCE(SUM(CASE WHEN sale_items.product_cost IS NULL AND (products.product_cost IS NULL OR products.product_cost <= 0) THEN 1 ELSE 0 END), 0) AS missing_count'),
+            ])
+            ->keyBy(fn ($r) => Carbon::parse($r->tx_date)->toDateString());
+
+        $hasReturnCostCol = Schema::hasColumn('sale_return_items', 'product_cost');
+        $retSelectCols = [
+            'sales_return.date as tx_date',
+            'sale_return_items.quantity',
+            'sale_return_items.product_id',
+            'sales_return.sale_id as orig_sale_id',
+            'products.product_cost as master_product_cost',
+        ];
+        if ($hasReturnCostCol) {
+            $retSelectCols[] = 'sale_return_items.product_cost as return_item_cost';
+        }
+
+        $returnCostRows = SaleReturn::query()
+            ->join('sale_return_items', 'sale_return_items.sale_return_id', '=', 'sales_return.id')
+            ->leftJoin('products', 'products.id', '=', 'sale_return_items.product_id')
+            ->whereHas('warehouse')
+            ->whereBetween('sales_return.date', [$startDate, $endDate])
+            ->where('sales_return.status', SaleReturn::RECEIVED)
+            ->when($warehouseId !== null, fn ($q) => $q->where('sales_return.warehouse_id', $warehouseId))
+            ->get($retSelectCols);
+
+        $needOrigIds = $returnCostRows
+            ->filter(fn ($row) => (! $hasReturnCostCol || $row->return_item_cost === null) && ! empty($row->orig_sale_id))
+            ->pluck('orig_sale_id')
+            ->unique()
+            ->values()
+            ->all();
+        $origCostMap = $this->buildOrigSaleCostMap($needOrigIds);
+
+        $dailyReturnedCogs = [];
+        foreach ($returnCostRows as $rItem) {
+            $dateStr = Carbon::parse($rItem->tx_date)->toDateString();
+            $qty = (float) ($rItem->quantity ?? 0);
+            $unitCost = null;
+            if ($hasReturnCostCol && $rItem->return_item_cost !== null) {
+                $unitCost = (float) $rItem->return_item_cost;
+            } else {
+                $origKey = ($rItem->orig_sale_id ?? '') . ':' . $rItem->product_id;
+                if (isset($origCostMap[$origKey])) {
+                    $unitCost = (float) $origCostMap[$origKey];
+                } elseif ($rItem->master_product_cost !== null) {
+                    $unitCost = (float) $rItem->master_product_cost;
+                }
+            }
+            if ($unitCost !== null) {
+                $dailyReturnedCogs[$dateStr] = ($dailyReturnedCogs[$dateStr] ?? 0.0) + ($unitCost * $qty);
+            }
+        }
+
+        // Build contiguous buckets matching $groupBy
+        $buckets = $this->buildPeriodBuckets($startDate, $endDate, $groupBy);
+        $period = CarbonPeriod::create($startDate, $endDate);
+
+        foreach ($period as $day) {
+            $d = $day->toDateString();
+            $bKey = $this->bucketKeyForDate($day, $groupBy);
+            if (! isset($buckets[$bKey])) {
+                continue;
+            }
+
+            $gSales = (float) ($dailySales->get($d)->total_amount ?? 0.0);
+            $sRet = (float) ($dailyReturns->get($d)->total_amount ?? 0.0);
+            $exp = (float) ($dailyExpenses->get($d)->total_amount ?? 0.0);
+            $soldCogs = (float) ($dailySoldCogs->get($d)->cogs_amount ?? 0.0);
+            $retCogs = (float) ($dailyReturnedCogs[$d] ?? 0.0);
+            $estCount = (int) ($dailySoldCogs->get($d)->estimated_count ?? 0);
+            $missCount = (int) ($dailySoldCogs->get($d)->missing_count ?? 0);
+
+            $buckets[$bKey]['gross_sales'] += $gSales;
+            $buckets[$bKey]['sale_returns'] += $sRet;
+            $buckets[$bKey]['expenses'] += $exp;
+            $buckets[$bKey]['sold_cogs'] += $soldCogs;
+            $buckets[$bKey]['returned_cogs'] += $retCogs;
+            $buckets[$bKey]['estimated_cost_item_count'] += $estCount;
+            $buckets[$bKey]['missing_cost_item_count'] += $missCount;
+        }
+
+        $series = [];
+        foreach ($buckets as $b) {
+            $netSales = round($b['gross_sales'] - $b['sale_returns'], 2);
+            $cogs = round($b['sold_cogs'] - $b['returned_cogs'], 2);
+            $grossProfit = round($netSales - $cogs, 2);
+            $expenses = round($b['expenses'], 2);
+            $netProfit = round($grossProfit - $expenses, 2);
+
+            $series[] = [
+                'label' => $b['label'],
+                'period_start' => $b['period_start'],
+                'period_end' => $b['period_end'],
+                'gross_sales' => round($b['gross_sales'], 2),
+                'sale_returns' => round($b['sale_returns'], 2),
+                'net_sales' => $netSales,
+                'cogs' => $cogs,
+                'gross_profit' => $grossProfit,
+                'expenses' => $expenses,
+                'net_profit' => $netProfit,
+                'estimated_cost_item_count' => $b['estimated_cost_item_count'],
+                'missing_cost_item_count' => $b['missing_cost_item_count'],
+                'has_missing_cost' => $b['missing_cost_item_count'] > 0,
+            ];
+        }
+
+        return [
+            'group_by' => $groupBy,
+            'start_date' => $startDate,
+            'end_date' => $endDate,
+            'series' => $series,
+            'totals' => $totals,
+            'has_missing_cost' => (bool) ($totals['has_missing_cost'] ?? false),
+            'has_estimated_cost' => (bool) ($totals['has_estimated_cost'] ?? false),
+            'missing_cost_item_count' => (int) ($totals['missing_cost_item_count'] ?? 0),
+            'cost_source' => (string) ($totals['cost_source'] ?? 'none'),
+        ];
+    }
+
+    private function buildOrigSaleCostMap(array $saleIds): array
+    {
+        if (empty($saleIds)) {
+            return [];
+        }
+
+        $rows = SaleItem::whereIn('sale_id', $saleIds)
+            ->whereNotNull('product_cost')
+            ->get(['sale_id', 'product_id', 'product_cost', 'quantity']);
+
+        $grouped = [];
+        foreach ($rows as $osi) {
+            $key = $osi->sale_id . ':' . $osi->product_id;
+            $q = max(0.0, (float) $osi->quantity);
+            if (! isset($grouped[$key])) {
+                $grouped[$key] = ['cost' => 0.0, 'qty' => 0.0];
+            }
+            $grouped[$key]['cost'] += ((float) $osi->product_cost) * $q;
+            $grouped[$key]['qty'] += $q;
+        }
+
+        $map = [];
+        foreach ($grouped as $key => $agg) {
+            if ($agg['qty'] > 0.0) {
+                $map[$key] = $agg['cost'] / $agg['qty'];
+            }
+        }
+
+        return $map;
+    }
+
+    private function bucketKeyForDate(Carbon $date, string $groupBy): string
+    {
+        if ($groupBy === 'monthly') {
+            return $date->format('Y-m');
+        }
+        if ($groupBy === 'weekly') {
+            return $date->copy()->startOfWeek(Carbon::MONDAY)->format('Y-m-d');
+        }
+
+        return $date->toDateString();
+    }
+
+    private function buildPeriodBuckets(string $startDate, string $endDate, string $groupBy): array
+    {
+        $buckets = [];
+        $period = CarbonPeriod::create($startDate, $endDate);
+        $rangeStart = Carbon::parse($startDate);
+        $rangeEnd = Carbon::parse($endDate);
+
+        foreach ($period as $day) {
+            $key = $this->bucketKeyForDate($day, $groupBy);
+            if (isset($buckets[$key])) {
+                continue;
+            }
+
+            if ($groupBy === 'monthly') {
+                $pStart = max($rangeStart->copy(), $day->copy()->startOfMonth())->toDateString();
+                $pEnd = min($rangeEnd->copy(), $day->copy()->endOfMonth())->toDateString();
+                $label = $day->format('M Y');
+            } elseif ($groupBy === 'weekly') {
+                $wStart = $day->copy()->startOfWeek(Carbon::MONDAY);
+                $wEnd = $day->copy()->endOfWeek(Carbon::SUNDAY);
+                $pStart = max($rangeStart->copy(), $wStart)->toDateString();
+                $pEnd = min($rangeEnd->copy(), $wEnd)->toDateString();
+                $label = Carbon::parse($pStart)->format('M d') . ' - ' . Carbon::parse($pEnd)->format('M d');
+            } else {
+                $pStart = $day->toDateString();
+                $pEnd = $pStart;
+                $label = $day->format('M d');
+            }
+
+            $buckets[$key] = [
+                'label' => $label,
+                'period_start' => $pStart,
+                'period_end' => $pEnd,
+                'gross_sales' => 0.0,
+                'sale_returns' => 0.0,
+                'expenses' => 0.0,
+                'sold_cogs' => 0.0,
+                'returned_cogs' => 0.0,
+                'estimated_cost_item_count' => 0,
+                'missing_cost_item_count' => 0,
+            ];
+        }
+
+        return $buckets;
     }
 
     /**

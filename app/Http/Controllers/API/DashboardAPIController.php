@@ -12,81 +12,216 @@ use App\Models\ManageStock;
 use App\Models\Product;
 use App\Models\Purchase;
 use App\Models\PurchaseReturn;
+use App\Models\Role;
 use App\Models\Sale;
 use App\Models\SaleReturn;
 use App\Models\SalesPayment;
+use App\Models\Warehouse;
+use App\Services\ProfitCalculationService;
 use Carbon\Carbon;
 use Carbon\CarbonPeriod;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
+use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 
 class DashboardAPIController extends AppBaseController
 {
-    public function getPurchaseSalesCounts(): JsonResponse
+    private const CACHE_TTL_SECONDS = 300;
+
+    private function canViewProfitMetrics(): bool
     {
-        $data = [];
-        $today = Carbon::today();
-
-        $data['today_sales'] = (float) Sale::where('date', $today)->sum('grand_total');
-        $data['today_purchases'] = (float) Purchase::whereHas('warehouse')->where('date', $today)->sum('grand_total');
-        $data['today_sale_return'] = (float) SaleReturn::whereHas('warehouse')->where('date', $today)->sum('grand_total');
-        $data['today_purchase_return'] = (float) PurchaseReturn::whereHas('warehouse')->where('date', $today)->sum('grand_total');
-        $data['today_sales_received_count'] = (float) SalesPayment::whereHas('sale')->where('payment_date', $today)->sum('amount');
-        $data['today_expense_count'] = (float) Expense::whereHas('warehouse')->where('date', $today)->sum('amount');
-
-        if (Product::canViewProductCost()) {
-            $todayStr = $today->toDateString();
-            $profitSummary = app(\App\Services\ProfitCalculationService::class)->getProfitLossSummary($todayStr, $todayStr);
-            $data['today_gross_profit'] = $profitSummary['gross_profit'];
-            $data['today_net_profit'] = $profitSummary['net_profit'];
-            $data['today_product_cost'] = $profitSummary['product_cost'];
+        $actor = Auth::user();
+        if (! $actor) {
+            return false;
         }
+
+        if (! Product::canViewProductCost($actor)) {
+            return false;
+        }
+
+        return $actor->hasRole([Role::SUPER_ADMIN, Role::ADMIN]) || $actor->can('manage_reports');
+    }
+
+    /**
+     * Validate optional start_date & end_date query parameters safely.
+     *
+     * @return array{0: string|null, 1: string|null}
+     */
+    private function resolveValidatedDateRange(Request $request, ?string $defaultStart = null, ?string $defaultEnd = null): array
+    {
+        $rawStart = $request->query('start_date');
+        $rawEnd = $request->query('end_date');
+
+        $hasStart = $rawStart !== null && $rawStart !== '' && $rawStart !== 'null';
+        $hasEnd = $rawEnd !== null && $rawEnd !== '' && $rawEnd !== 'null';
+
+        if (! $hasStart && ! $hasEnd) {
+            return [$defaultStart, $defaultEnd];
+        }
+
+        if ($hasStart xor $hasEnd) {
+            throw new UnprocessableEntityHttpException('Both start_date and end_date are required when filtering by date range.');
+        }
+
+        try {
+            $start = Carbon::createFromFormat('Y-m-d', trim((string) $rawStart));
+            $end = Carbon::createFromFormat('Y-m-d', trim((string) $rawEnd));
+            if (! $start || ! $end || $start->format('Y-m-d') !== trim((string) $rawStart) || $end->format('Y-m-d') !== trim((string) $rawEnd)) {
+                throw new UnprocessableEntityHttpException('Invalid date format. Expected YYYY-MM-DD.');
+            }
+        } catch (UnprocessableEntityHttpException $e) {
+            throw $e;
+        } catch (\Throwable $e) {
+            throw new UnprocessableEntityHttpException('Invalid date format. Expected YYYY-MM-DD.');
+        }
+
+        if ($start->gt($end)) {
+            throw new UnprocessableEntityHttpException('The start_date cannot be after end_date.');
+        }
+
+        return [$start->toDateString(), $end->toDateString()];
+    }
+
+    /**
+     * Resolve and authorize optional warehouse_id query parameter strictly within active tenant scope.
+     */
+    private function resolveValidatedWarehouseId(Request $request): ?int
+    {
+        $raw = $request->query('warehouse_id');
+        if ($raw === null || $raw === '' || $raw === 'null' || $raw === 'all') {
+            return null;
+        }
+
+        if (! is_numeric($raw) || (int) $raw <= 0) {
+            throw new UnprocessableEntityHttpException('Invalid warehouse filter.');
+        }
+
+        $warehouseId = (int) $raw;
+        $exists = Warehouse::whereKey($warehouseId)->exists();
+        if (! $exists) {
+            throw new AccessDeniedHttpException('You are not authorized to access data for this warehouse.');
+        }
+
+        return $warehouseId;
+    }
+
+    public function getPurchaseSalesCounts(Request $request): JsonResponse
+    {
+        $todayStr = Carbon::today()->toDateString();
+        [$startDate, $endDate] = $this->resolveValidatedDateRange($request, $todayStr, $todayStr);
+        $warehouseId = $this->resolveValidatedWarehouseId($request);
+
+        $tenantKey = Auth::hasUser() ? (string) (Auth::user()->tenant_id ?? 'global') : 'global';
+        $ver = ProfitCalculationService::getCacheVersion($tenantKey);
+        $canProfit = $this->canViewProfitMetrics();
+        $whKey = $warehouseId !== null ? (string) $warehouseId : 'all';
+        $cacheKey = "dash_today:v{$ver}:t:{$tenantKey}:w:{$whKey}:{$startDate}:{$endDate}:p:" . ($canProfit ? '1' : '0');
+
+        $data = Cache::remember($cacheKey, self::CACHE_TTL_SECONDS, function () use ($startDate, $endDate, $warehouseId, $canProfit) {
+            $summary = app(ProfitCalculationService::class)->getProfitLossSummary($startDate, $endDate, $warehouseId);
+
+            $result = [
+                'today_sales' => $summary['sales'],
+                'today_purchases' => $summary['purchases'],
+                'today_sale_return' => $summary['sale_returns'],
+                'today_purchase_return' => $summary['purchase_returns'],
+                'today_sales_received_count' => $summary['sales_payment_amount'],
+                'today_expense_count' => $summary['expenses'],
+            ];
+
+            if ($canProfit) {
+                $result['today_gross_profit'] = $summary['gross_profit'];
+                $result['today_net_profit'] = $summary['net_profit'];
+                $result['today_product_cost'] = $summary['product_cost'];
+                $result['today_missing_cost_item_count'] = $summary['missing_cost_item_count'];
+                $result['today_cost_source'] = $summary['cost_source'];
+            }
+
+            return $result;
+        });
 
         return $this->sendResponse($data, 'Sales Purchase Count Retrieved Successfully');
     }
 
-    public function getAllPurchaseSalesCounts(): JsonResponse
+    public function getAllPurchaseSalesCounts(Request $request): JsonResponse
     {
-        $startDate = request()->query('start_date');
-        $endDate = request()->query('end_date');
+        [$startDate, $endDate] = $this->resolveValidatedDateRange($request, null, null);
+        $warehouseId = $this->resolveValidatedWarehouseId($request);
 
-        $data = [];
+        $profitStart = $startDate ?: '1970-01-01';
+        $profitEnd = $endDate ?: Carbon::now()->toDateString();
 
-        $salesQuery = Sale::query();
-        $saleReturnQuery = SaleReturn::query()->whereHas('warehouse');
-        $purchaseReturnQuery = PurchaseReturn::query()->whereHas('warehouse');
-        $purchaseQuery = Purchase::query()->whereHas('warehouse');
-        $salesPaymentQuery = SalesPayment::query()->whereHas('sale');
-        $expenseQuery = Expense::query()->whereHas('warehouse');
+        $tenantKey = Auth::hasUser() ? (string) (Auth::user()->tenant_id ?? 'global') : 'global';
+        $ver = ProfitCalculationService::getCacheVersion($tenantKey);
+        $canProfit = $this->canViewProfitMetrics();
+        $whKey = $warehouseId !== null ? (string) $warehouseId : 'all';
+        $cacheKey = "dash_all:v{$ver}:t:{$tenantKey}:w:{$whKey}:{$profitStart}:{$profitEnd}:p:" . ($canProfit ? '1' : '0');
 
-        if ($startDate && $endDate) {
-            $salesQuery->whereBetween('date', [$startDate, $endDate]);
-            $saleReturnQuery->whereBetween('date', [$startDate, $endDate]);
-            $purchaseReturnQuery->whereBetween('date', [$startDate, $endDate]);
-            $purchaseQuery->whereBetween('date', [$startDate, $endDate]);
-            $salesPaymentQuery->whereBetween('payment_date', [$startDate, $endDate]);
-            $expenseQuery->whereBetween('date', [$startDate, $endDate]);
-        }
+        $data = Cache::remember($cacheKey, self::CACHE_TTL_SECONDS, function () use ($profitStart, $profitEnd, $warehouseId, $canProfit, $startDate, $endDate) {
+            $summary = app(ProfitCalculationService::class)->getProfitLossSummary($profitStart, $profitEnd, $warehouseId);
 
-        $data['all_sales_count'] = (float) $salesQuery->sum('grand_total');
-        $data['all_sale_return_count'] = (float) $saleReturnQuery->sum('grand_total');
-        $data['all_purchase_return_count'] = (float) $purchaseReturnQuery->sum('grand_total');
-        $data['all_purchases_count'] = (float) $purchaseQuery->sum('grand_total') - $data['all_purchase_return_count'];
-        $data['all_sales_received_count'] = (float) $salesPaymentQuery->sum('amount');
-        $data['all_expense_count'] = (float) $expenseQuery->sum('amount');
+            $result = [
+                'all_sales_count' => $summary['sales'],
+                'all_sale_return_count' => $summary['sale_returns'],
+                'all_purchase_return_count' => $summary['purchase_returns'],
+                'all_purchases_count' => $summary['purchases'],
+                'all_sales_received_count' => $summary['sales_payment_amount'],
+                'all_expense_count' => $summary['expenses'],
+                'net_sales' => $summary['Revenue'],
+                'start_date' => $startDate ?: $profitStart,
+                'end_date' => $endDate ?: $profitEnd,
+                'warehouse_id' => $warehouseId,
+            ];
 
-        if (Product::canViewProductCost()) {
-            $profitStart = $startDate ?: '1970-01-01';
-            $profitEnd = $endDate ?: Carbon::now()->toDateString();
-            $profitSummary = app(\App\Services\ProfitCalculationService::class)->getProfitLossSummary($profitStart, $profitEnd);
-            $data['all_gross_profit'] = $profitSummary['gross_profit'];
-            $data['all_net_profit'] = $profitSummary['net_profit'];
-            $data['all_product_cost'] = $profitSummary['product_cost'];
-        }
+            if ($canProfit) {
+                $result['all_gross_profit'] = $summary['gross_profit'];
+                $result['all_net_profit'] = $summary['net_profit'];
+                $result['all_product_cost'] = $summary['product_cost'];
+                $result['actual_product_cost'] = $summary['actual_product_cost'];
+                $result['estimated_product_cost'] = $summary['estimated_product_cost'];
+                $result['returned_product_cost'] = $summary['returned_product_cost'];
+                $result['missing_cost_item_count'] = $summary['missing_cost_item_count'];
+                $result['estimated_cost_item_count'] = $summary['estimated_cost_item_count'];
+                $result['has_missing_cost'] = $summary['has_missing_cost'];
+                $result['has_estimated_cost'] = $summary['has_estimated_cost'];
+                $result['cost_source'] = $summary['cost_source'];
+            }
+
+            return $result;
+        });
 
         return $this->sendResponse($data, 'All Sales Purchase and Returns Count Retrieved Successfully');
+    }
+
+    public function getProfitabilityChart(Request $request): JsonResponse
+    {
+        if (! $this->canViewProfitMetrics()) {
+            return $this->sendError('You are not authorized to view profitability analytics.', 403);
+        }
+
+        $defaultStart = Carbon::now()->startOfMonth()->toDateString();
+        $defaultEnd = Carbon::now()->toDateString();
+        [$startDate, $endDate] = $this->resolveValidatedDateRange($request, $defaultStart, $defaultEnd);
+        $warehouseId = $this->resolveValidatedWarehouseId($request);
+
+        $rawGroup = strtolower(trim((string) $request->query('group_by', 'auto')));
+        if (! in_array($rawGroup, ['auto', 'daily', 'weekly', 'monthly'], true)) {
+            throw new UnprocessableEntityHttpException('Invalid group_by value. Allowed values: auto, daily, weekly, monthly.');
+        }
+
+        $data = app(ProfitCalculationService::class)->getProfitabilityChartSeries(
+            $startDate,
+            $endDate,
+            $warehouseId,
+            $rawGroup
+        );
+        $data['warehouse_id'] = $warehouseId;
+
+        return $this->sendResponse($data, 'Profitability analytics retrieved successfully');
     }
 
     public function getRecentSales(): SaleCollection

@@ -142,11 +142,15 @@ class TransferAPIController extends AppBaseController
 
             $legacyStates = $this->transferRepository->inspectAndValidateLegacyState($transfer);
 
+            $costingService = app(\App\Services\InventoryCostingService::class);
+            $costingService->reverseSourceLayers(Transfer::class, (int) $transfer->id);
+
             foreach ($transfer->transferItems as $transferItem) {
                 $state = $legacyStates[$transferItem->id];
                 $productCost = \App\Models\Product::withoutGlobalScope('tenant')
                     ->whereKey($transferItem->product_id)
                     ->value('product_cost');
+                $resolvedCost = $productCost !== null ? (float) $productCost : null;
 
                 $stockService->reconcileTransferItem(
                     (int) $transfer->from_warehouse_id,
@@ -157,9 +161,23 @@ class TransferAPIController extends AppBaseController
                     0.0,
                     0.0,
                     (int) $transfer->id,
-                    $productCost !== null ? (float) $productCost : null,
+                    $resolvedCost,
                     $transfer->reference_code
                 );
+
+                if ($state['source_active'] > 0) {
+                    $costingService->restoreLayer(
+                        (int) $transfer->from_warehouse_id,
+                        (int) $transferItem->product_id,
+                        (float) $state['source_active'],
+                        $resolvedCost,
+                        'transfer_delete_reversal',
+                        (int) $transfer->id,
+                        (int) $transferItem->id,
+                        now(),
+                        $transfer->tenant_id
+                    );
+                }
             }
 
             $this->transferRepository->delete($transfer->id);

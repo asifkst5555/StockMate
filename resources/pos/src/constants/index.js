@@ -47,6 +47,7 @@ export const apiBaseURL = {
     RECENT_SALES: "recent-sales",
     TOP_SELLING_PRODUCTS: "top-selling-products",
     WEEK_SALE_PURCHASES_API: "week-selling-purchases",
+    DASHBOARD_PROFITABILITY_CHART: "dashboard-profitability-chart",
     YEAR_TOP_PRODUCT: "yearly-top-selling",
     TOP_CUSTOMERS: "top-customers",
     PURCHASE_DETAILS: "purchase-info",
@@ -632,6 +633,9 @@ export const topCustomersActionType = {
 
 export const weekSalePurchasesActionType = {
     WEEK_SALE_PURCHASES: "WEEK_SALE_PURCHASES",
+    PROFITABILITY_CHART: "PROFITABILITY_CHART",
+    PROFITABILITY_CHART_LOADING: "PROFITABILITY_CHART_LOADING",
+    PROFITABILITY_CHART_ERROR: "PROFITABILITY_CHART_ERROR",
 };
 
 export const yearTopProductActionType = {
@@ -684,10 +688,12 @@ export const constants = {
 export const dateLabelSelector = {
     CLEAN: "clean",
     TODAY: "today",
+    YESTERDAY: "yesterday",
     THIS_WEEK: "this_week",
     LAST_WEEK: "last_week",
     THIS_MONTH: "this_month",
     LAST_MONTH: "last_month",
+    THIS_YEAR: "this_year",
     CUSTOM: "custom",
 };
 

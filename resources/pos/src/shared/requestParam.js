@@ -105,11 +105,23 @@ export default (
         }
         url = url + "base_unit=" + filters.base_unit;
     }
-    if (filters.warehouse_id) {
+    if (
+        filters.warehouse_id !== undefined &&
+        filters.warehouse_id !== null &&
+        filters.warehouse_id !== "" &&
+        String(filters.warehouse_id) !== "0" &&
+        String(filters.warehouse_id) !== "all"
+    ) {
         if (baseUrl.indexOf("?") > 0 || (url.includes("?") && url.length > 1)) {
             url += "&";
         }
         url = url + "warehouse_id=" + filters.warehouse_id;
+    }
+    if (filters.include_summary) {
+        if (baseUrl.indexOf("?") > 0 || (url.includes("?") && url.length > 1)) {
+            url += "&";
+        }
+        url = url + "include_summary=1";
     }
     if (filters.from_warehouse_id) {
         if (baseUrl.indexOf("?") > 0 || (url.includes("?") && url.length > 1)) {

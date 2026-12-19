@@ -1,9 +1,15 @@
 import {saleActionType} from '../../constants';
 
-export default (state = {}, action) => {
+export default (state = [], action) => {
     switch (action.type) {
-        case saleActionType.FETCH_SALES:
-            return action.meta?.append ? [...state, ...action.payload] : action.payload;
+        case saleActionType.FETCH_SALES: {
+            const nextItems = Array.isArray(action.payload) ? action.payload : [];
+            if (action.meta?.append) {
+                const prevItems = Array.isArray(state) ? state : [];
+                return [...prevItems, ...nextItems];
+            }
+            return nextItems;
+        }
         case saleActionType.FETCH_SALE:
             return action.payload;
         case saleActionType.ADD_SALE:

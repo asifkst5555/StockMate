@@ -211,6 +211,7 @@ const ReactDataTable = (props) => {
         selectDate,
         brand,
         productCategory,
+        customerId,
     ]);
 
     const handleSearch = (searchText) => {
@@ -567,7 +568,7 @@ const ReactDataTable = (props) => {
                 <DataTable
                     columns={tableColumns}
                     noDataComponent={<EmptyComponent {...emptyStateProps} />}
-                    data={items}
+                    data={Array.isArray(items) ? items : []}
                     paginationRowsPerPageOptions={paginationRowsPerPageOptions}
                     pagination={pagination}
                     onChangePage={handlePageChange}

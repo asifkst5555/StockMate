@@ -15,7 +15,7 @@ import { callFetchDataApi } from "./updateBrand";
 import isEmpty from "lodash/isEmpty";
 
 export const fetchSales =
-    (filter = {}, isLoading = true, shouldAppend = false) =>
+    (filter = {}, isLoading = true, shouldAppend = false, options = {}) =>
         async (dispatch) => {
             if (isLoading) {
                 dispatch(setLoading(true));
@@ -29,38 +29,64 @@ export const fetchSales =
                     filter.search ||
                     filter.order_By ||
                     filter.created_at ||
-                    filter.customer_id)
+                    filter.customer_id ||
+                    filter.warehouse_id ||
+                    filter.start_date ||
+                    filter.end_date ||
+                    filter.status ||
+                    filter.payment_status ||
+                    filter.payment_type ||
+                    filter.include_summary)
             ) {
                 url += requestParam(filter, admin, null, null, url);
             }
             await apiConfig
                 .get(url)
                 .then((response) => {
+                    const payload = response?.data?.data;
+                    if (!Array.isArray(payload)) {
+                        throw new Error("Invalid sales report response payload.");
+                    }
+                    const total =
+                        response?.data?.meta?.total !== undefined &&
+                        response.data.meta.total >= 0
+                            ? response.data.meta.total
+                            : payload.length;
                     dispatch({
                         type: saleActionType.FETCH_SALES,
-                        payload: response.data.data,
+                        payload,
                         meta: { append: shouldAppend },
                     });
-                    dispatch(
-                        setTotalRecord(
-                            response.data.meta.total !== undefined &&
-                                response.data.meta.total >= 0
-                                ? response.data.meta.total
-                                : response.data.data.total
-                        )
-                    );
+                    dispatch(setTotalRecord(total));
+                    if (typeof options?.onSummary === "function") {
+                        options.onSummary(response?.data?.report_summary || null);
+                    }
+                    if (typeof options?.onSuccess === "function") {
+                        options.onSuccess(response.data);
+                    }
                     dispatch(callSaleApi(false));
                     if (isLoading) {
                         dispatch(setLoading(false));
                     }
                 })
-                .catch(({ response }) => {
+                .catch((error) => {
+                    const message =
+                        error?.response?.data?.message ||
+                        error?.message ||
+                        getFormattedMessage("globally.error-message") ||
+                        "Failed to load sales records.";
+                    if (typeof options?.onError === "function") {
+                        options.onError(message);
+                    }
                     dispatch(
                         addToast({
-                            text: response?.data?.message,
+                            text: message,
                             type: toastType.ERROR,
                         })
                     );
+                    if (isLoading) {
+                        dispatch(setLoading(false));
+                    }
                 });
         };
 

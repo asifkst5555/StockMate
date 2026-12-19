@@ -200,7 +200,7 @@ const StockReport = (props) => {
                         { key: "quantity", label: "Quantity", type: "number", align: "right" },
                         { key: "product_price", label: "Price", type: "currency", align: "right" },
                     ]}
-                    rows={(stockReports || []).map((item) => ({
+                    rows={(Array.isArray(stockReports) ? stockReports : []).map((item) => ({
                         code: item.attributes?.code || item.code || "",
                         product_name: item.attributes?.name || item.name || "",
                         warehouse_name: item.attributes?.warehouse_name || "",

@@ -26,23 +26,28 @@ export const fetchPurchases =
                     filter.pageSize ||
                     filter.search ||
                     filter.order_By ||
-                    filter.created_at)
+                    filter.created_at ||
+                    filter.warehouse_id ||
+                    filter.start_date ||
+                    filter.end_date ||
+                    filter.status)
             ) {
                 url += requestParam(filter, null, null, null, url);
             }
             apiConfig
                 .get(url)
                 .then((response) => {
+                    const payload = Array.isArray(response?.data?.data) ? response.data.data : [];
                     dispatch({
                         type: purchaseActionType.FETCH_PURCHASES,
-                        payload: response.data.data,
+                        payload,
                     });
                     dispatch(
                         setTotalRecord(
-                            response.data.meta.total !== undefined &&
+                            response?.data?.meta?.total !== undefined &&
                                 response.data.meta.total >= 0
                                 ? response.data.meta.total
-                                : response.data.data.total
+                                : payload.length
                         )
                     );
                     if (isLoading) {
@@ -56,6 +61,9 @@ export const fetchPurchases =
                             type: toastType.ERROR,
                         })
                     );
+                    if (isLoading) {
+                        dispatch(setLoading(false));
+                    }
                 });
         };
 

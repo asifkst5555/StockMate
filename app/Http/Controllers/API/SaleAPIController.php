@@ -16,6 +16,7 @@ use App\Models\Taxes;
 use App\Models\Setting;
 use App\Models\Warehouse;
 use App\Repositories\SaleRepository;
+use App\Services\Reporting\SalesReportQueryService;
 use Exception;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -42,59 +43,8 @@ class SaleAPIController extends AppBaseController
     public function index(Request $request): SaleCollection
     {
         $perPage = getPageSize($request);
-        $search = trim((string) ($request->filter['search'] ?? ''));
 
-        $sales = $this->saleRepository;
-        if ($search !== '') {
-            $customer = Customer::where('name', 'LIKE', "%$search%")->exists();
-            $warehouse = Warehouse::where('name', 'LIKE', "%$search%")->exists();
-            $products = Product::where('name', 'LIKE', "%$search%")->orWhere('code', 'LIKE', "%$search%")->exists();
-
-            if ($customer) {
-                $sales->whereHas('customer', function (Builder $q) use ($search) {
-                    $q->where('name', 'LIKE', "%$search%");
-                });
-            }
-            if ($warehouse) {
-                $sales->whereHas('warehouse', function (Builder $q) use ($search) {
-                    $q->where('name', 'LIKE', "%$search%");
-                });
-            }
-            if ($products) {
-                $sales->whereHas('saleItems', function (Builder $q) use ($search) {
-                    $q->whereHas('product', function (Builder $q) use ($search) {
-                        $q->where('name', 'LIKE', "%$search%")
-                            ->orWhere('code', 'LIKE', "%$search%");
-                    });
-                });
-            }
-        }
-
-        if ($request->get('start_date') && $request->get('end_date')) {
-            $sales->whereBetween('date', [$request->get('start_date'), $request->get('end_date')]);
-        }
-
-        if ($request->get('warehouse_id')) {
-            $sales->where('warehouse_id', $request->get('warehouse_id'));
-        }
-
-        if ($request->get('customer_id')) {
-            $sales->where('customer_id', $request->get('customer_id'));
-        }
-
-        if ($request->get('status') && $request->get('status') != 'null') {
-            $sales->Where('status', $request->get('status'));
-        }
-
-        if ($request->get('payment_status') && $request->get('payment_status') != 'null') {
-            $sales->where('payment_status', $request->get('payment_status'));
-        }
-
-        if ($request->get('payment_type') && $request->get('payment_type') != 'null') {
-            $sales->where('payment_type', $request->get('payment_type'));
-        }
-
-        $sales->with([
+        $salesQuery = Sale::query()->with([
             'user',
             'customer',
             'warehouse',
@@ -102,11 +52,23 @@ class SaleAPIController extends AppBaseController
             'payments',
         ]);
 
-        $sales = $sales->paginate($perPage);
+        SalesReportQueryService::applyFilters($salesQuery, $request);
+        SalesReportQueryService::applySorting($salesQuery, $request);
+
+        $page = max(1, (int) ($request->input('page.number') ?? $request->input('page', 1)));
+        $sales = $salesQuery->paginate($perPage, ['*'], 'page', $page);
 
         SaleResource::usingWithCollection();
 
-        return new SaleCollection($sales);
+        $collection = new SaleCollection($sales);
+
+        if ($request->boolean('include_summary')) {
+            $collection->additional([
+                'report_summary' => SalesReportQueryService::computeSummary($request),
+            ]);
+        }
+
+        return $collection;
     }
 
     public function store(CreateSaleRequest $request)

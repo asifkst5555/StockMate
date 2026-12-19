@@ -216,11 +216,11 @@ const Sales = (props) => {
         content: () => componentRef.current,
     });
 
+    const safeSales = Array.isArray(sales) ? sales : [];
     const itemsValue =
         currencySymbol &&
-        paymentMethods.length >=0 &&
-        sales.length >= 0 &&
-        sales.map((sale) => ({
+        paymentMethods.length >= 0 &&
+        safeSales.map((sale) => ({
             date: getFormattedDate(
                 sale.attributes.date,
                 allConfigData && allConfigData
@@ -275,7 +275,7 @@ const Sales = (props) => {
                 });
             return x;
         };
-        if (sales.length) {
+        if (safeSales.length && itemsValue && itemsValue.length) {
             const newObject = itemsValue.length && {
                 date: "",
                 time: "",

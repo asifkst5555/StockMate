@@ -27,10 +27,10 @@ const SalesTab = (props) => {
         frontSetting.value.currency_symbol;
     const [isWarehouseValue, setIsWarehouseValue] = useState(false);
 
+    const safeSales = Array.isArray(sales) ? sales : [];
     const itemsValue =
         currencySymbol &&
-        sales.length >= 0 &&
-        sales.map((sale) => ({
+        safeSales.map((sale) => ({
             date: getFormattedDate(sale.attributes.date, allConfigData),
             time: moment(sale.attributes.created_at).format("LT"),
             reference_code: sale.attributes.reference_code,

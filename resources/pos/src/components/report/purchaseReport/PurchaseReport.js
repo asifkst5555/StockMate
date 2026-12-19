@@ -63,12 +63,13 @@ const PurchaseReport = (props) => {
         fetchPaymentMethods();
     }, []);
 
+    const safePurchases = Array.isArray(purchases) ? purchases : [];
+    const safeSuppliers = Array.isArray(suppliers) ? suppliers : [];
     const itemsValue =
         currencySymbol &&
-        purchases.length >= 0 &&
-        purchases.map((purchase) => {
-            const supplier = suppliers.filter(
-                (supplier) => supplier.id === purchase.attributes.supplier_id
+        safePurchases.map((purchase) => {
+            const supplier = safeSuppliers.filter(
+                (supplier) => supplier.id === purchase?.attributes?.supplier_id
             );
             const supplierName =
                 supplier[0] &&
@@ -252,13 +253,13 @@ const PurchaseReport = (props) => {
                     { key: "grand_total", label: "Grand Total", type: "currency", align: "right" },
                     { key: "paid_amount", label: "Paid", type: "currency", align: "right" },
                 ]}
-                rows={(purchases || []).map((purchase) => ({
-                    date: getFormattedDate(purchase.attributes.date, allConfigData),
-                    reference_code: purchase.attributes.reference_code,
-                    supplier_name: purchase.attributes.supplier_name,
-                    warehouse_name: purchase.attributes.warehouse_name,
-                    grand_total: Number(purchase.attributes.grand_total) || 0,
-                    paid_amount: Number(purchase.attributes.paid_amount) || 0,
+                rows={safePurchases.map((purchase) => ({
+                    date: getFormattedDate(purchase?.attributes?.date, allConfigData),
+                    reference_code: purchase?.attributes?.reference_code || "",
+                    supplier_name: purchase?.attributes?.supplier_name || "",
+                    warehouse_name: purchase?.attributes?.warehouse_name || "",
+                    grand_total: Number(purchase?.attributes?.grand_total) || 0,
+                    paid_amount: Number(purchase?.attributes?.paid_amount) || 0,
                 }))}
             />
         </MasterLayout>

@@ -75,7 +75,7 @@ class Kernel extends ConsoleKernel
             'reports-process-scheduled',
             'reports:process-scheduled'
         )
-            ->everyFifteenMinutes()
+            ->cron('7,22,37,52 * * * *')
             ->withoutOverlapping(10)
             ->when(fn () => !app(\App\Services\RestoreOperationalGuard::class)->isQuiescingOrQuiesced());
 
@@ -84,7 +84,7 @@ class Kernel extends ConsoleKernel
             'exports-purge-expired',
             'exports:purge-expired'
         )
-            ->hourly()
+            ->hourlyAt(17)
             ->withoutOverlapping(10)
             ->when(fn () => !app(\App\Services\RestoreOperationalGuard::class)->isQuiescingOrQuiesced());
     }

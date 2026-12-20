@@ -11,6 +11,7 @@ use App\Models\Supplier;
 use App\Models\User;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Schema;
 use Mccarlosen\LaravelMpdf\Facades\LaravelMpdf as Mpdf;
@@ -36,46 +37,30 @@ if (! function_exists('getPageSize')) {
 
 function getAppName(): string
 {
-    static $appName;
-
-    if (empty($appName)) {
-        $appName = getSadminSettingValue('app_name');
-    }
+    $appName = getSadminSettingValue('app_name');
 
     return $appName ?? 'StockMate';
 }
 
 function getAppLogoUrl(): string
 {
-    static $appLogo;
+    $appLogo = getSadminSettingValue('app_logo');
 
-    if (empty($appLogo)) {
-        $appLogo = SadminSetting::where('key', 'app_logo')->first();
-    }
-
-    return $appLogo->value ?? asset('images/logo/logo-black.webp');
+    return ! empty($appLogo) ? (string) $appLogo : asset('images/logo/logo-black.webp');
 }
 
 function getAppFaviconUrl(): string
 {
-    static $appFavicon;
+    $appFavicon = getSadminSettingValue('app_favicon');
 
-    if (empty($appFavicon)) {
-        $appFavicon = SadminSetting::where('key', 'app_favicon')->first();
-    }
-
-    return $appFavicon->value ?? asset('images/logo/stockmate-favicon.png');
+    return ! empty($appFavicon) ? (string) $appFavicon : asset('images/logo/stockmate-favicon.png');
 }
 
 function getStoreLogo(): string
 {
-    static $appStoreLogo;
+    $appStoreLogo = getSettingValue('store_logo');
 
-    if (empty($appStoreLogo)) {
-        $appStoreLogo = getSettingValue('store_logo') ?? getAppLogoUrl();
-    }
-
-    return $appStoreLogo ?? getAppLogoUrl();
+    return ! empty($appStoreLogo) ? (string) $appStoreLogo : getAppLogoUrl();
 }
 
 if (! function_exists('encodeStoreLogoDataUrl')) {
@@ -126,12 +111,27 @@ if (! function_exists('getSettingValue')) {
      */
     function getSettingValue($keyName)
     {
-        $key = 'setting' . '-' . $keyName;
+        if (app()->runningInConsole() && ! app()->runningUnitTests()) {
+            /** @var Setting $setting */
+            $setting = Setting::where('key', $keyName)->first();
+            return $setting->value ?? null;
+        }
 
-        static $settingValues;
+        $requestId = app()->bound('request') ? spl_object_id(request()) : 'cli';
+        $tenancyId = (function_exists('tenancy') && tenancy()->initialized)
+            ? (string) tenant('id')
+            : 'no-tenancy';
+        $authKey = Auth::check() ? (Auth::id() . ':' . (Auth::user()->tenant_id ?? 'central')) : 'guest';
+        $key = $requestId . ':' . $tenancyId . ':' . $authKey . ':setting-' . $keyName;
 
-        if (isset($settingValues[$key])) {
+        static $settingValues = [];
+
+        if (array_key_exists($key, $settingValues)) {
             return $settingValues[$key];
+        }
+
+        if (count($settingValues) > 256) {
+            $settingValues = [];
         }
 
         /** @var Setting $setting */
@@ -323,20 +323,50 @@ if (! function_exists('getSadminSettingValue')) {
      */
     function getSadminSettingValue($keyName, bool $refresh = false)
     {
-        $key = 'sadmin-setting' . '-' . $keyName;
+        $useStaticCache = ! (app()->runningInConsole() && ! app()->runningUnitTests());
+        $requestId = app()->bound('request') ? spl_object_id(request()) : 'cli';
+        $key = $requestId . ':v' . SadminSetting::$cacheVersion . ':sadmin-' . $keyName;
 
         static $sadminSettingValues = [];
 
-        if ($refresh || ! array_key_exists($key, $sadminSettingValues)) {
-            /** @var SadminSetting $sadminSetting */
-            $sadminSetting = SadminSetting::where('key', '=', $keyName)->first();
-            $rawValue = $sadminSetting->value ?? null;
-            $sadminSettingValues[$key] = SadminSetting::isSecretKey((string) $keyName)
-                ? SadminSetting::decryptSecretIfNeeded($rawValue)
-                : $rawValue;
+        if ($refresh) {
+            unset($sadminSettingValues[$key]);
+            if (! SadminSetting::isSecretKey((string) $keyName)) {
+                Cache::forget(SadminSetting::PUBLIC_CACHE_KEY);
+            }
         }
 
-        return $sadminSettingValues[$key];
+        if ($useStaticCache && array_key_exists($key, $sadminSettingValues)) {
+            return $sadminSettingValues[$key];
+        }
+
+        if (count($sadminSettingValues) > 256) {
+            $sadminSettingValues = [];
+        }
+
+        if (! SadminSetting::isSecretKey((string) $keyName)) {
+            $publicMap = Cache::remember(SadminSetting::PUBLIC_CACHE_KEY, 300, static function (): array {
+                return SadminSetting::whereNotIn('key', SadminSetting::SECRET_KEYS)
+                    ->pluck('value', 'key')
+                    ->toArray();
+            });
+            $value = $publicMap[$keyName] ?? null;
+            if ($useStaticCache) {
+                $sadminSettingValues[$key] = $value;
+            }
+
+            return $value;
+        }
+
+        /** @var SadminSetting $sadminSetting */
+        $sadminSetting = SadminSetting::where('key', '=', $keyName)->first();
+        $rawValue = $sadminSetting->value ?? null;
+        $decrypted = SadminSetting::decryptSecretIfNeeded($rawValue);
+        if ($useStaticCache) {
+            $sadminSettingValues[$key] = $decrypted;
+        }
+
+        return $decrypted;
     }
 }
 
@@ -476,7 +506,23 @@ if (!function_exists('getActiveStore')) {
     function getActiveStore()
     {
         if (Auth::check() && Auth::user()->tenant_id) {
-            return Store::where('tenant_id', Auth::user()->tenant_id)->first();
+            $tenantId = (string) Auth::user()->tenant_id;
+            if (app()->runningInConsole() && ! app()->runningUnitTests()) {
+                return Store::where('tenant_id', $tenantId)->first();
+            }
+
+            $requestId = app()->bound('request') ? spl_object_id(request()) : 'cli';
+            $key = $requestId . ':' . Auth::id() . ':' . $tenantId;
+            static $activeStores = [];
+
+            if (! array_key_exists($key, $activeStores)) {
+                if (count($activeStores) > 128) {
+                    $activeStores = [];
+                }
+                $activeStores[$key] = Store::where('tenant_id', $tenantId)->first();
+            }
+
+            return $activeStores[$key];
         }
         return null;
     }
@@ -486,7 +532,7 @@ if (!function_exists('getActiveStoreName')) {
     function getActiveStoreName()
     {
         if (Auth::check() && Auth::user()->tenant_id) {
-            $store = Store::where('tenant_id', Auth::user()->tenant_id)->first();
+            $store = getActiveStore();
             return $store->name ?? (getSettingValue('store_name') ?? null);
         }
         return getSettingValue('store_name') ?? null;

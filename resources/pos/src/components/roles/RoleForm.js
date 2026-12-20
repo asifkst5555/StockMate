@@ -134,14 +134,19 @@ const RoleForm = (props) => {
     const onSubmit = (e) => {
         e.preventDefault();
         if (handleValidation()) {
-            const formattedPermissions = rolesValue.permissions.flatMap(p => {
-                const selected = p.attributes.child_permissions.filter(cp => cp.selected).map(cp => cp.id);
-                return selected.length ? { id: p.id, child_permission: selected } : [];
-            });
+            const flatPermissionIds = Array.from(
+                new Set(
+                    rolesValue.permissions.flatMap((p) =>
+                        p.attributes.child_permissions
+                            .filter((cp) => cp.selected)
+                            .map((cp) => Number(cp.id))
+                    )
+                )
+            ).filter((id) => Number.isInteger(id) && id > 0);
 
             const payload = {
                 ...rolesValue,
-                permissions: formattedPermissions
+                permissions: flatPermissionIds
             };
 
             addRolesData(payload);
@@ -151,20 +156,19 @@ const RoleForm = (props) => {
     const onEdit = (e) => {
         e.preventDefault();
         if (handleValidation()) {
-            const formattedPermissions = rolesValue.permissions.map(permission => {
-                const selectedChildren = permission.attributes.child_permissions
-                    .filter(cp => cp.selected)
-                    .map(cp => cp.id);
-
-                return {
-                    id: permission.id,
-                    child_permission: selectedChildren
-                };
-            }).filter(p => p.child_permission.length > 0);
+            const flatPermissionIds = Array.from(
+                new Set(
+                    rolesValue.permissions.flatMap((permission) =>
+                        permission.attributes.child_permissions
+                            .filter((cp) => cp.selected)
+                            .map((cp) => Number(cp.id))
+                    )
+                )
+            ).filter((id) => Number.isInteger(id) && id > 0);
 
             const payload = {
                 ...rolesValue,
-                permissions: formattedPermissions
+                permissions: flatPermissionIds
             };
             editRole(id, payload, navigate);
         }

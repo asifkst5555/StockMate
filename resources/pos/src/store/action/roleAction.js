@@ -166,3 +166,37 @@ export const fetchAllRoles = () => async (dispatch) => {
             );
         });
 };
+
+export const fetchAssignableRoles = (storeIds = null) => async (dispatch) => {
+    const query = Array.isArray(storeIds) && storeIds.length > 0
+        ? `roles/assignable?stores=${encodeURIComponent(storeIds.join(','))}`
+        : `roles/assignable`;
+
+    try {
+        const response = await apiConfig.get(query);
+        const list = response?.data?.data || [];
+        dispatch({
+            type: rolesActionType.FETCH_ALL_ROLES,
+            payload: list,
+        });
+        return {
+            roles: list,
+            meta: response?.data?.meta || {},
+        };
+    } catch (error) {
+        dispatch({
+            type: rolesActionType.FETCH_ALL_ROLES,
+            payload: [],
+        });
+        dispatch(
+            addToast({
+                text: error?.response?.data?.message || 'Unable to load assignable roles.',
+                type: toastType.ERROR,
+            })
+        );
+        return {
+            roles: [],
+            meta: { requires_create_role_first: false },
+        };
+    }
+};

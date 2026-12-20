@@ -200,13 +200,22 @@ class Product extends BaseModel implements HasMedia, JsonResourceful
             return false;
         }
 
-        if ($user->hasRole([Role::SUPER_ADMIN, Role::ADMIN])) {
+        $effective = $user->resolveEffectiveRoleCached();
+        if (! $effective['has_role']) {
+            return false;
+        }
+
+        if (
+            in_array(Role::SUPER_ADMIN, $effective['role_names'], true)
+            || in_array(Role::ADMIN, $effective['role_names'], true)
+        ) {
             return true;
         }
 
-        return $user->can('manage_products')
-            || $user->can('manage_purchase')
-            || $user->can('manage_reports');
+        return ! empty(array_intersect(
+            ['manage_products', 'manage_purchase', 'manage_reports', 'view_cost_margin_reports'],
+            $effective['permission_names']
+        ));
     }
 
     /**

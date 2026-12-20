@@ -180,13 +180,13 @@ describe('Hishna Agro Food Multi-Warehouse POS Visibility', () => {
 
         await fetchBrandClickable('', 5, 732, 1, 'Chili', false, false, true)(dispatch);
         expect(spy).toHaveBeenCalledWith(
-            'products?filter[brand_id]=&filter[product_category_id]=5&warehouse_id=732&filter[search]=Chili&in_stock_only=1&page[size]=0'
+            'products?filter[brand_id]=&filter[product_category_id]=5&warehouse_id=732&filter[search]=Chili&in_stock_only=1&page[size]=24&page[number]=1'
         );
 
         spy.mockClear();
         await fetchBrandClickable('', '', 731, 1, '', false, false, false)(dispatch);
         expect(spy).toHaveBeenCalledWith(
-            'products?filter[brand_id]=&filter[product_category_id]=&warehouse_id=731&filter[search]=&page[size]=0'
+            'products?filter[brand_id]=&filter[product_category_id]=&warehouse_id=731&filter[search]=&page[size]=24&page[number]=1'
         );
 
         spy.mockRestore();

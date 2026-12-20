@@ -328,6 +328,13 @@ class SaleAPIController extends AppBaseController
         $sale['barcode_url'] = Storage::url('sales/barcode-' .  $sale->reference_code . '.png');
         if (Product::canViewProductCost()) {
             $sale['profit_summary'] = app(\App\Services\ProfitCalculationService::class)->calculateSaleProfit($sale);
+        } else {
+            foreach ($sale->saleItems as $item) {
+                $item->makeHidden(['product_cost']);
+                if ($item->relationLoaded('product') && $item->product) {
+                    $item->product->makeHidden(['product_cost']);
+                }
+            }
         }
         return $this->sendResponse($sale, 'Sale information retrieved successfully');
     }

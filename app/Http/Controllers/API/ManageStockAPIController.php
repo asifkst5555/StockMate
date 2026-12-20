@@ -34,6 +34,8 @@ class ManageStockAPIController extends AppBaseController
             && ! in_array(strtolower((string) $warehouseId), ['null', 'undefined', 'all'], true);
         $hasSearchFilter = $search !== '' && strtolower($search) !== 'null';
 
+        $canSearchCost = \App\Models\Product::canViewProductCost($request->user());
+
         $stocks = $this->manageStockRepository
             ->whereHas('warehouse', function ($query) {})
             ->with([
@@ -47,17 +49,19 @@ class ManageStockAPIController extends AppBaseController
                     ]);
                 },
             ])
-            ->scopeQuery(function ($query) use ($hasWarehouseFilter, $warehouseId, $hasSearchFilter, $search) {
+            ->scopeQuery(function ($query) use ($hasWarehouseFilter, $warehouseId, $hasSearchFilter, $search, $canSearchCost) {
                 if ($hasWarehouseFilter) {
                     $query->where('manage_stocks.warehouse_id', (int) $warehouseId);
                 }
 
                 if ($hasSearchFilter) {
-                    $query->whereHas('product', function ($productQuery) use ($search) {
-                        $productQuery->where(function ($subQuery) use ($search) {
+                    $query->whereHas('product', function ($productQuery) use ($search, $canSearchCost) {
+                        $productQuery->where(function ($subQuery) use ($search, $canSearchCost) {
                             $subQuery->where('products.code', 'like', '%' . $search . '%')
                                 ->orWhere('products.name', 'like', '%' . $search . '%')
-                                ->orWhere('products.product_cost', 'like', '%' . $search . '%')
+                                ->when($canSearchCost, function ($q) use ($search) {
+                                    $q->orWhere('products.product_cost', 'like', '%' . $search . '%');
+                                })
                                 ->orWhere('products.product_price', 'like', '%' . $search . '%')
                                 ->orWhereHas('productCategory', function ($catQuery) use ($search) {
                                     $catQuery->where('product_categories.name', 'like', '%' . $search . '%');
@@ -104,11 +108,23 @@ class ManageStockAPIController extends AppBaseController
             $query->where('type', $request->get('type'));
         }
 
-        return $this->sendResponse($query->paginate($perPage), 'Stock movements retrieved successfully.');
+        $movements = $query->paginate($perPage);
+        if (! \App\Models\Product::canViewProductCost($request->user())) {
+            $movements->getCollection()->each(function (StockMovement $movement) {
+                $movement->makeHidden(['unit_cost']);
+            });
+        }
+
+        return $this->sendResponse($movements, 'Stock movements retrieved successfully.');
     }
 
     public function stockValuation(Request $request): JsonResponse
     {
+        $user = $request->user();
+        if (! $user || (! \App\Models\Product::canViewProductCost($user) && ! $user->can('view_stock_valuation_reports'))) {
+            return $this->sendError('You are not authorized to view stock valuation.', 403);
+        }
+
         $query = ManageStock::query()
             ->join('products', 'products.id', '=', 'manage_stocks.product_id')
             ->join('warehouses', 'warehouses.id', '=', 'manage_stocks.warehouse_id')

@@ -42,6 +42,8 @@ const Product = (props) => {
     } = props;
     const [updateProducts, setUpdateProducts] = useState([]);
     const [loadingMore, setLoadingMore] = useState(false);
+    const loadingMoreRef = useRef(false);
+    const scrollableDivRef = useRef(null);
     const clickAudioRef = useRef(null);
     const dispatch = useDispatch();
 
@@ -74,34 +76,41 @@ const Product = (props) => {
         }
     };
 
-    const handleScroll = () => {
-        if (loadingMore) return; // Prevent multiple API calls
+    const requestNextPage = () => {
+        if (isLoading || loadingMoreRef.current || loadingMore) {
+            return;
+        }
+        if (totalProductRecord <= 0 || posAllProducts.length >= totalProductRecord) {
+            return;
+        }
+        const nextPage = page + 1;
+        loadingMoreRef.current = true;
+        setLoadingMore(true);
+        setPage(nextPage);
+        onScrollCallAPI(nextPage);
+    };
 
-        const scrollableDiv = document.querySelector(".product-list-block");
+    const handleScroll = () => {
+        if (isLoading || loadingMoreRef.current || loadingMore) return; // Prevent multiple API calls
+
+        const scrollableDiv =
+            scrollableDivRef.current || document.querySelector(".product-list-block");
         if (scrollableDiv) {
             const { scrollTop, scrollHeight, clientHeight } = scrollableDiv;
 
             if (scrollTop + clientHeight >= scrollHeight - 20) {
-                // User reached near bottom
-                if (posAllProducts.length < totalProductRecord) {
-                    setLoadingMore(true);
-                    onScrollCallAPI(page + 1); // Call API with next page
-                    setPage((prevPage) => prevPage + 1);
-                }
+                requestNextPage();
             }
         }
     };
 
     const handleLoadMoreClick = () => {
-        if (!loadingMore && posAllProducts.length < totalProductRecord) {
-            setLoadingMore(true);
-            onScrollCallAPI(page + 1);
-            setPage((prevPage) => prevPage + 1);
-        }
+        requestNextPage();
     };
-    
+
     useEffect(() => {
-        const scrollableDiv = document.querySelector(".product-list-block");
+        const scrollableDiv =
+            scrollableDivRef.current || document.querySelector(".product-list-block");
         if (scrollableDiv) {
             scrollableDiv.addEventListener("scroll", handleScroll);
         }
@@ -111,11 +120,24 @@ const Product = (props) => {
                 scrollableDiv.removeEventListener("scroll", handleScroll);
             }
         };
-    }, [page, loadingMore, posAllProducts, totalProductRecord]); // Run effect when page or loading state changes
+    }, [page, loadingMore, isLoading, posAllProducts, totalProductRecord]); // Run effect when page or loading state changes
 
     useEffect(() => {
-        setLoadingMore(false);
-    }, [posAllProducts]);
+        if (!isLoading) {
+            loadingMoreRef.current = false;
+            setLoadingMore(false);
+        }
+    }, [posAllProducts, isLoading]);
+
+    useEffect(() => {
+        if (page === 1 && posAllProducts.length === 0) {
+            const scrollableDiv =
+                scrollableDivRef.current || document.querySelector(".product-list-block");
+            if (scrollableDiv) {
+                scrollableDiv.scrollTop = 0;
+            }
+        }
+    }, [page, posAllProducts.length]);
 
     const addProductToCart = (product) => {
         const newId = posAllProducts
@@ -390,6 +412,7 @@ const Product = (props) => {
 
     return (
         <div
+            ref={scrollableDivRef}
             className={`${
                 posFilterProduct && posFilterProduct.length === 0
                     ? "d-flex align-items-center justify-content-center"
@@ -433,7 +456,7 @@ const Product = (props) => {
                         <button
                             className="btn btn-outline-primary"
                             onClick={handleLoadMoreClick}
-                            disabled={loadingMore}
+                            disabled={loadingMore || isLoading}
                         >
                             {loadingMore ? getFormattedMessage("loading.title") : getFormattedMessage("load.more.title")}
                         </button>

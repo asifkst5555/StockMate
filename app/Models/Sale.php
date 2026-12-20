@@ -234,7 +234,16 @@ class Sale extends BaseModel implements HasMedia, JsonResourceful
             'status' => $this->status,
             'payment_status' => $this->payment_status,
             'reference_code' => $this->reference_code,
-            'sale_items' => $this->saleItems,
+            'sale_items' => Product::canViewProductCost()
+                ? $this->saleItems
+                : $this->saleItems->map(function (SaleItem $item) {
+                    $item->makeHidden(['product_cost']);
+                    if ($item->relationLoaded('product') && $item->product) {
+                        $item->product->makeHidden(['product_cost']);
+                    }
+
+                    return $item;
+                }),
             'payments' => $this->payments ?? [],
             'created_at' => $this->created_at,
             'barcode_url' => Storage::url('sales/barcode-' . $this->reference_code . '.png'),

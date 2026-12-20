@@ -68,6 +68,10 @@ class ProductRepository extends BaseRepository
      */
     public function getFieldsSearchable(): array
     {
+        if (! Product::canViewProductCost()) {
+            return array_values(array_diff($this->fieldSearchable, ['product_cost']));
+        }
+
         return $this->fieldSearchable;
     }
 

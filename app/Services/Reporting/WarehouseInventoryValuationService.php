@@ -20,7 +20,7 @@ class WarehouseInventoryValuationService
      */
     public function getValuation(User $user, ?int $warehouseId = null): array
     {
-        if (! Product::canViewProductCost($user)) {
+        if (! Product::canViewProductCost($user) && ! $user->can('view_warehouse_valuation_reports')) {
             throw new AccessDeniedHttpException('You do not have permission to view inventory cost valuation.');
         }
 

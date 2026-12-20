@@ -15,6 +15,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 
 /**
  * Class SettingAPIController
@@ -74,9 +75,15 @@ class SettingAPIController extends AppBaseController
         $settings['default_warehouse_pos_enabled'] = $defaultWarehouse
             ? ((bool) ($defaultWarehouse->pos_enabled ?? true) ? 'true' : 'false')
             : 'false';
-        $settings['customer_name'] = Customer::whereId($settings['default_customer'])->first()->name ?? '';
-        $settings['currency_symbol'] = Currency::whereId($settings['currency'])->first()->symbol ?? '';
-        $settings['countries'] = Country::all();
+        $settings['customer_name'] = ! empty($settings['default_customer'])
+            ? (Customer::whereId($settings['default_customer'])->first()->name ?? '')
+            : '';
+        $settings['currency_symbol'] = ! empty($settings['currency'])
+            ? (Currency::whereId($settings['currency'])->first()->symbol ?? '')
+            : '';
+        $settings['countries'] = Cache::remember('stockmate_countries_all_v1', 3600, static function () {
+            return Country::all();
+        });
         foreach (self::POS_SETTING_DEFAULTS as $posKey => $posDefault) {
             if (! array_key_exists($posKey, $settings) || $settings[$posKey] === null || $settings[$posKey] === '') {
                 $settings[$posKey] = $posDefault;
@@ -153,8 +160,15 @@ class SettingAPIController extends AppBaseController
             'notes',
         ];
 
-        if (Auth::guard('sanctum')->user() && !Auth::guard('sanctum')->user()->hasRole('superadmin')) {
-            $user = Auth::guard('sanctum')->user();
+        $authUser = Auth::guard('sanctum')->user();
+        $hasActiveTenantRole = false;
+        if ($authUser && ! $authUser->hasRole('superadmin')) {
+            $resolvedRole = app(\App\Services\Rbac\RoleResolutionService::class)->resolveEffectiveRole($authUser);
+            $hasActiveTenantRole = (bool) ($resolvedRole['has_role'] ?? false);
+        }
+
+        if ($authUser && ! $authUser->hasRole('superadmin') && $hasActiveTenantRole) {
+            $user = $authUser;
             $settings = Setting::whereIn('key', $keyName)->where('tenant_id', $user->tenant_id)->pluck('value', 'key')->toArray();
             $defaultWarehouse = ! empty($settings['default_warehouse'])
             ? Warehouse::whereId($settings['default_warehouse'])->first(['id', 'name', 'pos_enabled'])
@@ -163,11 +177,15 @@ class SettingAPIController extends AppBaseController
         $settings['default_warehouse_pos_enabled'] = $defaultWarehouse
             ? ((bool) ($defaultWarehouse->pos_enabled ?? true) ? 'true' : 'false')
             : 'false';
-            $settings['customer_name'] = Customer::whereId($settings['default_customer'])->first()->name ?? '';
-            $settings['currency_symbol'] = Currency::whereId($settings['currency'])->first()->symbol ?? '';
+            $settings['customer_name'] = ! empty($settings['default_customer'])
+                ? (Customer::whereId($settings['default_customer'])->first()->name ?? '')
+                : '';
+            $settings['currency_symbol'] = ! empty($settings['currency'])
+                ? (Currency::whereId($settings['currency'])->first()->symbol ?? '')
+                : '';
             $settings['store_name'] = getActiveStoreName() ? getActiveStoreName() : ($settings['store_name'] ?? null);
 
-            $activeStore = \App\Models\Store::where('tenant_id', $user->tenant_id)->first();
+            $activeStore = getActiveStore();
             if ($activeStore) {
                 $storeMeta = app(\App\Services\Documents\DocumentDataService::class)->resolveStoreMeta((string) $user->tenant_id, (int) $activeStore->id);
                 $settings['company_name'] = $storeMeta['name'];
@@ -187,7 +205,7 @@ class SettingAPIController extends AppBaseController
                 $settings['default_print_format'] = $storeMeta['default_print_format'];
             }
         }
-        if (Auth::guard('sanctum')->user() && Auth::guard('sanctum')->user()->hasRole('superadmin')) {
+        if ($authUser && $authUser->hasRole('superadmin')) {
             $settings['admin_default_currency_symbol'] = getSadminSettingValue('admin_default_currency_symbol');
         }
         $settings['app_logo'] = getAppLogoUrl();
@@ -197,7 +215,9 @@ class SettingAPIController extends AppBaseController
         $settings['show_version_on_footer'] = getSadminSettingValue('show_version_on_footer');
         $settings['default_country_code'] = getSadminSettingValue('default_country_code');
         $settings['footer'] = getSadminSettingValue('footer');
-        $settings['store_logo'] = getStoreLogo();
+        $settings['store_logo'] = ($authUser && ! $authUser->hasRole('superadmin') && ! $hasActiveTenantRole)
+            ? getAppLogoUrl()
+            : getStoreLogo();
 
 
         return $this->sendResponse(

@@ -17,8 +17,18 @@ use App\Services\Saas\EntitlementResolverService;
 class PlanFeatureService
 {
     public const FEATURE_PERMISSION_MAP = [
-        'pos_management' => ['manage_pos_screen'],
-        'reports' => ['manage_reports'],
+        'pos_management' => ['view_pos_screen', 'manage_pos_screen'],
+        'reports' => [
+            'manage_reports',
+            'view_operational_reports',
+            'view_sales_reports',
+            'view_profit_loss_reports',
+            'view_cost_margin_reports',
+            'view_stock_valuation_reports',
+            'view_warehouse_valuation_reports',
+            'view_customer_supplier_reports',
+            'export_custom_reports',
+        ],
         'emails_support' => ['manage_email_templates'],
         'sms_support' => ['manage_sms_templates', 'manage_sms_apis'],
         'inventory_management' => [

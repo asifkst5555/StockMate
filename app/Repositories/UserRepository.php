@@ -69,8 +69,16 @@ class UserRepository extends BaseRepository
                 throw new UnprocessableEntityHttpException('A valid role is required.');
             }
             $assignedRole = Role::withoutGlobalScope('tenant')->findOrFail((int) $input['role_id']);
+            $resolver = app(\App\Services\Rbac\RoleResolutionService::class);
+            if (
+                in_array(strtolower((string) $assignedRole->name), [Role::SUPER_ADMIN, Role::ADMIN], true)
+                || ! $resolver->isRoleActive($assignedRole)
+            ) {
+                throw new UnprocessableEntityHttpException('The selected role is inactive, archived, or protected.');
+            }
             $user = $this->create($safeUserData);
-            $user->assignRole($assignedRole);
+            $user->syncRoles([$assignedRole]);
+            $user->syncPermissions([]);
             if (isset($input['image']) && ! empty($input['image'])) {
                 app(\App\Services\Media\ImageProcessingService::class)->attachToMediaCollection(
                     $user,
@@ -101,6 +109,17 @@ class UserRepository extends BaseRepository
                 }
             }
 
+            app(\App\Services\Rbac\RbacAuditService::class)->log(
+                'user_role_assigned',
+                auth()->user(),
+                (int) $assignedRole->id,
+                (int) $user->id,
+                $assignedRole->owner_user_id ? (int) $assignedRole->owner_user_id : null,
+                $assignedRole->store_id ? (int) $assignedRole->store_id : null,
+                $user->tenant_id,
+                ['role_name' => $assignedRole->name, 'stores' => $storeIds]
+            );
+
             DB::commit();
 
             return $user;
@@ -129,7 +148,26 @@ class UserRepository extends BaseRepository
 
             if (isset($input['role_id'])) {
                 $assignedRole = Role::withoutGlobalScope('tenant')->findOrFail((int) $input['role_id']);
+                $resolver = app(\App\Services\Rbac\RoleResolutionService::class);
+                if (
+                    in_array(strtolower((string) $assignedRole->name), [Role::SUPER_ADMIN, Role::ADMIN], true)
+                    || ! $resolver->isRoleActive($assignedRole)
+                ) {
+                    throw new UnprocessableEntityHttpException('The selected role is inactive, archived, or protected.');
+                }
                 $user->syncRoles([$assignedRole]);
+                $user->syncPermissions([]);
+
+                app(\App\Services\Rbac\RbacAuditService::class)->log(
+                    'user_role_changed',
+                    auth()->user(),
+                    (int) $assignedRole->id,
+                    (int) $user->id,
+                    $assignedRole->owner_user_id ? (int) $assignedRole->owner_user_id : null,
+                    $assignedRole->store_id ? (int) $assignedRole->store_id : null,
+                    $user->tenant_id,
+                    ['role_name' => $assignedRole->name]
+                );
             }
             if (isset($input['image']) && $input['image']) {
                 $user['image_url'] = app(\App\Services\Media\ImageProcessingService::class)->attachToMediaCollection(

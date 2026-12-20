@@ -16,6 +16,7 @@ const Category = (props) => {
         fetchAllProductCategories,
         productCategories,
         setCategory,
+        categoryId,
         variant = 'horizontal',
     } = props;
     const [productCategoryName, setProductCategoryName] = useState(0);
@@ -23,6 +24,14 @@ const Category = (props) => {
     useEffect(() => {
         fetchAllProductCategories();
     }, []);
+
+    useEffect(() => {
+        if (categoryId === undefined || categoryId === 0) {
+            setProductCategoryName(0);
+        } else {
+            setProductCategoryName(categoryId);
+        }
+    }, [categoryId]);
 
     //filter category function
     const onSelectCategory = (productCategory) => {

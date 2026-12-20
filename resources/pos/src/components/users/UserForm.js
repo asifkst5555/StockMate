@@ -13,7 +13,7 @@ import {
 import user from "../../assets/images/avatar.png";
 import ModelFooter from "../../shared/components/modelFooter";
 import ReactSelect from "../../shared/select/reactSelect";
-import { fetchAllRoles } from "../../store/action/roleAction";
+import { fetchAssignableRoles } from "../../store/action/roleAction";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faEye, faEyeSlash } from "@fortawesome/free-solid-svg-icons";
 import PhoneInput from "react-phone-input-2";
@@ -26,7 +26,7 @@ const UserForm = (props) => {
         singleUser,
         isEdit,
         isCreate,
-        fetchAllRoles,
+        fetchAssignableRoles,
         roles,
         stores,
         frontSetting
@@ -62,6 +62,7 @@ const UserForm = (props) => {
 
     const [isValidPhone, setIsValidPhone] = useState(false);
     const [selectStore, setSelectStore] = useState([]);
+    const [roleMeta, setRoleMeta] = useState({ loaded: false, requires_create_role_first: false });
 
     const avatarName = getAvatarName(
         singleUser &&
@@ -101,10 +102,20 @@ const UserForm = (props) => {
     );
 
     useEffect(() => {
-        fetchAllRoles();
+        let active = true;
+        Promise.resolve(fetchAssignableRoles()).then((res) => {
+            if (active && res?.meta) {
+                setRoleMeta({ loaded: true, ...res.meta });
+            } else if (active) {
+                setRoleMeta((prev) => ({ ...prev, loaded: true }));
+            }
+        });
         setImagePreviewUrl(
             singleUser ? singleUser[0].image && singleUser[0].image : user
         );
+        return () => {
+            active = false;
+        };
     }, []);
 
     const onRolesChange = (obj) => {
@@ -125,7 +136,19 @@ const UserForm = (props) => {
     const handleValidation = () => {
         let errorss = {};
         let isValid = false;
-        if (!userValue["first_name"]) {
+        const assignableRoles = (roles || []).filter(
+            (role) =>
+                role?.attributes?.name !== "superadmin" &&
+                role?.attributes?.name !== "admin"
+        );
+        const requiresCreateRoleFirst =
+            roleMeta.loaded &&
+            assignableRoles.length === 0 &&
+            (!isEdit || !initialRoleId);
+
+        if (requiresCreateRoleFirst) {
+            errorss["role_id"] = "Create an active role first before creating or activating staff users.";
+        } else if (!userValue["first_name"]) {
             errorss["first_name"] = getFormattedMessage(
                 "user.input.first-name.validate.label"
             );
@@ -503,22 +526,48 @@ const UserForm = (props) => {
                             </div>
                         )}
                         <div className="col-md-6">
-                            <ReactSelect
-                                title={getFormattedMessage(
-                                    "role.title"
-                                )}
-                                placeholder={placeholderText(
-                                    "user.input.role.placeholder.label"
-                                )}
-                                defaultValue={selectedRole}
-                                data={(roles || []).filter(
-                                    (role) =>
-                                        role?.attributes?.name !== "superadmin" &&
-                                        role?.attributes?.name !== "admin"
-                                )}
-                                onChange={onRolesChange}
-                                errors={errors["role_id"]}
-                            />
+                            {roleMeta.loaded &&
+                            (roles || []).filter(
+                                (role) =>
+                                    role?.attributes?.name !== "superadmin" &&
+                                    role?.attributes?.name !== "admin"
+                            ).length === 0 ? (
+                                <div
+                                    className="alert alert-warning d-flex flex-column gap-2 mb-3"
+                                    data-testid="create-role-first-banner"
+                                >
+                                    <div className="fw-bold">Create Role First</div>
+                                    <div className="small">
+                                        No active assignable role exists yet. Create an active role and assign its permissions before provisioning staff accounts.
+                                    </div>
+                                    <div>
+                                        <button
+                                            type="button"
+                                            className="btn btn-sm btn-primary"
+                                            onClick={() => navigate("/user/roles/create")}
+                                        >
+                                            Create Role First
+                                        </button>
+                                    </div>
+                                </div>
+                            ) : (
+                                <ReactSelect
+                                    title={getFormattedMessage(
+                                        "role.title"
+                                    )}
+                                    placeholder={placeholderText(
+                                        "user.input.role.placeholder.label"
+                                    )}
+                                    defaultValue={selectedRole}
+                                    data={(roles || []).filter(
+                                        (role) =>
+                                            role?.attributes?.name !== "superadmin" &&
+                                            role?.attributes?.name !== "admin"
+                                    )}
+                                    onChange={onRolesChange}
+                                    errors={errors["role_id"]}
+                                />
+                            )}
                         </div>
                         <div className="row mt-3">
                             <div className="col-md-12 mb-3">
@@ -584,9 +633,26 @@ const UserForm = (props) => {
                         <ModelFooter
                             onEditRecord={singleUser}
                             onSubmit={onSubmit}
-                            editDisabled={disabled}
+                            editDisabled={
+                                disabled ||
+                                (roleMeta.loaded &&
+                                    (roles || []).filter(
+                                        (r) =>
+                                            r?.attributes?.name !== "superadmin" &&
+                                            r?.attributes?.name !== "admin"
+                                    ).length === 0 &&
+                                    !initialRoleId)
+                            }
                             link="/user/users"
-                            addDisabled={!userValue.first_name}
+                            addDisabled={
+                                !userValue.first_name ||
+                                (roleMeta.loaded &&
+                                    (roles || []).filter(
+                                        (r) =>
+                                            r?.attributes?.name !== "superadmin" &&
+                                            r?.attributes?.name !== "admin"
+                                    ).length === 0)
+                            }
                         />
                     </div>
                 </Form>
@@ -600,4 +666,4 @@ const mapStateToProps = (state) => {
     return { roles, stores, frontSetting };
 };
 
-export default connect(mapStateToProps, { fetchAllRoles })(UserForm);
+export default connect(mapStateToProps, { fetchAssignableRoles })(UserForm);

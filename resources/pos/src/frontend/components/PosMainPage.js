@@ -101,6 +101,8 @@ const PosMainPage = (props) => {
     const [productMsg, setProductMsg] = useState(0);
     const [brandId, setBrandId] = useState();
     const [categoryId, setCategoryId] = useState();
+    const [searchQuery, setSearchQuery] = useState("");
+    const [filterNonce, setFilterNonce] = useState(0);
     const [selectedCustomerOption, setSelectedCustomerOption] = useState(null);
     const [selectedOption, setSelectedOption] = useState(null);
     const [updateHolList, setUpdateHoldList] = useState(false);
@@ -339,7 +341,12 @@ const PosMainPage = (props) => {
 
     //filter on category id
     const setCategory = (item) => {
+        const hadActiveSearch = searchQuery.trim() !== "";
+        setSearchQuery("");
         setCategoryId(item);
+        if (hadActiveSearch && (item === categoryId || (item === 0 && !categoryId))) {
+            setFilterNonce((prev) => prev + 1);
+        }
     };
 
     const inStockOnly =
@@ -367,11 +374,16 @@ const PosMainPage = (props) => {
                 type: productActionType.RESET_PRODUCT,
             });
         }
-    }, [selectedOption, brandId, categoryId, inStockOnly]);
+    }, [selectedOption, brandId, categoryId, inStockOnly, filterNonce]);
 
     //filter on brand id
     const setBrand = (item) => {
+        const hadActiveSearch = searchQuery.trim() !== "";
+        setSearchQuery("");
         setBrandId(item);
+        if (hadActiveSearch && (item === brandId || (item === 0 && !brandId))) {
+            setFilterNonce((prev) => prev + 1);
+        }
     };
 
     const onChangeInput = (e) => {
@@ -563,15 +575,16 @@ const PosMainPage = (props) => {
         updateCart(items);
     };
 
-    const onScrollCallAPI = (page) => {
+    const onScrollCallAPI = (nextPage) => {
         if (!selectedOption?.value) return;
+        const activeSearch = typeof searchQuery === "string" ? searchQuery : "";
         fetchBrandClickable(
             brandId,
             categoryId,
             selectedOption.value,
-            page,
-            "",
-            false,
+            nextPage,
+            activeSearch,
+            activeSearch.trim() !== "",
             true,
             inStockOnly
         );
@@ -579,13 +592,16 @@ const PosMainPage = (props) => {
 
     const onSearchProduct = (search) => {
         if (!selectedOption?.value) return;
+        const normalizedSearch = typeof search === "string" ? search : "";
+        setSearchQuery(normalizedSearch);
+        setPage(1);
         fetchBrandClickable(
             brandId,
             categoryId,
             selectedOption.value,
             1,
-            search,
-            true,
+            normalizedSearch,
+            normalizedSearch.trim() !== "",
             true,
             inStockOnly
         );
@@ -900,6 +916,7 @@ const PosMainPage = (props) => {
                 setSelectedOption(null);
                 setCategoryId(undefined);
                 setBrandId(undefined);
+                setSearchQuery("");
                 setPage(1);
                 setCartItemValue({
                     discount_type: discountType.FIXED,
@@ -994,6 +1011,7 @@ const PosMainPage = (props) => {
                         <Category
                             variant="sidebar"
                             setCategory={setCategory}
+                            categoryId={categoryId}
                             brandId={brandId}
                             selectedOption={selectedOption}
                         />

@@ -29,9 +29,10 @@ class JSONApiSortingCriteria implements CriteriaInterface
      */
     public function apply($model, RepositoryInterface $repository)
     {
-        $sortingExists = $this->request->get('sort');
+        $request = request();
+        $sortingExists = $request->get('sort');
         if (empty($sortingExists) && isset($model->getModel()->defaultSort)) {
-            $this->request->query->set('sort', $model->getModel()->defaultSort);
+            $request->query->set('sort', $model->getModel()->defaultSort);
         }
 
         $searchableFields = $repository->getFieldsSearchable();

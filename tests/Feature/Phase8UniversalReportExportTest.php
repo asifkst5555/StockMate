@@ -160,9 +160,18 @@ class Phase8UniversalReportExportTest extends TestCase
             'status' => 1,
         ]);
 
-        foreach ($perms as $p) {
-            Permission::findOrCreate($p, 'web');
-            $user->givePermissionTo($p);
+        if (! empty($perms)) {
+            $role = Role::create([
+                'tenant_id' => $tenantId,
+                'name' => 'report_user_' . md5($tenantId . '_' . $email),
+                'display_name' => 'Report User',
+                'guard_name' => 'web',
+            ]);
+            foreach ($perms as $p) {
+                Permission::findOrCreate($p, 'web');
+                $role->givePermissionTo($p);
+            }
+            $user->assignRole($role);
         }
 
         if ($superAdmin) {

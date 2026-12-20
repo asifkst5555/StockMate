@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Services\Rbac\RoleResolutionService;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
@@ -48,7 +50,32 @@ class Role extends roleModal
     {
         static::addGlobalScope('tenant', function (Builder $builder) {
             if (Auth::hasUser()) {
-                $tenantId = Auth::user()->tenant_id;
+                $authUser = Auth::user();
+                $tenantId = $authUser->tenant_id;
+                $hasOwnership = Schema::hasColumn('roles', 'owner_user_id');
+
+                if ($hasOwnership) {
+                    $ownerIds = app(RoleResolutionService::class)->resolveActorOwnerIds($authUser);
+                    $builder->where(function (Builder $query) use ($tenantId, $ownerIds) {
+                        $query->where(function (Builder $sys) {
+                            $sys->whereNull('roles.tenant_id')->whereNull('roles.owner_user_id');
+                        });
+
+                        if (! empty($ownerIds)) {
+                            $query->orWhereIn('roles.owner_user_id', $ownerIds);
+                        }
+
+                        if ($tenantId !== null && $tenantId !== '') {
+                            $query->orWhere(function (Builder $legacy) use ($tenantId) {
+                                $legacy->whereNull('roles.owner_user_id')
+                                    ->where('roles.tenant_id', $tenantId);
+                            });
+                        }
+                    });
+
+                    return;
+                }
+
                 $builder->where(function (Builder $query) use ($tenantId) {
                     $query->whereNull('roles.tenant_id');
                     if ($tenantId !== null && $tenantId !== '') {
@@ -59,10 +86,19 @@ class Role extends roleModal
         });
 
         static::saving(function ($model) {
-            if (
+            $isProtectedSystem = in_array(strtolower((string) $model->name), [self::SUPER_ADMIN, self::ADMIN], true);
+            $isPreset = Schema::hasColumn('roles', 'is_system_preset') && (bool) ($model->is_system_preset ?? false);
+
+            if ($isProtectedSystem && empty($model->tenant_id) && empty($model->owner_user_id)) {
+                if (Schema::hasColumn('roles', 'is_system')) {
+                    $model->is_system = true;
+                }
+            } elseif (
                 Auth::hasUser()
                 && empty($model->tenant_id)
-                && ! in_array(strtolower((string) $model->name), [self::SUPER_ADMIN, self::ADMIN], true)
+                && empty($model->owner_user_id)
+                && ! $isProtectedSystem
+                && ! $isPreset
             ) {
                 $model->tenant_id = Auth::user()->tenant_id;
             }
@@ -76,8 +112,27 @@ class Role extends roleModal
     protected $fillable = [
         'name',
         'tenant_id',
+        'owner_user_id',
+        'store_id',
         'display_name',
+        'template_key',
+        'is_customized',
         'guard_name',
+        'is_active',
+        'is_system',
+        'is_system_preset',
+        'archived_at',
+        'deactivated_at',
+        'deactivated_by',
+    ];
+
+    protected $casts = [
+        'is_active' => 'boolean',
+        'is_system' => 'boolean',
+        'is_system_preset' => 'boolean',
+        'is_customized' => 'boolean',
+        'archived_at' => 'datetime',
+        'deactivated_at' => 'datetime',
     ];
 
     const SUPER_ADMIN = 'superadmin';
@@ -87,8 +142,9 @@ class Role extends roleModal
     public static function rules(): array
     {
         return [
-            'name' => 'required|unique:roles,name,NULL,id,tenant_id,' . Auth::user()->tenant_id,
-            'permissions' => 'required',
+            'name' => 'required|string|max:50',
+            'permissions' => 'required|array|min:1',
+            'store_id' => 'nullable|integer|exists:stores,id',
         ];
     }
 
@@ -104,6 +160,11 @@ class Role extends roleModal
         $fields = [
             'name' => $this->name,
             'display_name' => $this->display_name,
+            'owner_user_id' => $this->owner_user_id ?? null,
+            'store_id' => $this->store_id ?? null,
+            'is_active' => isset($this->is_active) ? (bool) $this->is_active : true,
+            'is_system' => isset($this->is_system) ? (bool) $this->is_system : ($this->name === self::SUPER_ADMIN || $this->name === self::ADMIN),
+            'is_system_preset' => isset($this->is_system_preset) ? (bool) $this->is_system_preset : false,
             'is_default' => $this->name === self::SUPER_ADMIN || $this->name === self::ADMIN,
             'permissions' => $this->permissions,
             'created_at' => $this->created_at,

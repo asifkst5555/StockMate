@@ -25,8 +25,39 @@ class ImportJobAPIController extends AppBaseController
     ) {
     }
 
+    private function assertHasAnyImportPermission(?\App\Models\User $user): ?JsonResponse
+    {
+        if (! $user) {
+            return $this->sendError('Unauthorized.', 401);
+        }
+
+        if (empty(ImportModuleRegistry::getModulesForUser($user))) {
+            return $this->sendError('You do not have permission to access import jobs.', 403);
+        }
+
+        return null;
+    }
+
+    private function assertCanAccessModule(?\App\Models\User $user, string $module): ?JsonResponse
+    {
+        if (! $user) {
+            return $this->sendError('Unauthorized.', 401);
+        }
+
+        $allowed = ImportModuleRegistry::getModulesForUser($user);
+        if (! array_key_exists($module, $allowed)) {
+            return $this->sendError('You are not authorized to access imports for this module.', 403);
+        }
+
+        return null;
+    }
+
     public function modules(): JsonResponse
     {
+        if ($denied = $this->assertHasAnyImportPermission(Auth::user())) {
+            return $denied;
+        }
+
         return $this->sendResponse(
             ImportModuleRegistry::getModulesForUser(Auth::user()),
             'Import modules retrieved successfully.'
@@ -35,6 +66,10 @@ class ImportJobAPIController extends AppBaseController
 
     public function index(Request $request): JsonResponse
     {
+        if ($denied = $this->assertHasAnyImportPermission(Auth::user())) {
+            return $denied;
+        }
+
         $storeId = (int) $request->validate(['store_id' => 'required|integer'])['store_id'];
         $store = $this->authService->assertUserBelongsToStore(Auth::user(), $storeId);
 
@@ -60,6 +95,10 @@ class ImportJobAPIController extends AppBaseController
             'options' => 'nullable|array',
         ]);
 
+        if ($denied = $this->assertCanAccessModule(Auth::user(), $validated['module'])) {
+            return $denied;
+        }
+
         $job = $this->orchestrator->createImportJob(
             Auth::user(),
             (int) $validated['store_id'],
@@ -78,6 +117,9 @@ class ImportJobAPIController extends AppBaseController
     public function preview(Request $request, int $id): JsonResponse
     {
         $job = ImportJob::withoutGlobalScope('tenant')->findOrFail($id);
+        if ($denied = $this->assertCanAccessModule(Auth::user(), (string) $job->module)) {
+            return $denied;
+        }
         if ($request->has('mapping') && is_array($request->input('mapping'))) {
             $this->authService->assertUserBelongsToStore(Auth::user(), (int) $job->store_id);
             $job->update(['mapping_json' => $request->input('mapping')]);
@@ -91,6 +133,9 @@ class ImportJobAPIController extends AppBaseController
     public function process(Request $request, int $id): JsonResponse
     {
         $job = ImportJob::withoutGlobalScope('tenant')->findOrFail($id);
+        if ($denied = $this->assertCanAccessModule(Auth::user(), (string) $job->module)) {
+            return $denied;
+        }
         $this->authService->assertUserBelongsToStore(Auth::user(), (int) $job->store_id);
 
         if ((bool) $request->input('queue', false)) {
@@ -106,6 +151,9 @@ class ImportJobAPIController extends AppBaseController
     public function show(int $id): JsonResponse
     {
         $job = ImportJob::withoutGlobalScope('tenant')->findOrFail($id);
+        if ($denied = $this->assertCanAccessModule(Auth::user(), (string) $job->module)) {
+            return $denied;
+        }
         $this->authService->assertUserBelongsToStore(Auth::user(), (int) $job->store_id);
 
         return $this->sendResponse($job, 'Import status retrieved successfully.');
@@ -114,6 +162,9 @@ class ImportJobAPIController extends AppBaseController
     public function errors(int $id): JsonResponse
     {
         $job = ImportJob::withoutGlobalScope('tenant')->findOrFail($id);
+        if ($denied = $this->assertCanAccessModule(Auth::user(), (string) $job->module)) {
+            return $denied;
+        }
         $this->authService->assertUserBelongsToStore(Auth::user(), (int) $job->store_id);
 
         $errors = ImportJobError::withoutGlobalScope('tenant')
@@ -128,6 +179,9 @@ class ImportJobAPIController extends AppBaseController
     public function failedCsv(int $id)
     {
         $job = ImportJob::withoutGlobalScope('tenant')->findOrFail($id);
+        if ($denied = $this->assertCanAccessModule(Auth::user(), (string) $job->module)) {
+            return $denied;
+        }
 
         return $this->orchestrator->exportFailedRowsCsv($job, Auth::user());
     }
@@ -135,6 +189,9 @@ class ImportJobAPIController extends AppBaseController
     public function reconcile(int $id): JsonResponse
     {
         $job = ImportJob::withoutGlobalScope('tenant')->findOrFail($id);
+        if ($denied = $this->assertCanAccessModule(Auth::user(), (string) $job->module)) {
+            return $denied;
+        }
 
         return $this->sendResponse(
             $this->reconciler->reconcileImportJob($job, Auth::user()),
@@ -145,6 +202,10 @@ class ImportJobAPIController extends AppBaseController
     public function rollback(int $id): JsonResponse
     {
         $job = ImportJob::withoutGlobalScope('tenant')->findOrFail($id);
+        if ($denied = $this->assertCanAccessModule(Auth::user(), (string) $job->module)) {
+            return $denied;
+        }
+
         $result = $this->lineageService->rollbackImportJob(
             $job,
             Auth::user(),

@@ -119,6 +119,11 @@ class ProductAPIController extends AppBaseController
 
         $products->with($withRelations);
 
+        if (! $request->filled('sort')) {
+            // Deterministic tie-breaker ensures sequential pagination never repeats or skips rows
+            $products->orderBy('products.id', 'desc');
+        }
+
         $products = $products->paginate($perPage);
         if ($hasWarehouseFilter) {
             $products->getCollection()->each(function (Product $product) {

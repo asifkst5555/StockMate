@@ -51,53 +51,89 @@ export const posAllProduct =
                 });
         };
 
+export const POS_PRODUCT_PAGE_SIZE = 24;
+
+let latestFetchBrandRequestId = 0;
+
 export const fetchBrandClickable =
-    (brandId, categoryId, warehouse, pageNumber = 1, search = "", isProductSearch = false, isLoading = true, inStockOnly = false) => async (dispatch) => {
+    (
+        brandId,
+        categoryId,
+        warehouse,
+        pageNumber = 1,
+        search = "",
+        isProductSearch = false,
+        isLoading = true,
+        inStockOnly = false,
+        pageSize = POS_PRODUCT_PAGE_SIZE
+    ) =>
+    async (dispatch) => {
+        const requestId = ++latestFetchBrandRequestId;
+        const normalizedPage = Math.max(1, Number(pageNumber) || 1);
+        const normalizedPageSize = Math.max(
+            1,
+            Math.min(100, Number(pageSize) || POS_PRODUCT_PAGE_SIZE)
+        );
+        const normalizedSearch = typeof search === "string" ? search : "";
+
         if (isLoading) {
             dispatch(setLoading(true));
         }
+
         let url = `products?filter[brand_id]=${brandId ? brandId : ""
             }&filter[product_category_id]=${categoryId ? categoryId : ""
-            }&warehouse_id=${warehouse ? warehouse : ""}&filter[search]=${search}`;
+            }&warehouse_id=${warehouse ? warehouse : ""}&filter[search]=${encodeURIComponent(
+                normalizedSearch
+            )}`;
         if (inStockOnly) {
             url += `&in_stock_only=1`;
         }
-        url += `&page[size]=0`;
+        url += `&page[size]=${normalizedPageSize}&page[number]=${normalizedPage}`;
+
         await apiConfig
             .get(url)
             .then((response) => {
+                if (requestId !== latestFetchBrandRequestId) {
+                    return;
+                }
+                const payload = Array.isArray(response?.data?.data)
+                    ? response.data.data
+                    : [];
                 dispatch({
                     type: productActionType.FETCH_BRAND_CLICKABLE,
-                    payload: response.data.data,
+                    payload,
+                    meta: {
+                        append: normalizedPage > 1,
+                        page: normalizedPage,
+                    },
                 });
-                if(!isProductSearch){
-                    dispatch(
-                        setTotalRecord(
-                            response.data.meta.total !== undefined &&
-                                response.data.meta.total >= 0
-                                ? response.data.meta.total
-                                : response.data.data.total
-                        )
-                    );
-                    dispatch(
-                        setTotalProductRecord(
-                            response.data.meta.total !== undefined &&
-                                response.data.meta.total >= 0
-                                ? response.data.meta.total
-                                : response.data.data.total
-                        )
-                    );
+                const totalMeta =
+                    response?.data?.meta?.total !== undefined &&
+                    response.data.meta.total >= 0
+                        ? response.data.meta.total
+                        : response?.data?.data?.total;
+                if (totalMeta !== undefined) {
+                    if (!isProductSearch) {
+                        dispatch(setTotalRecord(totalMeta));
+                    }
+                    dispatch(setTotalProductRecord(totalMeta));
                 }
                 if (isLoading) {
                     dispatch(setLoading(false));
                 }
             })
             .catch(({ response }) => {
+                if (requestId !== latestFetchBrandRequestId) {
+                    return;
+                }
                 dispatch(
                     addToast({
                         text: response?.data?.message,
                         type: toastType.ERROR,
                     })
                 );
+                if (isLoading) {
+                    dispatch(setLoading(false));
+                }
             });
     };

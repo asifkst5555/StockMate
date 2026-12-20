@@ -94,14 +94,19 @@ class ManageStock extends BaseModel implements JsonResourceful
 
     public function prepareAttributes(): array
     {
+        $product = $this->product;
+        if ($product && ! Product::canViewProductCost()) {
+            $product->makeHidden(['product_cost']);
+        }
+
         return [
             'warehouse_id' => $this->warehouse_id,
             'product_id' => $this->product_id,
             'product_unit_name' => $this->getProductUnitName(),
             'quantity' => $this->quantity,
-            'product' => $this->product,
+            'product' => $product,
             'warehouse' => $this->warehouse,
-            'product_category_name' => $this->product?->productCategory?->name ?? '',
+            'product_category_name' => $product?->productCategory?->name ?? '',
         ];
     }
 

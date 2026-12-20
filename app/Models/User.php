@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Contracts\JsonResourceful;
 use App\Notifications\ResetPasswordNotification;
+use App\Services\Rbac\RoleResolutionService;
 use App\Traits\HasJsonResourcefulData;
 use App\Traits\Multitenantable;
 use Illuminate\Contracts\Auth\CanResetPassword;
@@ -11,6 +12,7 @@ use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Collection;
 use Laravel\Sanctum\HasApiTokens;
 use Spatie\MediaLibrary\HasMedia;
 use Spatie\MediaLibrary\InteractsWithMedia;
@@ -70,7 +72,81 @@ use Stancl\Tenancy\Database\Concerns\BelongsToTenant;
  */
 class User extends Authenticatable implements HasMedia, JsonResourceful, CanResetPassword, MustVerifyEmail
 {
-    use HasApiTokens, HasFactory, Notifiable, HasRoles, InteractsWithMedia, HasJsonResourcefulData, BelongsToTenant, Multitenantable;
+    use HasApiTokens, HasFactory, Notifiable, InteractsWithMedia, HasJsonResourcefulData, BelongsToTenant, Multitenantable;
+    use HasRoles {
+        hasPermissionTo as protected spatieHasPermissionTo;
+        getAllPermissions as protected spatieGetAllPermissions;
+    }
+
+    /**
+     * Request/model-instance memoized effective role resolution keyed by tenant_id.
+     * Cleared automatically when roles/permissions relations are unset.
+     *
+     * @var array{key: string, value: array}|null
+     */
+    protected ?array $effectiveRoleCache = null;
+
+    public function resolveEffectiveRoleCached(): array
+    {
+        $requestId = app()->bound('request') ? spl_object_id(request()) : 'cli';
+        $cacheKey = $requestId . ':' . ($this->tenant_id ?? '');
+        if ($this->effectiveRoleCache !== null && $this->effectiveRoleCache['key'] === $cacheKey) {
+            return $this->effectiveRoleCache['value'];
+        }
+
+        $resolved = app(RoleResolutionService::class)->resolveEffectiveRole($this);
+        $this->effectiveRoleCache = [
+            'key' => $cacheKey,
+            'value' => $resolved,
+        ];
+
+        return $resolved;
+    }
+
+    public function unsetRelation($relation)
+    {
+        if ($relation === 'roles' || $relation === 'permissions') {
+            $this->effectiveRoleCache = null;
+        }
+
+        return parent::unsetRelation($relation);
+    }
+
+    public function setRelation($relation, $value)
+    {
+        if ($relation === 'roles' || $relation === 'permissions') {
+            $this->effectiveRoleCache = null;
+        }
+
+        return parent::setRelation($relation, $value);
+    }
+
+    /**
+     * Resolve effective permissions strictly from the user's single active compatible role
+     * for their active store (preventing inactive roles, cross-owner leakage, role unioning,
+     * and direct model_has_permissions bypasses on staff accounts).
+     */
+    public function getAllPermissions(): Collection
+    {
+        return $this->resolveEffectiveRoleCached()['permissions'];
+    }
+
+    /**
+     * Determine whether the user holds the given permission under their single resolved active role.
+     *
+     * @param  string|int|\Spatie\Permission\Contracts\Permission  $permission
+     * @param  string|null  $guardName
+     */
+    public function hasPermissionTo($permission, $guardName = null): bool
+    {
+        $permissionModel = $this->filterPermission($permission, $guardName);
+        $effective = $this->resolveEffectiveRoleCached();
+        if (! $effective['has_role']) {
+            return false;
+        }
+
+        return $effective['permissions']->contains('id', $permissionModel->getKey());
+    }
 
     const JSON_API_TYPE = 'users';
 
@@ -168,7 +244,14 @@ class User extends Authenticatable implements HasMedia, JsonResourceful, CanRese
             'phone' => $this->phone,
             'region' => $this->region,
             'image' => $this->image_url,
-            'role' => $this->roles ? ['id' => $this->roles->pluck('id')->first(), 'name' => $this->roles->pluck('name')->first()] : null,
+            'role' => (function () {
+                $effective = app(RoleResolutionService::class)->resolveEffectiveRole($this);
+                if ($effective['role']) {
+                    return ['id' => $effective['role']->id, 'name' => $effective['role']->name];
+                }
+
+                return null;
+            })(),
             'created_at' => $this->created_at,
             'language' => $this->language,
             'status' => $this->status ? true : false,

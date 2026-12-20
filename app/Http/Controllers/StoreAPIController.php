@@ -179,6 +179,15 @@ class StoreAPIController extends AppBaseController
             return $this->sendError('Cannot switch to a store belonging to a suspended account.', 403);
         }
 
+        /** @var User|null $actor */
+        $actor = auth()->user();
+        if ($actor && ! $actor->hasRole(Role::SUPER_ADMIN)) {
+            $resolvedTargetRole = app(\App\Services\Rbac\RoleResolutionService::class)->resolveEffectiveRole($actor, $store);
+            if (! $resolvedTargetRole['has_role']) {
+                return $this->sendError('You do not have an active role assigned for the selected store.', 403);
+            }
+        }
+
         try {
             User::withoutGlobalScopes()->whereKey(auth()->id())->update(['tenant_id' => $store->tenant_id]);
 

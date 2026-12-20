@@ -7,9 +7,13 @@ use App\Models\Role;
 use App\Models\Store;
 use App\Models\User;
 use App\Models\UserStore;
+use App\Services\Rbac\RoleResolutionService;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\ValidationException;
+use Spatie\Permission\Models\Permission as SpatiePermission;
 
 class UserAuthorizationService
 {
@@ -117,31 +121,93 @@ class UserAuthorizationService
     }
 
     /**
-     * Ensure a tenant actor can only assign non-admin roles belonging to their authorized tenants
-     * and never escalate beyond their own permissions.
+     * Ensure a tenant actor can only assign active, non-administrative roles belonging to their
+     * authorized owner/store scope and never escalate beyond their own permissions.
+     *
+     * @param  array<int, int>  $targetStoreIds
      *
      * @throws AuthorizationException
+     * @throws ValidationException
      */
-    public function assertRoleAssignableByTenantUser(User $actor, int $roleId): Role
+    public function assertRoleAssignableByTenantUser(User $actor, int $roleId, array $targetStoreIds = []): Role
     {
         $role = Role::withoutGlobalScope('tenant')->with('permissions')->find($roleId);
 
         if (! $role) {
-            throw new AuthorizationException('The selected role is invalid or unauthorized.');
+            throw ValidationException::withMessages([
+                'role_id' => ['The selected role does not exist.'],
+            ]);
         }
 
-        if (in_array($role->name, [Role::SUPER_ADMIN, Role::ADMIN], true)) {
+        if (
+            in_array(strtolower((string) $role->name), [Role::SUPER_ADMIN, Role::ADMIN], true)
+            || (Schema::hasColumn('roles', 'is_system') && (bool) ($role->is_system ?? false) && ! (bool) ($role->is_system_preset ?? false))
+        ) {
             throw new AuthorizationException('You are not authorized to assign administrative roles.');
         }
 
+        $resolver = app(RoleResolutionService::class);
+        if (! $resolver->isRoleActive($role)) {
+            throw ValidationException::withMessages([
+                'role_id' => ['The selected role is inactive or archived and cannot be assigned.'],
+            ]);
+        }
+
         if (! $actor->hasRole(Role::SUPER_ADMIN)) {
-            $allowedTenants = $this->authorizedTenantIds($actor);
-            if (empty($role->tenant_id) || ! in_array($role->tenant_id, $allowedTenants, true)) {
-                throw new AuthorizationException('You are not authorized to assign roles from another tenant.');
+            $isPreset = $resolver->hasPresetColumns() && (bool) ($role->is_system_preset ?? false);
+
+            if (! $isPreset) {
+                $hasOwnershipCols = $resolver->hasOwnershipColumns();
+                $allowedTenants = $this->authorizedTenantIds($actor);
+                $actorOwnerIds = $resolver->resolveActorOwnerIds($actor);
+
+                if ($hasOwnershipCols && $role->owner_user_id !== null) {
+                    if (! in_array((int) $role->owner_user_id, $actorOwnerIds, true)) {
+                        throw new AuthorizationException('You are not authorized to assign roles belonging to another account owner.');
+                    }
+
+                    if ($role->store_id !== null && ! empty($targetStoreIds)) {
+                        foreach ($targetStoreIds as $sid) {
+                            if ((int) $sid !== (int) $role->store_id) {
+                                throw ValidationException::withMessages([
+                                    'role_id' => ['A store-specific role cannot be assigned to users of another store.'],
+                                ]);
+                            }
+                        }
+                    } elseif ($role->store_id !== null && ! in_array((int) $role->store_id, $this->authorizedStoreIds($actor), true)) {
+                        throw ValidationException::withMessages([
+                            'role_id' => ['A store-specific role cannot be assigned from another store.'],
+                        ]);
+                    }
+                } else {
+                    if (empty($role->tenant_id) || ! in_array($role->tenant_id, $allowedTenants, true)) {
+                        throw new AuthorizationException('You are not authorized to assign roles from another tenant.');
+                    }
+
+                    if (! empty($targetStoreIds)) {
+                        $targetTenantIds = Store::withoutGlobalScope('tenant')
+                            ->whereIn('id', $targetStoreIds)
+                            ->pluck('tenant_id')
+                            ->filter()
+                            ->unique()
+                            ->all();
+                        if (count($targetTenantIds) !== 1 || $targetTenantIds[0] !== (string) $role->tenant_id) {
+                            throw ValidationException::withMessages([
+                                'role_id' => ['The selected store-scoped role is not compatible with the target store(s).'],
+                            ]);
+                        }
+                    }
+                }
+            } else {
+                // System preset roles are assignable only when plan lacks custom role creation (roles_permission = false)
+                $hasCustomRolesFeature = app(\App\Services\PlanFeatureService::class)->hasFeature($actor, 'roles_permission');
+                if ($hasCustomRolesFeature) {
+                    throw new AuthorizationException('Custom roles are enabled on your plan. Select or create an active custom role.');
+                }
             }
 
             if (! $actor->hasRole(Role::ADMIN)) {
-                $actorPermissions = $actor->getAllPermissions()->pluck('name')->all();
+                $actorPermissions = $resolver->resolveEffectiveRole($actor)['permission_names'];
                 $rolePermissions = $role->permissions->pluck('name')->all();
                 $extraPermissions = array_diff($rolePermissions, $actorPermissions);
                 if (! empty($extraPermissions)) {
@@ -203,7 +269,7 @@ class UserAuthorizationService
     }
 
     /**
-     * Ensure a role belongs to the actor's authorized tenants (and is not a global protected role).
+     * Ensure a role belongs to the actor's authorized owners/tenants (and is not a protected system role).
      *
      * @throws AuthorizationException
      */
@@ -213,15 +279,41 @@ class UserAuthorizationService
             return;
         }
 
-        if ($role->name === Role::SUPER_ADMIN) {
+        if (strtolower((string) $role->name) === Role::SUPER_ADMIN) {
             throw new AuthorizationException('You are not authorized to access the Super Admin role.');
         }
 
-        if ($role->name === Role::ADMIN) {
+        if (strtolower((string) $role->name) === Role::ADMIN) {
             if ($allowGlobalRead) {
                 return;
             }
             throw new AuthorizationException('Admin role cannot be modified or deleted.');
+        }
+
+        $resolver = app(RoleResolutionService::class);
+        if ($resolver->hasPresetColumns() && (bool) ($role->is_system_preset ?? false)) {
+            if ($allowGlobalRead) {
+                return;
+            }
+            throw new AuthorizationException('System preset roles cannot be modified or deleted.');
+        }
+
+        if ($resolver->hasOwnershipColumns() && $role->owner_user_id !== null) {
+            $actorOwnerIds = $resolver->resolveActorOwnerIds($actor);
+            if (! in_array((int) $role->owner_user_id, $actorOwnerIds, true)) {
+                throw new AuthorizationException('You are not authorized to access roles belonging to another account owner.');
+            }
+
+            $authorizedStores = $this->authorizedStoreIds($actor);
+            if ($role->store_id !== null) {
+                if (! in_array((int) $role->store_id, $authorizedStores, true)) {
+                    throw new AuthorizationException('You are not authorized to access roles belonging to another store.');
+                }
+            } elseif (! $resolver->canActorManageOwnerGlobalRoles($actor, (int) $role->owner_user_id, $authorizedStores)) {
+                throw new AuthorizationException('Branch-restricted administrators cannot manage owner-global roles.');
+            }
+
+            return;
         }
 
         $allowedTenants = $this->authorizedTenantIds($actor);
@@ -266,55 +358,177 @@ class UserAuthorizationService
     }
 
     /**
-     * POST-02: Prevent role self-escalation, reserved system role name collision,
-     * and permission delegation above the actor's own permission ceiling.
-     *
-     * @param  array<int, int|string>  $permissions
-     *
-     * @throws AuthorizationException
+     * Revoke Sanctum tokens and active sessions for all users holding the given role.
      */
-    public function assertCanManageRolePermissions(User $actor, array $permissions, ?Role $targetRole = null, ?string $newName = null): void
+    public function revokeUsersHoldingRole(Role $role): void
     {
-        if ($newName !== null && in_array(strtolower(trim($newName)), [Role::SUPER_ADMIN, Role::ADMIN], true)) {
-            throw new AuthorizationException('Reserved system role names cannot be used.');
-        }
+        $modelHasRolesTable = config('permission.table_names.model_has_roles', 'model_has_roles');
+        $userIds = DB::table($modelHasRolesTable)
+            ->where('role_id', $role->id)
+            ->where('model_type', User::class)
+            ->pluck('model_id')
+            ->all();
 
-        if ($actor->hasRole(Role::SUPER_ADMIN)) {
+        if (empty($userIds)) {
             return;
         }
 
-        // Prevent any non-Super Admin from editing their own assigned role
-        if ($targetRole !== null && $actor->roles()->where('roles.id', $targetRole->id)->exists()) {
-            throw new AuthorizationException('You cannot modify your own assigned role.');
+        $users = User::withoutGlobalScope('tenant')->whereIn('id', $userIds)->get();
+        foreach ($users as $user) {
+            $this->revokeUserSessionsAndTokens($user);
+        }
+    }
+
+    /**
+     * P0-B: Validate that incoming permissions strictly form a flat non-empty list of live
+     * web-guard permission IDs or canonical permission names. Nested payloads fail loudly (422).
+     *
+     * @param  array<int, mixed>  $permissions
+     * @return Collection<int, SpatiePermission>
+     *
+     * @throws ValidationException
+     */
+    public function resolveAndValidateCanonicalPermissions(array $permissions): Collection
+    {
+        if (empty($permissions)) {
+            throw ValidationException::withMessages([
+                'permissions' => ['Please select at least one valid permission.'],
+            ]);
         }
 
         $numericIds = [];
         $permNames = [];
+
         foreach ($permissions as $perm) {
-            if (is_numeric($perm)) {
-                $numericIds[] = (int) $perm;
+            if (is_array($perm) || is_object($perm) || is_bool($perm) || $perm === null) {
+                throw ValidationException::withMessages([
+                    'permissions' => ['Nested or structured permission payloads are not allowed. Submit flat canonical permission IDs or names only.'],
+                ]);
+            }
+
+            if (is_int($perm) || (is_string($perm) && ctype_digit(trim($perm)))) {
+                $id = (int) $perm;
+                if ($id <= 0) {
+                    throw ValidationException::withMessages([
+                        'permissions' => ['Permission IDs must be positive integers.'],
+                    ]);
+                }
+                $numericIds[] = $id;
             } elseif (is_string($perm) && trim($perm) !== '') {
                 $permNames[] = trim($perm);
+            } else {
+                throw ValidationException::withMessages([
+                    'permissions' => ['Invalid permission identifier provided.'],
+                ]);
             }
         }
 
-        $resolvedPermissions = Permission::query()
-            ->when(! empty($numericIds), fn ($q) => $q->whereIn('id', $numericIds))
-            ->when(! empty($permNames), fn ($q) => empty($numericIds) ? $q->whereIn('name', $permNames) : $q->orWhereIn('name', $permNames))
-            ->get(['id', 'name']);
+        $numericIds = array_values(array_unique($numericIds));
+        $permNames = array_values(array_unique($permNames));
 
-        // Reject unknown/manipulated permission IDs or names
-        $resolvedIds = $resolvedPermissions->pluck('id')->map(fn ($id) => (int) $id)->all();
-        $resolvedNames = $resolvedPermissions->pluck('name')->all();
+        $resolved = SpatiePermission::query()
+            ->where('guard_name', 'web')
+            ->where(function ($query) use ($numericIds, $permNames) {
+                if (! empty($numericIds)) {
+                    $query->whereIn('id', $numericIds);
+                }
+                if (! empty($permNames)) {
+                    if (empty($numericIds)) {
+                        $query->whereIn('name', $permNames);
+                    } else {
+                        $query->orWhereIn('name', $permNames);
+                    }
+                }
+            })
+            ->orderBy('id')
+            ->get();
+
+        $resolvedIds = $resolved->pluck('id')->map(fn ($id) => (int) $id)->all();
+        $resolvedNames = $resolved->pluck('name')->all();
+
         if (! empty(array_diff($numericIds, $resolvedIds)) || ! empty(array_diff($permNames, $resolvedNames))) {
-            throw new AuthorizationException('One or more requested permissions are invalid.');
+            throw ValidationException::withMessages([
+                'permissions' => ['One or more requested canonical permissions do not exist on the web guard.'],
+            ]);
         }
 
-        // Enforce permission delegation ceiling: actor cannot grant permissions they do not possess
-        $actorPermissions = $actor->getAllPermissions()->pluck('name')->all();
+        return $resolved->unique('id')->values();
+    }
+
+    /**
+     * POST-02 / P0-B: Prevent role self-escalation, reserved system role name collision,
+     * nested escalation payloads, and permission delegation above the actor's own permission ceiling.
+     *
+     * @param  array<int, mixed>  $permissions
+     * @return Collection<int, SpatiePermission>
+     *
+     * @throws AuthorizationException
+     * @throws ValidationException
+     */
+    public function assertCanManageRolePermissions(
+        User $actor,
+        array $permissions,
+        ?Role $targetRole = null,
+        ?string $newName = null,
+        ?int $targetStoreId = null
+    ): Collection {
+        if ($newName !== null) {
+            $normalizedName = strtolower(trim($newName));
+            if (in_array($normalizedName, [Role::SUPER_ADMIN, Role::ADMIN, 'system_preset_manager', 'system_preset_pos_operator'], true)) {
+                throw new AuthorizationException('Reserved system role names cannot be used.');
+            }
+        }
+
+        if ($targetRole !== null && in_array(strtolower((string) $targetRole->name), [Role::SUPER_ADMIN, Role::ADMIN], true)) {
+            throw new AuthorizationException('Protected system roles cannot be modified.');
+        }
+
+        // Prevent any non-Super Admin from editing their own assigned role
+        if (
+            ! $actor->hasRole(Role::SUPER_ADMIN)
+            && $targetRole !== null
+            && $actor->roles()->withoutGlobalScope('tenant')->where('roles.id', $targetRole->id)->exists()
+        ) {
+            throw new AuthorizationException('You cannot modify your own assigned role.');
+        }
+
+        $resolver = app(RoleResolutionService::class);
+
+        if ($targetStoreId !== null && ! $actor->hasRole(Role::SUPER_ADMIN)) {
+            $this->assertStoresAuthorized($actor, [$targetStoreId]);
+        } elseif ($targetStoreId === null && $resolver->hasOwnershipColumns() && ! $actor->hasRole([Role::SUPER_ADMIN, Role::ADMIN])) {
+            $ownerId = $resolver->resolveOwnerUserIdForActor($actor, null);
+            if ($ownerId === null || ! $resolver->canActorManageOwnerGlobalRoles($actor, $ownerId, $this->authorizedStoreIds($actor))) {
+                throw new AuthorizationException('Branch-restricted administrators must scope custom roles to an authorized store.');
+            }
+        }
+
+        $resolvedPermissions = $this->resolveAndValidateCanonicalPermissions($permissions);
+
+        if ($actor->hasRole(Role::SUPER_ADMIN)) {
+            return $resolvedPermissions;
+        }
+
+        // Account Owner (Role::ADMIN) may assign any valid live web-guard store permission;
+        // subscription plan features continue bounding runtime access via PlanFeatureService.
+        if ($actor->hasRole(Role::ADMIN)) {
+            return $resolvedPermissions;
+        }
+
+        $resolvedNames = $resolvedPermissions->pluck('name')->all();
+
+        // Decision 2B: edit_expenses opt-in on staff/manager roles requires explicit Account Owner authorization
+        if (in_array('edit_expenses', $resolvedNames, true)) {
+            throw new AuthorizationException('Granting edit_expenses requires explicit Account Owner authorization.');
+        }
+
+        // Enforce permission delegation ceiling against actor's own effective permissions
+        $actorPermissions = $resolver->resolveEffectiveRole($actor)['permission_names'];
         $unauthorizedPermissions = array_diff($resolvedNames, $actorPermissions);
         if (! empty($unauthorizedPermissions)) {
             throw new AuthorizationException('You cannot grant permissions that you do not possess.');
         }
+
+        return $resolvedPermissions;
     }
 }

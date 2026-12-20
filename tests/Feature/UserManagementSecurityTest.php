@@ -196,8 +196,9 @@ class UserManagementSecurityTest extends TestCase
         $viewer = $this->createTenantStaff($storeA, $viewOnlyRole, 'viewer');
         $cashier = $this->createTenantStaff($storeA, $cashierRole, 'cashier');
 
-        // SEC-06: Reporter can list users (for report filters) but CANNOT create, edit, delete, toggle status, or change password
-        $this->actingAs($reporter, 'sanctum')->getJson('/api/users')->assertStatus(200);
+        // P0-C: Reporter (manage_reports only) can no longer list users; Viewer (view_users only) can read but CANNOT mutate
+        $this->actingAs($reporter, 'sanctum')->getJson('/api/users')->assertStatus(403);
+        $this->actingAs($viewer, 'sanctum')->getJson('/api/users')->assertStatus(200);
 
         foreach ([$reporter, $viewer] as $restrictedActor) {
             $this->actingAs($restrictedActor, 'sanctum')

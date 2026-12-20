@@ -181,7 +181,16 @@ class SaleReturn extends BaseModel implements HasMedia, JsonResourceful
             'note' => $this->note,
             'status' => $this->status,
             'reference_code' => $this->reference_code,
-            'sale_return_items' => $this->saleReturnItems,
+            'sale_return_items' => Product::canViewProductCost()
+                ? $this->saleReturnItems
+                : $this->saleReturnItems->map(function (SaleReturnItem $item) {
+                    $item->makeHidden(['product_cost']);
+                    if ($item->relationLoaded('product') && $item->product) {
+                        $item->product->makeHidden(['product_cost']);
+                    }
+
+                    return $item;
+                }),
             'created_at' => $this->created_at,
         ];
 

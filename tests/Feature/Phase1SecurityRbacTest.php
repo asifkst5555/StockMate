@@ -134,9 +134,32 @@ class Phase1SecurityRbacTest extends TestCase
             $table->id();
             $table->string('name');
             $table->string('tenant_id')->nullable();
+            $table->unsignedBigInteger('owner_user_id')->nullable();
+            $table->unsignedBigInteger('store_id')->nullable();
             $table->string('display_name')->nullable();
+            $table->string('template_key', 50)->nullable();
+            $table->boolean('is_customized')->default(false);
             $table->string('guard_name')->default('web');
+            $table->boolean('is_active')->default(true);
+            $table->boolean('is_system')->default(false);
+            $table->boolean('is_system_preset')->default(false);
+            $table->timestamp('archived_at')->nullable();
+            $table->timestamp('deactivated_at')->nullable();
+            $table->unsignedBigInteger('deactivated_by')->nullable();
             $table->timestamps();
+        });
+
+        Schema::create('rbac_audit_logs', function (Blueprint $table) {
+            $table->id();
+            $table->string('tenant_id')->nullable();
+            $table->unsignedBigInteger('owner_user_id')->nullable();
+            $table->unsignedBigInteger('store_id')->nullable();
+            $table->unsignedBigInteger('actor_user_id')->nullable();
+            $table->string('event_type', 64);
+            $table->unsignedBigInteger('target_role_id')->nullable();
+            $table->unsignedBigInteger('target_user_id')->nullable();
+            $table->text('payload_json')->nullable();
+            $table->timestamp('created_at')->nullable();
         });
 
         Schema::create('model_has_permissions', function (Blueprint $table) {
@@ -162,6 +185,7 @@ class Phase1SecurityRbacTest extends TestCase
         Schema::create('warehouses', function (Blueprint $table) {
             $table->id();
             $table->string('tenant_id')->nullable();
+            $table->unsignedBigInteger('store_id')->nullable();
             $table->string('name');
             $table->string('phone');
             $table->string('country');
@@ -229,7 +253,7 @@ class Phase1SecurityRbacTest extends TestCase
 
         $adminRole = Role::withoutGlobalScope('tenant')->firstOrCreate(
             ['name' => Role::ADMIN, 'guard_name' => 'web', 'tenant_id' => null],
-            ['display_name' => 'Admin']
+            ['display_name' => 'Admin', 'is_system' => true, 'is_active' => true]
         );
         $adminRole->syncPermissions(\Spatie\Permission\Models\Permission::all());
 

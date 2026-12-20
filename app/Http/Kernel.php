@@ -74,5 +74,6 @@ class Kernel extends HttpKernel
         'subscription_owner' => \App\Http\Middleware\EnsureSubscriptionAccountOwner::class,
         'plan_feature' => \App\Http\Middleware\CheckPlanFeature::class,
         'active_user' => \App\Http\Middleware\EnsureUserIsActive::class,
+        'active_role' => \App\Http\Middleware\EnsureActiveRole::class,
     ];
 }

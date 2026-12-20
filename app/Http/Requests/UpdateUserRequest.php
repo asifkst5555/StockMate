@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Models\User;
+use App\Services\Rbac\RoleResolutionService;
 use Illuminate\Foundation\Http\FormRequest;
 
 /**
@@ -24,9 +25,20 @@ class UpdateUserRequest extends FormRequest
     public function rules(): array
     {
         $rules = User::$rules;
-        $rules['email'] = 'required|email|unique:users,email,' . $this->route('user');
-        $rules['phone'] = 'required|numeric|unique:users,phone,' . $this->route('user');
-        $rules['role_id'] = ['sometimes', 'required', 'integer', 'exists:roles,id'];
+        $targetUserId = (int) $this->route('user');
+        $rules['email'] = 'required|email|unique:users,email,' . $targetUserId;
+        $rules['phone'] = 'required|numeric|unique:users,phone,' . $targetUserId;
+
+        $targetUser = User::withoutGlobalScope('tenant')->find($targetUserId);
+        $needsActiveRole = false;
+        if ($targetUser) {
+            $effective = app(RoleResolutionService::class)->resolveEffectiveRole($targetUser);
+            $needsActiveRole = ! $effective['has_role'];
+        }
+
+        $rules['role_id'] = $needsActiveRole
+            ? ['required', 'integer', 'exists:roles,id']
+            : ['sometimes', 'required', 'integer', 'exists:roles,id'];
         $rules['stores'] = ['required'];
         $rules['password'] = 'nullable';
         $rules['confirm_password'] = 'nullable';

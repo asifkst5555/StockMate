@@ -12,14 +12,21 @@ use Illuminate\Support\Facades\Auth;
 class UniversalDocumentController extends AppBaseController
 {
     private const PERMISSION_MAP = [
-        'sale' => ['view_sale', 'manage_sale', 'manage_pos_screen', 'manage_reports'],
+        'sale' => ['view_sale', 'manage_sale', 'view_pos_screen', 'manage_pos_screen', 'view_sales_reports', 'manage_reports'],
         'purchase' => ['manage_purchase', 'manage_reports'],
         'quotation' => ['manage_quotations', 'manage_reports'],
         'sale_return' => ['manage_sale_return', 'manage_reports'],
         'purchase_return' => ['manage_purchase_return', 'manage_reports'],
         'transfer' => ['manage_transfers', 'manage_reports'],
         'expense' => ['manage_expenses', 'manage_reports'],
-        'report' => ['manage_reports', 'manage_dashboard'],
+        'report' => [
+            'manage_reports',
+            'export_custom_reports',
+            'view_operational_reports',
+            'view_sales_reports',
+            'view_profit_loss_reports',
+            'view_customer_supplier_reports',
+        ],
     ];
 
     public function generatePdf(Request $request, DocumentDataService $documentService): JsonResponse

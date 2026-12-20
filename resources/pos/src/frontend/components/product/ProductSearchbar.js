@@ -159,6 +159,7 @@ const ProductSearchbar = (props) => {
     };
 
     const [lastScannedCode, setLastScannedCode] = useState(null);
+    const hasActiveTextSearchRef = useRef(false);
 
     const onProductSearch = (code) => {
         const codeValue = typeof code === "string" ? code : code?.code;
@@ -279,12 +280,21 @@ const ProductSearchbar = (props) => {
                 scanRequestIdRef.current += 1;
                 inFlightBarcodeRef.current = null;
                 addMatchedProductToCart(exactMatches[0]);
+                if (hasActiveTextSearchRef.current) {
+                    hasActiveTextSearchRef.current = false;
+                    onSearchProduct("");
+                }
             } else if (exactMatches.length === 0) {
+                hasActiveTextSearchRef.current = true;
                 onSearchProduct(trimmed);
                 setLastScannedCode(trimmed);
             }
         } else {
             setLastScannedCode(null);
+            if (hasActiveTextSearchRef.current) {
+                hasActiveTextSearchRef.current = false;
+                onSearchProduct("");
+            }
         }
     };
 

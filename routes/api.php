@@ -114,32 +114,46 @@ Route::middleware(['auth:sanctum', 'verified', 'active_user'])->group(function (
     // ─────────────────────────────────────────────────────────────────────────
 
     Route::middleware(['check_subscription'])->group(function () {
-        Route::resource('stores', StoreAPIController::class);
-        Route::post('change-store/{store}', [StoreAPIController::class, 'changeStore']);
-        Route::post('change-status/{store}', [StoreAPIController::class, 'changeStatus']);
+        Route::middleware('active_role')->group(function () {
+            Route::resource('stores', StoreAPIController::class);
+            Route::post('change-store/{store}', [StoreAPIController::class, 'changeStore']);
+            Route::post('change-status/{store}', [StoreAPIController::class, 'changeStatus']);
+        });
 
-        // Store-wise Backup & Restore (Store Admin)
-        Route::get('store-backups', [StoreBackupController::class, 'index'])->name('store-backups.index');
-        Route::post('store-backups', [StoreBackupController::class, 'store'])->name('store-backups.store');
-        Route::get('store-backups/{backup}/download', [StoreBackupController::class, 'download'])->name('store-backups.download');
-        Route::post('store-backups/dry-run', [StoreBackupController::class, 'dryRun'])->name('store-backups.dry-run');
-        Route::post('store-backups/restore', [StoreBackupController::class, 'restore'])->name('store-backups.restore');
-        Route::get('store-backups/audits', [StoreBackupController::class, 'audits'])->name('store-backups.audits');
-        Route::delete('store-backups/{backup}', [StoreBackupController::class, 'destroy'])->name('store-backups.destroy');
+        // Store-wise Backup & Restore (Store Admin / Super Admin only)
+        Route::middleware('role:superadmin|admin')->group(function () {
+            Route::get('store-backups', [StoreBackupController::class, 'index'])->name('store-backups.index');
+            Route::post('store-backups', [StoreBackupController::class, 'store'])->name('store-backups.store');
+            Route::get('store-backups/{backup}/download', [StoreBackupController::class, 'download'])->name('store-backups.download');
+            Route::post('store-backups/dry-run', [StoreBackupController::class, 'dryRun'])->name('store-backups.dry-run');
+            Route::post('store-backups/restore', [StoreBackupController::class, 'restore'])->name('store-backups.restore');
+            Route::get('store-backups/audits', [StoreBackupController::class, 'audits'])->name('store-backups.audits');
+            Route::delete('store-backups/{backup}', [StoreBackupController::class, 'destroy'])->name('store-backups.destroy');
+        });
 
-        Route::middleware(['permission:manage_brands', 'plan_feature:inventory_management'])->group(function () {
-            Route::post('/brands', [BrandAPIController::class, 'store']);
+        // Brands (P0-C: granular CRUD permissions)
+        Route::middleware('permission:view_brands|manage_brands|view_products|manage_products|view_pos_screen|manage_pos_screen|view_purchase|manage_purchase|view_sale|manage_sale|view_operational_reports|manage_reports')->group(function () {
+            Route::get('/brands', [BrandAPIController::class, 'index']);
+        });
+        Route::middleware(['permission:view_brands|manage_brands', 'plan_feature:inventory_management'])->group(function () {
             Route::get('/brands/{id}', [BrandAPIController::class, 'show'])->name('brands.show');
+        });
+        Route::middleware(['permission:create_brands|manage_brands', 'plan_feature:inventory_management'])->group(function () {
+            Route::post('/brands', [BrandAPIController::class, 'store']);
+        });
+        Route::middleware(['permission:edit_brands|manage_brands', 'plan_feature:inventory_management'])->group(function () {
             Route::post('/brands/{id}', [BrandAPIController::class, 'update']);
+            Route::put('/brands/{id}', [BrandAPIController::class, 'update']);
+            Route::patch('/brands/{id}', [BrandAPIController::class, 'update']);
+        });
+        Route::middleware(['permission:delete_brands|manage_brands', 'plan_feature:inventory_management'])->group(function () {
             Route::delete('/brands/{brand}', [BrandAPIController::class, 'destroy']);
         });
-        Route::get('/brands', [BrandAPIController::class, 'index']);
 
-        //Dashboard
-        Route::middleware('permission:manage_dashboard')->group(function () {
+        //Dashboard (P0-C: view_dashboard separated from profit metrics)
+        Route::middleware('permission:view_dashboard|manage_dashboard')->group(function () {
             Route::get('today-sales-purchases-count', [DashboardAPIController::class, 'getPurchaseSalesCounts']);
             Route::get('all-sales-purchases-count', [DashboardAPIController::class, 'getAllPurchaseSalesCounts']);
-            Route::get('dashboard-profitability-chart', [DashboardAPIController::class, 'getProfitabilityChart']);
             Route::get('recent-sales', [DashboardAPIController::class, 'getRecentSales']);
             Route::get('top-selling-products', [DashboardAPIController::class, 'getTopSellingProducts']);
             Route::get('week-selling-purchases', [DashboardAPIController::class, 'getWeekSalePurchases']);
@@ -147,11 +161,16 @@ Route::middleware(['auth:sanctum', 'verified', 'active_user'])->group(function (
             Route::get('top-customers', [DashboardAPIController::class, 'getTopCustomer']);
             Route::get('stock-alerts', [DashboardAPIController::class, 'stockAlerts']);
         });
+        Route::middleware('role_or_permission:superadmin|admin|view_profit_loss_reports|manage_reports')->group(function () {
+            Route::get('dashboard-profitability-chart', [DashboardAPIController::class, 'getProfitabilityChart']);
+        });
 
-        // Store Dashboard & Customization (Super Admin or authorized store manager with manage_dashboard or manage_setting)
-        Route::middleware('role_or_permission:superadmin|manage_dashboard|manage_setting')->group(function () {
+        // Store Dashboard & Customization
+        Route::middleware('role_or_permission:superadmin|view_dashboard|manage_dashboard|manage_setting')->group(function () {
             Route::get('dashboard-store-config', [StoreDashboardController::class, 'getDashboardConfig']);
             Route::get('dashboard-customization', [StoreDashboardController::class, 'getCustomizationData']);
+        });
+        Route::middleware('role_or_permission:superadmin|manage_dashboard|manage_setting')->group(function () {
             Route::post('dashboard-customization/banner', [StoreDashboardController::class, 'saveBanner']);
             Route::post('dashboard-customization/categories', [StoreDashboardController::class, 'storeCategory']);
             Route::post('dashboard-customization/categories/{id}', [StoreDashboardController::class, 'updateCategory']);
@@ -159,10 +178,15 @@ Route::middleware(['auth:sanctum', 'verified', 'active_user'])->group(function (
             Route::post('dashboard-customization/categories/{id}/toggle-status', [StoreDashboardController::class, 'toggleCategoryStatus']);
             Route::post('dashboard-customization/categories/reorder', [StoreDashboardController::class, 'reorderCategories']);
         });
-        // get all permission
-        Route::get('/permissions', [PermissionController::class, 'getPermissions'])->name('get-permissions');
+        // get all permission (restricted to active users with role management access)
+        Route::middleware(['active_role', 'role_or_permission:superadmin|admin|view_roles|create_roles|edit_roles|manage_roles'])->group(function () {
+            Route::get('/permissions', [PermissionController::class, 'getPermissions'])->name('get-permissions');
+        });
 
         // roles route (fine-grained backend permission & plan_feature enforcement)
+        Route::middleware('permission:create_users|edit_users|manage_users')->group(function () {
+            Route::get('roles/assignable', [RoleAPIController::class, 'assignable']);
+        });
         Route::middleware(['permission:create_roles|manage_roles', 'plan_feature:roles_permission'])->group(function () {
             Route::post('roles', [RoleAPIController::class, 'store']);
         });
@@ -180,23 +204,36 @@ Route::middleware(['auth:sanctum', 'verified', 'active_user'])->group(function (
             Route::delete('roles/{role}', [RoleAPIController::class, 'destroy']);
         });
 
-        // product category route (B2-01: plan_feature:inventory_management)
-        Route::middleware(['permission:manage_product_categories', 'plan_feature:inventory_management'])->group(function () {
-            Route::resource('product-categories', ProductCategoryAPIController::class);
+        // product category route (P0-C: granular CRUD permissions + plan_feature:inventory_management)
+        Route::middleware('permission:view_product_categories|manage_product_categories|view_products|manage_products|view_pos_screen|manage_pos_screen|view_purchase|manage_purchase|view_sale|manage_sale|view_operational_reports|manage_reports')->group(function () {
+            Route::get('product-categories', [ProductCategoryAPIController::class, 'index']);
+        });
+        Route::middleware(['permission:view_product_categories|manage_product_categories', 'plan_feature:inventory_management'])->group(function () {
+            Route::resource('product-categories', ProductCategoryAPIController::class)->only(['show']);
+        });
+        Route::middleware(['permission:create_product_categories|manage_product_categories', 'plan_feature:inventory_management'])->group(function () {
+            Route::resource('product-categories', ProductCategoryAPIController::class)->only(['store']);
+        });
+        Route::middleware(['permission:edit_product_categories|manage_product_categories', 'plan_feature:inventory_management'])->group(function () {
+            Route::resource('product-categories', ProductCategoryAPIController::class)->only(['edit', 'update']);
             Route::post(
                 'product-categories/{product_category}',
                 [ProductCategoryAPIController::class, 'update']
             )->name('product-category');
         });
-        Route::get('product-categories', [ProductCategoryAPIController::class, 'index']);
-        Route::middleware('permission:manage_products|manage_pos_screen')->group(function () {
+        Route::middleware(['permission:delete_product_categories|manage_product_categories', 'plan_feature:inventory_management'])->group(function () {
+            Route::resource('product-categories', ProductCategoryAPIController::class)->only(['destroy']);
+        });
+        Route::middleware('permission:create_products|edit_products|manage_products')->group(function () {
             Route::post('products/generate-barcode', [ProductAPIController::class, 'generateStandaloneBarcode']);
             Route::post('products/{product}/ensure-barcode', [ProductAPIController::class, 'ensureBarcode']);
         });
-        Route::get('currencies', [CurrencyAPIController::class, 'index']);
+        Route::middleware('active_role')->group(function () {
+            Route::get('currencies', [CurrencyAPIController::class, 'index']);
+        });
 
         // warehouses route (B2-01: plan_feature:inventory_management)
-        Route::middleware(['permission:view_warehouses|manage_warehouses|manage_reports|manage_products|manage_purchase|manage_sale|manage_pos_screen|manage_transfers|manage_adjustments|manage_quotations', 'plan_feature:inventory_management'])->group(function () {
+        Route::middleware(['permission:view_warehouses|manage_warehouses|view_operational_reports|manage_reports|manage_products|manage_purchase|manage_sale|view_pos_screen|manage_pos_screen|manage_transfers|manage_adjustments|manage_quotations', 'plan_feature:inventory_management'])->group(function () {
             Route::resource('warehouses', WarehouseAPIController::class)->only(['index', 'show']);
             Route::get('warehouse-details/{id}', [WarehouseAPIController::class, 'warehouseDetails']);
             Route::get('warehouse-overview/{id}', [WarehouseAPIController::class, 'warehouseOverview']);
@@ -229,7 +266,9 @@ Route::middleware(['auth:sanctum', 'verified', 'active_user'])->group(function (
             Route::resource('units', UnitAPIController::class)->only(['destroy']);
             Route::resource('base-units', BaseUnitAPIController::class)->only(['destroy']);
         });
-        Route::get('units', [UnitAPIController::class, 'index']);
+        Route::middleware(['active_role', 'permission:view_units|manage_units|view_products|create_products|edit_products|manage_products|view_purchase|create_purchase|edit_purchase|manage_purchase|view_sale|create_sale|edit_sale|manage_sale|view_pos_screen|manage_pos_screen|view_quotations|create_quotations|edit_quotations|manage_quotations|view_transfers|manage_transfers|view_adjustments|manage_adjustments|view_operational_reports|manage_reports'])->group(function () {
+            Route::get('units', [UnitAPIController::class, 'index']);
+        });
 
         // products route (B2-01: plan_feature:inventory_management on inventory management mutations, B5-06)
         Route::middleware(['permission:create_products|manage_products', 'plan_feature:inventory_management'])->group(function () {
@@ -263,10 +302,10 @@ Route::middleware(['auth:sanctum', 'verified', 'active_user'])->group(function (
             Route::resource('products', ProductAPIController::class)->only(['destroy']);
             Route::resource('main-products', MainProductAPIController::class)->only(['destroy']);
         });
-        Route::middleware(['permission:view_products|manage_products|manage_reports', 'plan_feature:inventory_management'])->group(function () {
+        Route::middleware(['permission:export_custom_reports|manage_products|manage_reports', 'plan_feature:inventory_management'])->group(function () {
             Route::get('products-export-excel/{id?}', [ProductAPIController::class, 'getProductExportExcel'])->name('products-export-excel');
         });
-        Route::middleware('permission:view_products|manage_products|manage_pos_screen|manage_sale|manage_purchase|manage_quotations|manage_transfers|manage_adjustments|manage_reports')->group(function () {
+        Route::middleware('permission:view_products|manage_products|view_pos_screen|manage_pos_screen|manage_sale|manage_purchase|manage_quotations|manage_transfers|manage_adjustments|view_operational_reports|manage_reports')->group(function () {
             Route::get('products/by-barcode', [ProductAPIController::class, 'findByBarcode']);
             Route::get('products', [ProductAPIController::class, 'index']);
             Route::get('products/{product}', [ProductAPIController::class, 'show'])->name('products.show');
@@ -275,10 +314,22 @@ Route::middleware(['auth:sanctum', 'verified', 'active_user'])->group(function (
             Route::get('get-all-products', [ProductAPIController::class, 'getAllProducts']);
         });
 
-        Route::middleware(['permission:manage_variations', 'plan_feature:inventory_management'])->group(function () {
-            Route::resource('variations', VariationAPIController::class)->except(['index']);
+        // Variations (P0-C: granular CRUD permissions)
+        Route::middleware('permission:view_variations|manage_variations|view_products|manage_products|create_products|edit_products|view_pos_screen|manage_pos_screen')->group(function () {
+            Route::get('variations', [VariationAPIController::class, 'index']);
         });
-        Route::get('variations', [VariationAPIController::class, 'index']);
+        Route::middleware(['permission:view_variations|manage_variations', 'plan_feature:inventory_management'])->group(function () {
+            Route::resource('variations', VariationAPIController::class)->only(['show']);
+        });
+        Route::middleware(['permission:create_variations|manage_variations', 'plan_feature:inventory_management'])->group(function () {
+            Route::resource('variations', VariationAPIController::class)->only(['store']);
+        });
+        Route::middleware(['permission:edit_variations|manage_variations', 'plan_feature:inventory_management'])->group(function () {
+            Route::resource('variations', VariationAPIController::class)->only(['edit', 'update']);
+        });
+        Route::middleware(['permission:delete_variations|manage_variations', 'plan_feature:inventory_management'])->group(function () {
+            Route::resource('variations', VariationAPIController::class)->only(['destroy']);
+        });
 
         Route::middleware(['permission:view_transfers|manage_transfers', 'plan_feature:inventory_management'])->group(function () {
             Route::resource('transfers', TransferAPIController::class)->only(['index', 'show']);
@@ -297,17 +348,26 @@ Route::middleware(['auth:sanctum', 'verified', 'active_user'])->group(function (
             Route::post('import-customers', [CustomerAPIController::class, 'importCustomers']);
         });
 
-        // customers route (H2-B: plan_feature:pos_management)
-        Route::middleware(['permission:manage_customers', 'plan_feature:pos_management'])->group(function () {
-            Route::resource('customers', CustomerAPIController::class)->except(['index']);
-        });
-        Route::middleware(['permission:view_customers|manage_customers|manage_pos_screen|view_sale|create_sale|edit_sale|manage_sale|manage_quotations|view_sale_return|create_sale_return|edit_sale_return|manage_sale_return|manage_reports|manage_setting', 'plan_feature:pos_management'])->group(function () {
+        // customers route (P0-C: granular CRUD permissions + plan_feature:pos_management)
+        Route::middleware(['permission:view_customers|manage_customers|view_pos_screen|manage_pos_screen|view_sale|create_sale|edit_sale|manage_sale|view_quotations|manage_quotations|view_sale_return|create_sale_return|edit_sale_return|manage_sale_return|view_customer_supplier_reports|manage_reports|manage_setting', 'plan_feature:pos_management'])->group(function () {
             Route::get('customers', [CustomerAPIController::class, 'index'])->name('customers.index');
         });
+        Route::middleware(['permission:view_customers|manage_customers', 'plan_feature:pos_management'])->group(function () {
+            Route::resource('customers', CustomerAPIController::class)->only(['show']);
+        });
+        Route::middleware(['permission:create_customers|manage_customers', 'plan_feature:pos_management'])->group(function () {
+            Route::resource('customers', CustomerAPIController::class)->only(['store']);
+        });
+        Route::middleware(['permission:edit_customers|manage_customers', 'plan_feature:pos_management'])->group(function () {
+            Route::resource('customers', CustomerAPIController::class)->only(['edit', 'update']);
+        });
+        Route::middleware(['permission:delete_customers|manage_customers', 'plan_feature:pos_management'])->group(function () {
+            Route::resource('customers', CustomerAPIController::class)->only(['destroy']);
+        });
 
 
-        // Users routes (fine-grained permissions; manage_reports is read-only)
-        Route::middleware('permission:view_users|manage_users|manage_reports')->group(function () {
+        // Users routes (P0-C: removed manage_reports bypass)
+        Route::middleware('permission:view_users|manage_users')->group(function () {
             Route::get('users', [UserAPIController::class, 'index']);
             Route::get('users/{user}', [UserAPIController::class, 'show'])->name('users.show');
         });
@@ -324,8 +384,10 @@ Route::middleware(['auth:sanctum', 'verified', 'active_user'])->group(function (
         Route::middleware('permission:delete_users|manage_users')->group(function () {
             Route::delete('users/{user}', [UserAPIController::class, 'destroy']);
         });
-        // update user profile
-        Route::get('edit-profile', [UserAPIController::class, 'editProfile'])->name('edit-profile');
+        // update user profile (active role required so roleless accounts cannot access workspace/store profile metadata)
+        Route::middleware('active_role')->group(function () {
+            Route::get('edit-profile', [UserAPIController::class, 'editProfile'])->name('edit-profile');
+        });
         Route::post('update-profile', [UserAPIController::class, 'updateProfile'])->name('update-profile');
         Route::patch('/change-password', [UserAPIController::class, 'changePassword'])->name('user.changePassword');
 
@@ -357,12 +419,12 @@ Route::middleware(['auth:sanctum', 'verified', 'active_user'])->group(function (
             Route::post('purchase-payment-allocations/{allocation}/reverse', [SupplierAPIController::class, 'reverseAllocation']);
         });
 
-        //sale (C1.2: manage_reports is strictly read-only, B5-06, H2-B: plan_feature:pos_management)
-        Route::middleware(['permission:create_sale|manage_sale|manage_pos_screen', 'plan_feature:pos_management'])->group(function () {
+        //sale (P0-C: removed manage_pos_screen from edit/delete payments; view_pos_screen allowed for checkout & own sales)
+        Route::middleware(['permission:create_sale|manage_sale|view_pos_screen|manage_pos_screen', 'plan_feature:pos_management'])->group(function () {
             Route::resource('sales', SaleAPIController::class)->only(['store']);
             Route::post('sales/{sale}/capture-payment', [SalesPaymentAPIController::class, 'createSalePayment']);
         });
-        Route::middleware(['permission:edit_sale|manage_sale|manage_pos_screen', 'plan_feature:pos_management'])->group(function () {
+        Route::middleware(['permission:edit_sale|manage_sale', 'plan_feature:pos_management'])->group(function () {
             Route::resource('sales', SaleAPIController::class)->only(['edit', 'update']);
             Route::post('sales/{salesPayment}/payment', [SalesPaymentAPIController::class, 'updateSalePayment']);
             Route::delete('sales/{id}/payment', [SalesPaymentAPIController::class, 'deletePayment']);
@@ -370,7 +432,7 @@ Route::middleware(['auth:sanctum', 'verified', 'active_user'])->group(function (
         Route::middleware(['permission:delete_sale|manage_sale', 'plan_feature:pos_management'])->group(function () {
             Route::resource('sales', SaleAPIController::class)->only(['destroy']);
         });
-        Route::middleware(['permission:view_sale|manage_sale|manage_pos_screen|manage_reports', 'plan_feature:pos_management'])->group(function () {
+        Route::middleware(['permission:view_sale|manage_sale|view_pos_screen|manage_pos_screen|view_sales_reports|manage_reports', 'plan_feature:pos_management'])->group(function () {
             Route::get('sales', [SaleAPIController::class, 'index']);
             Route::get('sales/{sale}', [SaleAPIController::class, 'show'])->name('sales.show');
             Route::get('sale-pdf-download/{sale}', [SaleAPIController::class, 'pdfDownload'])->name('sale-pdf-download');
@@ -378,26 +440,37 @@ Route::middleware(['auth:sanctum', 'verified', 'active_user'])->group(function (
             Route::get('sales/{sale}/payments', [SalesPaymentAPIController::class, 'getAllPayments']);
         });
         Route::post('documents/pdf', [UniversalDocumentController::class, 'generatePdf'])->name('documents.pdf');
-        Route::post('reports/preview', [UniversalReportController::class, 'preview'])->name('reports.preview');
-        Route::post('reports/export', [UniversalReportController::class, 'export'])->name('reports.export');
-        Route::get('reports/templates', [UniversalReportController::class, 'listTemplates'])->name('reports.templates.index');
-        Route::post('reports/templates', [UniversalReportController::class, 'saveTemplate'])->name('reports.templates.store');
-        Route::put('reports/templates/{id}', [UniversalReportController::class, 'updateTemplate'])->name('reports.templates.update');
-        Route::delete('reports/templates/{id}', [UniversalReportController::class, 'deleteTemplate'])->name('reports.templates.destroy');
-
-        Route::middleware(['permission:manage_pos_screen|manage_sale', 'plan_feature:pos_management'])->group(function () {
-            Route::resource('holds', HoldAPIController::class);
+        Route::middleware(['permission:export_custom_reports|manage_reports', 'plan_feature:reports'])->group(function () {
+            Route::post('reports/preview', [UniversalReportController::class, 'preview'])->name('reports.preview');
+            Route::post('reports/export', [UniversalReportController::class, 'export'])->name('reports.export');
+            Route::get('reports/templates', [UniversalReportController::class, 'listTemplates'])->name('reports.templates.index');
+            Route::post('reports/templates', [UniversalReportController::class, 'saveTemplate'])->name('reports.templates.store');
+            Route::put('reports/templates/{id}', [UniversalReportController::class, 'updateTemplate'])->name('reports.templates.update');
+            Route::delete('reports/templates/{id}', [UniversalReportController::class, 'deleteTemplate'])->name('reports.templates.destroy');
         });
 
-        // Quotation (C1.2: manage_reports is strictly read-only, H2-B: plan_feature:pos_management)
-        Route::middleware(['permission:manage_quotations', 'plan_feature:pos_management'])->group(function () {
-            Route::resource('quotations', QuotationAPIController::class)->except(['index', 'show']);
+        Route::middleware(['permission:view_pos_screen|manage_pos_screen|view_sale|manage_sale', 'plan_feature:pos_management'])->group(function () {
+            Route::resource('holds', HoldAPIController::class)->only(['index', 'show']);
         });
-        Route::middleware(['permission:manage_quotations|manage_reports', 'plan_feature:pos_management'])->group(function () {
+        Route::middleware(['permission:view_pos_screen|manage_pos_screen|manage_sale', 'plan_feature:pos_management'])->group(function () {
+            Route::resource('holds', HoldAPIController::class)->only(['store', 'edit', 'update', 'destroy']);
+        });
+
+        // Quotation (P0-C: granular CRUD permissions + plan_feature:pos_management)
+        Route::middleware(['permission:view_quotations|manage_quotations|view_operational_reports|view_sales_reports|manage_reports', 'plan_feature:pos_management'])->group(function () {
             Route::get('quotations', [QuotationAPIController::class, 'index']);
             Route::get('quotations/{quotation}', [QuotationAPIController::class, 'show'])->name('quotations.show');
             Route::get('quotation-info/{quotation}', [QuotationAPIController::class, 'quotationInfo']);
             Route::get('quotation-pdf-download/{quotation}', [QuotationAPIController::class, 'pdfDownload']);
+        });
+        Route::middleware(['permission:create_quotations|manage_quotations', 'plan_feature:pos_management'])->group(function () {
+            Route::resource('quotations', QuotationAPIController::class)->only(['create', 'store']);
+        });
+        Route::middleware(['permission:edit_quotations|manage_quotations', 'plan_feature:pos_management'])->group(function () {
+            Route::resource('quotations', QuotationAPIController::class)->only(['edit', 'update']);
+        });
+        Route::middleware(['permission:delete_quotations|manage_quotations', 'plan_feature:pos_management'])->group(function () {
+            Route::resource('quotations', QuotationAPIController::class)->only(['destroy']);
         });
 
         Route::middleware(['permission:manage_email_templates', 'plan_feature:emails_support'])->group(function () {
@@ -435,23 +508,39 @@ Route::middleware(['auth:sanctum', 'verified', 'active_user'])->group(function (
             Route::resource('sales-return', SaleReturnAPIController::class)->only(['destroy']);
         });
 
-        //expense category route
-        Route::middleware('permission:manage_expense_categories')->group(function () {
-            Route::resource('expense-categories', ExpenseCategoryAPIController::class);
+        // expense category route (P0-C: granular CRUD permissions)
+        Route::middleware('permission:view_expense_categories|manage_expense_categories|view_expenses|create_expenses|edit_expenses|manage_expenses')->group(function () {
+            Route::resource('expense-categories', ExpenseCategoryAPIController::class)->only(['index', 'show']);
         });
-        Route::get('expense-categories', [ExpenseCategoryAPIController::class, 'index']);
+        Route::middleware('permission:create_expense_categories|manage_expense_categories')->group(function () {
+            Route::resource('expense-categories', ExpenseCategoryAPIController::class)->only(['store']);
+        });
+        Route::middleware('permission:edit_expense_categories|manage_expense_categories')->group(function () {
+            Route::resource('expense-categories', ExpenseCategoryAPIController::class)->only(['edit', 'update']);
+        });
+        Route::middleware('permission:delete_expense_categories|manage_expense_categories')->group(function () {
+            Route::resource('expense-categories', ExpenseCategoryAPIController::class)->only(['destroy']);
+        });
 
-        //expense route
-        Route::middleware('permission:manage_expenses')->group(function () {
-            Route::resource('expenses', ExpenseAPIController::class)->except(['index', 'show']);
-        });
-        Route::middleware('permission:manage_expenses|manage_reports')->group(function () {
+        // expense route (Decision 2B exact HTTP method split)
+        Route::middleware('permission:view_expenses|manage_expenses|view_operational_reports|manage_reports')->group(function () {
             Route::get('expenses', [ExpenseAPIController::class, 'index']);
             Route::get('expenses/{expense}', [ExpenseAPIController::class, 'show'])->name('expenses.show');
         });
+        Route::middleware('permission:create_expenses|manage_expenses')->group(function () {
+            Route::resource('expenses', ExpenseAPIController::class)->only(['store']);
+        });
+        Route::middleware('permission:edit_expenses|manage_expenses')->group(function () {
+            Route::resource('expenses', ExpenseAPIController::class)->only(['edit', 'update']);
+        });
+        Route::middleware('permission:delete_expenses|manage_expenses')->group(function () {
+            Route::resource('expenses', ExpenseAPIController::class)->only(['destroy']);
+        });
 
         //setting route
-        Route::get('taxes', [TaxesAPIController::class, 'index']);
+        Route::middleware(['active_role', 'permission:manage_setting|view_products|create_products|edit_products|manage_products|view_purchase|create_purchase|edit_purchase|manage_purchase|view_sale|create_sale|edit_sale|manage_sale|view_pos_screen|manage_pos_screen|view_quotations|manage_quotations'])->group(function () {
+            Route::get('taxes', [TaxesAPIController::class, 'index']);
+        });
         Route::middleware('permission:manage_setting')->group(function () {
             Route::resource('taxes', TaxesAPIController::class)->except(['index']);
             Route::get('taxes/status-change/{tax}', [TaxesAPIController::class, 'changeStatus']);
@@ -481,16 +570,25 @@ Route::middleware(['auth:sanctum', 'verified', 'active_user'])->group(function (
             Route::post('form-field-settings/reset', [FormFieldSettingController::class, 'resetConfiguration']);
         });
 
-        Route::get('form-field-settings/config', [FormFieldSettingController::class, 'getConfiguration']);
+        Route::middleware([
+            'active_role',
+            'role_or_permission:superadmin|admin|manage_setting|create_products|edit_products|view_products|manage_products|create_customers|edit_customers|view_customers|manage_customers|create_suppliers|edit_suppliers|view_suppliers|manage_suppliers|view_pos_screen|manage_pos_screen|create_sale|edit_sale|manage_sale|create_purchase|edit_purchase|manage_purchase|create_quotations|edit_quotations|manage_quotations',
+        ])->group(function () {
+            Route::get('form-field-settings/config', [FormFieldSettingController::class, 'getConfiguration']);
+        });
 
-        Route::get('payment-methods', [PaymentMethodAPIController::class, 'index']);
+        Route::middleware(['active_role', 'permission:manage_setting|view_pos_screen|manage_pos_screen|view_sale|create_sale|edit_sale|manage_sale|view_purchase|create_purchase|edit_purchase|manage_purchase|manage_sale_return|manage_purchase_return|view_quotations|manage_quotations|view_suppliers|manage_suppliers|view_customers|manage_customers|view_sales_reports|view_operational_reports|view_customer_supplier_reports|manage_reports'])->group(function () {
+            Route::get('payment-methods', [PaymentMethodAPIController::class, 'index']);
+        });
 
         Route::middleware(['permission:manage_sms_apis', 'plan_feature:sms_support'])->group(function () {
             Route::resource('sms-settings', SmsSettingAPIController::class);
             Route::post('sms-settings', [SmsSettingAPIController::class, 'update']);
         });
 
-        Route::get('settings', [SettingAPIController::class, 'index']);
+        Route::middleware(['active_role', 'role_or_permission:superadmin|admin|manage_setting|view_pos_screen|manage_pos_screen|view_sale|create_sale|edit_sale|manage_sale'])->group(function () {
+            Route::get('settings', [SettingAPIController::class, 'index']);
+        });
 
         //purchase routes (C1.2: manage_reports is strictly read-only, B5-06, H2-B: plan_feature:inventory_management)
         Route::middleware(['permission:view_purchase|manage_purchase|manage_reports', 'plan_feature:inventory_management'])->group(function () {
@@ -553,25 +651,45 @@ Route::middleware(['auth:sanctum', 'verified', 'active_user'])->group(function (
         //Language Change
         Route::post('change-language', [UserAPIController::class, 'updateLanguage']);
 
-        // Reports (protected with backward-compatible report/dashboard/POS permissions + plan_feature:reports)
-        Route::middleware(['permission:manage_reports|manage_dashboard|manage_pos_screen', 'plan_feature:reports'])->group(function () {
+        // Reports (P0-C: granular report permissions; removed manage_dashboard and manage_pos_screen bypasses)
+        Route::middleware(['permission:view_operational_reports|manage_reports', 'plan_feature:reports'])->group(function () {
             Route::get('warehouse-report', [WarehouseAPIController::class, 'warehouseReport'])->name('report-warehouse');
-            Route::get('warehouse-inventory-valuation', [WarehouseAPIController::class, 'inventoryValuation'])->name('report-warehouse-inventory-valuation');
-            Route::get('sales-report-excel', [ReportAPIController::class, 'getWarehouseSaleReportExcel'])->name('report-getSaleReportExcel');
-            Route::get('purchases-report-excel', [ReportAPIController::class, 'getWarehousePurchaseReportExcel']);
-            Route::get('sales-return-report-excel', [ReportAPIController::class, 'getWarehouseSaleReturnReportExcel'])->name('report-getSaleReturnReportExcel');
-            Route::get('purchases-return-report-excel', [ReportAPIController::class, 'getWarehousePurchaseReturnReportExcel'])->name('report-getPurchaseReturnReportExcel');
-            Route::get('expense-report-excel', [ReportAPIController::class, 'getWarehouseExpenseReportExcel'])->name('report-getExpenseReportExcel');
-            Route::get('total-sale-report-excel', [ReportAPIController::class, 'getSalesReportExcel'])->name('report-getSalesReportExcel');
-            Route::get('total-purchase-report-excel', [ReportAPIController::class, 'getPurchaseReportExcel']);
-            Route::get('top-selling-product-report-excel', [ReportAPIController::class, 'getSellingProductReportExcel']);
             Route::get('top-selling-product-report', [ReportAPIController::class, 'getSellingProductReport']);
+            Route::get('product-stock-alerts/{warehouse_id?}', [ReportAPIController::class, 'stockAlerts']);
+            Route::get('stock-report', [ManageStockAPIController::class, 'stockReport'])->name('report-stockReport');
+            Route::get('stock-movements', [ManageStockAPIController::class, 'stockMovements'])->name('report-stockMovements');
+            Route::get('get-product-count', [ReportAPIController::class, 'getProductQuantity']);
+        });
+
+        Route::middleware(['permission:view_sales_reports|manage_reports', 'plan_feature:reports'])->group(function () {
+            Route::get('get-sale-product-report', [SaleAPIController::class, 'getSaleProductReport'])->name('report-get-sale-product-report');
+            Route::get('get-sale-return-product-report', [SaleReturnAPIController::class, 'getSaleReturnProductReport']);
+            Route::get('today-sales-overall-report', [ReportAPIController::class, 'getTodaySalesOverallReport']);
+        });
+
+        Route::middleware(['permission:view_profit_loss_reports|manage_reports', 'plan_feature:reports'])->group(function () {
+            Route::get('profit-loss-report', [ReportAPIController::class, 'getProfitLossReport']);
+        });
+
+        Route::middleware(['permission:view_cost_margin_reports|manage_reports|manage_purchase', 'plan_feature:reports'])->group(function () {
+            Route::get('get-purchase-product-report', [PurchaseAPIController::class, 'getPurchaseProductReport'])->name('report-get-purchase-product-report');
+            Route::get('get-purchase-return-product-report', [PurchaseReturnAPIController::class, 'getPurchaseReturnProductReport']);
+        });
+
+        Route::middleware(['permission:view_stock_valuation_reports|manage_reports|manage_products|manage_purchase', 'plan_feature:reports'])->group(function () {
+            Route::get('stock-valuation', [ManageStockAPIController::class, 'stockValuation'])->name('report-stockValuation');
+        });
+
+        Route::middleware(['permission:view_warehouse_valuation_reports|manage_reports|manage_products|manage_purchase', 'plan_feature:reports'])->group(function () {
+            Route::get('warehouse-inventory-valuation', [WarehouseAPIController::class, 'inventoryValuation'])->name('report-warehouse-inventory-valuation');
+        });
+
+        Route::middleware(['permission:view_customer_supplier_reports|manage_reports', 'plan_feature:reports'])->group(function () {
             Route::get('supplier-report', [ReportAPIController::class, 'getSupplierReport']);
             Route::get('supplier-pdf-download/{supplier}', [SupplierAPIController::class, 'pdfDownload']);
             Route::get('supplier-purchases-report/{supplier_id}', [ReportAPIController::class, 'getSupplierPurchasesReport']);
             Route::get('supplier-purchases-return-report/{supplier_id}', [ReportAPIController::class, 'getSupplierPurchasesReturnReport']);
             Route::get('supplier-report-info/{supplier_id}', [ReportAPIController::class, 'getSupplierInfo']);
-            Route::get('profit-loss-report', [ReportAPIController::class, 'getProfitLossReport']);
             Route::get('best-customers-report', [ReportAPIController::class, 'getBestCustomersReport']);
             Route::get('best-customers-pdf-download', [CustomerAPIController::class, 'bestCustomersPdfDownload']);
             Route::get('customer-report', [ReportAPIController::class, 'getCustomerReport']);
@@ -582,21 +700,22 @@ Route::middleware(['auth:sanctum', 'verified', 'active_user'])->group(function (
             Route::get('customer-quotations-pdf-download/{customer}', [CustomerAPIController::class, 'customerQuotationsPdfDownload']);
             Route::get('customer-returns-pdf-download/{customer}', [CustomerAPIController::class, 'customerReturnsPdfDownload']);
             Route::get('customer-payments-pdf-download/{customer}', [CustomerAPIController::class, 'customerPaymentsPdfDownload']);
-            Route::get('product-stock-alerts/{warehouse_id?}', [ReportAPIController::class, 'stockAlerts']);
-            Route::get('stock-report', [ManageStockAPIController::class, 'stockReport'])->name('report-stockReport');
-            Route::get('stock-movements', [ManageStockAPIController::class, 'stockMovements'])->name('report-stockMovements');
-            Route::get('stock-valuation', [ManageStockAPIController::class, 'stockValuation'])->name('report-stockValuation');
+        });
+
+        Route::middleware(['permission:export_custom_reports|manage_reports', 'plan_feature:reports'])->group(function () {
+            Route::get('sales-report-excel', [ReportAPIController::class, 'getWarehouseSaleReportExcel'])->name('report-getSaleReportExcel');
+            Route::get('purchases-report-excel', [ReportAPIController::class, 'getWarehousePurchaseReportExcel']);
+            Route::get('sales-return-report-excel', [ReportAPIController::class, 'getWarehouseSaleReturnReportExcel'])->name('report-getSaleReturnReportExcel');
+            Route::get('purchases-return-report-excel', [ReportAPIController::class, 'getWarehousePurchaseReturnReportExcel'])->name('report-getPurchaseReturnReportExcel');
+            Route::get('expense-report-excel', [ReportAPIController::class, 'getWarehouseExpenseReportExcel'])->name('report-getExpenseReportExcel');
+            Route::get('total-sale-report-excel', [ReportAPIController::class, 'getSalesReportExcel'])->name('report-getSalesReportExcel');
+            Route::get('total-purchase-report-excel', [ReportAPIController::class, 'getPurchaseReportExcel']);
+            Route::get('top-selling-product-report-excel', [ReportAPIController::class, 'getSellingProductReportExcel']);
             Route::get('stock-report-excel', [ReportAPIController::class, 'stockReportExcel'])->name('report-stockReportExcel');
-            Route::get('get-sale-product-report', [SaleAPIController::class, 'getSaleProductReport'])->name('report-get-sale-product-report');
-            Route::get('get-purchase-product-report', [PurchaseAPIController::class, 'getPurchaseProductReport'])->name('report-get-purchase-product-report');
-            Route::get('get-sale-return-product-report', [SaleReturnAPIController::class, 'getSaleReturnProductReport']);
-            Route::get('get-purchase-return-product-report', [PurchaseReturnAPIController::class, 'getPurchaseReturnProductReport']);
-            Route::get('today-sales-overall-report', [ReportAPIController::class, 'getTodaySalesOverallReport']);
             Route::get('get-product-sale-report-excel', [ReportAPIController::class, 'getProductSaleReportExport']);
             Route::get('get-product-purchase-report-excel', [ReportAPIController::class, 'getPurchaseProductReportExport']);
             Route::get('get-product-sale-return-report-excel', [ReportAPIController::class, 'getSaleReturnProductReportExport']);
             Route::get('get-product-purchase-return-report-excel', [ReportAPIController::class, 'getPurchaseReturnProductReportExport']);
-            Route::get('get-product-count', [ReportAPIController::class, 'getProductQuantity']);
 
             // Phase 4B-4 Custom Data Export, Custom Report Builder, Templates & Schedules
             Route::get('custom-reports/modules', [CustomReportAPIController::class, 'modules']);
@@ -613,8 +732,10 @@ Route::middleware(['auth:sanctum', 'verified', 'active_user'])->group(function (
             Route::get('custom-reports/schedules', [CustomReportAPIController::class, 'listSchedules']);
             Route::post('custom-reports/schedules', [CustomReportAPIController::class, 'createSchedule']);
             Route::delete('custom-reports/schedules/{id}', [CustomReportAPIController::class, 'deleteSchedule']);
+        });
 
-            // Phase 4B-5 Unified Import Wizard API
+        // Phase 4B-5 Unified Import Wizard API (gated via ImportModuleRegistry module permissions, never POS walk-in create_customers/view_pos_screen/manage_dashboard)
+        Route::middleware(['permission:create_products|manage_products|manage_product_categories|manage_brands|manage_units|manage_customers|create_suppliers|manage_suppliers|create_warehouses|manage_warehouses|manage_adjustments|manage_transfers|create_purchase|manage_purchase|manage_purchase_return|manage_sale|manage_sale_return|manage_expenses|manage_reports'])->group(function () {
             Route::get('import-jobs/modules', [ImportJobAPIController::class, 'modules']);
             Route::get('import-jobs', [ImportJobAPIController::class, 'index']);
             Route::post('import-jobs', [ImportJobAPIController::class, 'store']);
@@ -629,13 +750,13 @@ Route::middleware(['auth:sanctum', 'verified', 'active_user'])->group(function (
 
         Route::get('config', [UserAPIController::class, 'config']);
 
-        // POS Register routes (C1.3: plan_feature:pos_management for entry/close/details; reports for register-report)
-        Route::middleware(['permission:manage_pos_screen|manage_reports', 'plan_feature:pos_management'])->group(function () {
+        // POS Register routes (view_pos_screen allowed on own shift entry/close/details; register-report restricted to sales reports)
+        Route::middleware(['permission:view_pos_screen|manage_pos_screen|manage_sale', 'plan_feature:pos_management'])->group(function () {
             Route::get('get-register-details/{user?}', [POSRegisterAPIController::class, 'getRegisterDetails']);
             Route::post('register-entry', [POSRegisterAPIController::class, 'entry']);
             Route::post('register-close', [POSRegisterAPIController::class, 'closeRegister']);
         });
-        Route::middleware(['permission:manage_pos_screen|manage_reports', 'plan_feature:reports'])->group(function () {
+        Route::middleware(['permission:view_sales_reports|manage_reports', 'plan_feature:reports'])->group(function () {
             Route::get('register-report', [POSRegisterAPIController::class, 'registerReport']);
         });
 

@@ -20,17 +20,10 @@ class SubscriptionAccessService
     }
 
     /**
-     * Resolve the effective operational access mode for a given user.
+     * Map an evaluated lifecycle state string to its operational access mode.
      */
-    public function resolveAccessMode(User $user): string
+    public function mapLifecycleStateToAccessMode(string $state): string
     {
-        if ($user->hasRole(Role::SUPER_ADMIN)) {
-            return self::MODE_FULL_ACCESS;
-        }
-
-        $lifecycle = $this->lifecycleService->evaluateUserLifecycle($user);
-        $state = $lifecycle['lifecycle_state'] ?? SubscriptionLifecycleService::STATE_EXPIRED;
-
         return match ($state) {
             SubscriptionLifecycleService::STATE_ACTIVE,
             SubscriptionLifecycleService::STATE_TRIAL => self::MODE_FULL_ACCESS,
@@ -46,6 +39,21 @@ class SubscriptionAccessService
 
             default => self::MODE_READ_ONLY,
         };
+    }
+
+    /**
+     * Resolve the effective operational access mode for a given user.
+     */
+    public function resolveAccessMode(User $user): string
+    {
+        if ($user->hasRole(Role::SUPER_ADMIN)) {
+            return self::MODE_FULL_ACCESS;
+        }
+
+        $lifecycle = $this->lifecycleService->evaluateUserLifecycle($user);
+        $state = $lifecycle['lifecycle_state'] ?? SubscriptionLifecycleService::STATE_EXPIRED;
+
+        return $this->mapLifecycleStateToAccessMode($state);
     }
 
     /**
@@ -92,18 +100,23 @@ class SubscriptionAccessService
     }
 
     /**
-     * Return a comprehensive access and permissions status payload for the user.
+     * Return a comprehensive access and permissions status payload for the user
+     * using a single lifecycle evaluation to avoid duplicate DB queries per request.
      */
     public function getAccessSummary(User $user): array
     {
-        $mode = $this->resolveAccessMode($user);
         $lifecycle = $this->lifecycleService->evaluateUserLifecycle($user);
+        $isSuperAdmin = (bool) ($lifecycle['is_super_admin'] ?? false);
+        $state = $lifecycle['lifecycle_state'] ?? SubscriptionLifecycleService::STATE_EXPIRED;
+        $mode = $isSuperAdmin
+            ? self::MODE_FULL_ACCESS
+            : $this->mapLifecycleStateToAccessMode($state);
 
         return [
             'user_id' => $user->id,
             'access_mode' => $mode,
-            'can_read' => $this->canRead($user),
-            'can_write' => $this->canWrite($user),
+            'can_read' => in_array($mode, [self::MODE_FULL_ACCESS, self::MODE_GRACE_ACCESS, self::MODE_READ_ONLY], true),
+            'can_write' => in_array($mode, [self::MODE_FULL_ACCESS, self::MODE_GRACE_ACCESS], true),
             'is_read_only' => $mode === self::MODE_READ_ONLY,
             'is_grace_period' => $mode === self::MODE_GRACE_ACCESS,
             'is_restricted' => $mode === self::MODE_RESTRICTED,

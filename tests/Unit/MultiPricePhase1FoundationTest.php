@@ -430,6 +430,21 @@ class MultiPricePhase1FoundationTest extends TestCase
             {
                 return in_array((string) $abilities, $this->mockPermissions, true);
             }
+
+            public function resolveEffectiveRoleCached(): array
+            {
+                return [
+                    'role' => null,
+                    'role_names' => $this->mockRoles,
+                    'permissions' => collect(),
+                    'permission_names' => $this->mockPermissions,
+                    'has_role' => ! empty($this->mockRoles),
+                    'role_status' => ! empty($this->mockRoles) ? 'active' : 'pending',
+                    'block_reason' => ! empty($this->mockRoles) ? null : 'NO_ROLE_ASSIGNED',
+                    'active_store' => null,
+                    'resolved_from' => 'mock',
+                ];
+            }
         };
 
         $user->mockRoles = $roles;

@@ -83,7 +83,7 @@ class ImportModuleRegistry
             ],
             'customers' => [
                 'label' => 'Customers & Opening Dues',
-                'required_permissions' => ['manage_customers', 'create_customers'],
+                'required_permissions' => ['manage_customers'],
                 'supported_modes' => [self::MODE_OPERATIONAL, self::MODE_OPENING_BALANCE],
                 'duplicate_strategies' => self::VALID_DUPLICATE_STRATEGIES,
                 'is_financial_or_stock' => false,
@@ -174,7 +174,7 @@ class ImportModuleRegistry
             ],
             'cash_registers' => [
                 'label' => 'Cash Registers',
-                'required_permissions' => ['manage_pos_screen', 'manage_reports'],
+                'required_permissions' => ['manage_sale', 'manage_reports'],
                 'supported_modes' => [self::MODE_HISTORICAL_MIGRATION],
                 'duplicate_strategies' => [self::DUPLICATE_SKIP, self::DUPLICATE_REJECT],
                 'is_financial_or_stock' => true,

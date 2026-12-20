@@ -98,12 +98,11 @@ class AuthController extends AppBaseController
             return $this->sendError(__('messages.error.status_inactive'), 422);
         }
 
-        $roleNames = $user->roles->pluck('name')->values()->all();
+        $resolvedRole = app(\App\Services\Rbac\RoleResolutionService::class)->resolveEffectiveRole($user);
+        $roleNames = $resolvedRole['role_names'];
         $roleName = $roleNames[0] ?? null;
-        $hasRole = ! empty($roleNames);
-        $userPermissions = $hasRole
-            ? $user->getAllPermissions()->pluck('name')->toArray()
-            : [];
+        $hasRole = $resolvedRole['has_role'];
+        $userPermissions = $resolvedRole['permission_names'];
         unset($user->roles);
         unset($user->permissions);
         Session::put('auth', $user->id);
@@ -116,6 +115,8 @@ class AuthController extends AppBaseController
                 'user' => $user,
                 'roles' => $roleName,
                 'has_role' => $hasRole,
+                'role_status' => $resolvedRole['role_status'],
+                'role_block_reason' => $resolvedRole['block_reason'],
                 'expires_at' => config('sanctum.expiration'),
                 'permissions' => $userPermissions,
             ],

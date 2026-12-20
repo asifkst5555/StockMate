@@ -269,7 +269,7 @@ class Phase4Step2aCustomerSupplierRouteAuthTest extends TestCase
     {
         [$posUser, $customer, $supplier] = $this->seedTenantUser(
             ['pos_management' => 1, 'inventory_management' => 1],
-            ['manage_pos_screen', 'create_sale', 'manage_setting', 'view_customers']
+            ['manage_pos_screen', 'create_sale', 'manage_setting']
         );
         $this->actingAs($posUser, 'sanctum');
         $this->getJson("/api/customers/{$customer->id}")->assertStatus(403);

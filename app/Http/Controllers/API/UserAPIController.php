@@ -24,6 +24,7 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Class UserAPIController
@@ -77,8 +78,8 @@ class UserAPIController extends AppBaseController
                     \App\Services\Subscription\SubscriptionQuotaService::RESOURCE_USERS
                 );
             }
-            $this->authService->assertRoleAssignableByTenantUser($actor, (int) $input['role_id']);
             $authorizedStoreIds = $this->authService->assertStoresAuthorized($actor, $input['stores'] ?? []);
+            $this->authService->assertRoleAssignableByTenantUser($actor, (int) $input['role_id'], $authorizedStoreIds);
             $input['stores'] = $authorizedStoreIds;
         } catch (AuthorizationException $e) {
             return $this->sendError($e->getMessage(), 403);
@@ -136,10 +137,24 @@ class UserAPIController extends AppBaseController
                 'image',
             ]);
 
-            if (isset($input['role_id'])) {
-                $this->authService->assertRoleAssignableByTenantUser($actor, (int) $input['role_id']);
-            }
             $authorizedStoreIds = $this->authService->assertStoresAuthorized($actor, $input['stores'] ?? []);
+            if (array_key_exists('role_id', $input)) {
+                if (! is_numeric($input['role_id']) || (int) $input['role_id'] <= 0) {
+                    throw ValidationException::withMessages([
+                        'role_id' => ['A valid active role is required.'],
+                    ]);
+                }
+                $this->authService->assertRoleAssignableByTenantUser($actor, (int) $input['role_id'], $authorizedStoreIds);
+            } else {
+                // Ensure existing role remains compatible with any newly assigned stores
+                $existingEffective = app(\App\Services\Rbac\RoleResolutionService::class)->resolveEffectiveRole($target);
+                if (! $existingEffective['has_role']) {
+                    throw ValidationException::withMessages([
+                        'role_id' => ['A valid active role must be assigned to this user.'],
+                    ]);
+                }
+                $this->authService->assertRoleAssignableByTenantUser($actor, (int) $existingEffective['role']->id, $authorizedStoreIds);
+            }
             $input['stores'] = $authorizedStoreIds;
         } catch (AuthorizationException $e) {
             return $this->sendError($e->getMessage(), 403);
@@ -235,13 +250,14 @@ class UserAPIController extends AppBaseController
     public function config(Request $request)
     {
         $user = Auth::user();
+        $roleResolutionService = app(\App\Services\Rbac\RoleResolutionService::class);
 
         $checkSubscription = false;
         $storeModal = false;
         $isSuperAdmin = true;
         $isSubUser = false;
-        $roleNames = $user->roles->pluck('name')->values()->all();
-        $hasRole = ! empty($roleNames);
+
+        $userMutated = false;
 
         if (!$user->hasRole(Role::SUPER_ADMIN)) {
             $isSuperAdmin = false;
@@ -259,7 +275,8 @@ class UserAPIController extends AppBaseController
                         $checkSubscription = $activeSubscription->end_date <= Carbon::now();
                     }
                 }
-                if ($hasRole) {
+                $assignedRolesExist = $user->roles()->withoutGlobalScope('tenant')->exists();
+                if ($assignedRolesExist) {
                     $userActiveStore = ! empty($user->tenant_id)
                         ? Store::where('tenant_id', $user->tenant_id)->where('status', 1)->first()
                         : null;
@@ -275,6 +292,7 @@ class UserAPIController extends AppBaseController
                                     $user->update([
                                         'tenant_id' => $userStore->store->tenant_id
                                     ]);
+                                    $userMutated = true;
                                     break;
                                 } else {
                                     $userStore->delete();
@@ -289,9 +307,11 @@ class UserAPIController extends AppBaseController
             }
         }
 
-        $userPermissions = $hasRole
-            ? $user->getAllPermissions()->pluck('name')->toArray()
-            : [];
+        $effectiveUser = $userMutated ? $user->fresh() : $user;
+        $resolvedRole = $effectiveUser->resolveEffectiveRoleCached();
+        $roleNames = $resolvedRole['role_names'];
+        $hasRole = $resolvedRole['has_role'];
+        $userPermissions = $resolvedRole['permission_names'];
 
         $planFeatureService = app(\App\Services\PlanFeatureService::class);
         $restrictedPermissions = $planFeatureService->getRestrictedPermissions($user);
@@ -319,6 +339,9 @@ class UserAPIController extends AppBaseController
             'roles' => $roleNames,
             'role' => $roleNames[0] ?? null,
             'has_role' => $hasRole,
+            'role_status' => $resolvedRole['role_status'],
+            'role_block_reason' => $resolvedRole['block_reason'],
+            'resolved_from' => $resolvedRole['resolved_from'],
             'entitlements' => $effectiveEntitlements,
             'version' => $currentVersion,
             'date_format' => $dateFormat,

@@ -15,7 +15,8 @@ import {
     setSharedUnreadCount,
 } from "./notificationHelpers";
 
-const POLL_INTERVAL_MS = 30000;
+const POLL_INTERVAL_MS = 60000;
+const MIN_BACKGROUND_FETCH_INTERVAL_MS = 15000;
 
 const NotificationBellDropdown = () => {
     const navigate = useNavigate();
@@ -25,6 +26,8 @@ const NotificationBellDropdown = () => {
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState(null);
     const isMountedRef = useRef(true);
+    const lastUnreadFetchAtRef = useRef(0);
+    const unreadInflightRef = useRef(null);
 
     const updateUnread = useCallback((count) => {
         const normalized = Math.max(0, Number(count) || 0);
@@ -32,15 +35,29 @@ const NotificationBellDropdown = () => {
         setSharedUnreadCount(normalized);
     }, []);
 
-    const fetchUnreadCount = useCallback(async () => {
-        try {
-            const res = await apiConfig.get("notifications/unread-count");
-            if (isMountedRef.current) {
-                updateUnread(res?.data?.data?.unread_count ?? 0);
-            }
-        } catch {
-            // Silent on background poll to avoid toast spam
+    const fetchUnreadCount = useCallback(async (force = false) => {
+        if (unreadInflightRef.current) {
+            return unreadInflightRef.current;
         }
+        const now = Date.now();
+        if (!force && lastUnreadFetchAtRef.current > 0 && now - lastUnreadFetchAtRef.current < MIN_BACKGROUND_FETCH_INTERVAL_MS) {
+            return;
+        }
+        const requestPromise = (async () => {
+            try {
+                lastUnreadFetchAtRef.current = Date.now();
+                const res = await apiConfig.get("notifications/unread-count");
+                if (isMountedRef.current) {
+                    updateUnread(res?.data?.data?.unread_count ?? 0);
+                }
+            } catch {
+                // Silent on background poll to avoid toast spam
+            } finally {
+                unreadInflightRef.current = null;
+            }
+        })();
+        unreadInflightRef.current = requestPromise;
+        return requestPromise;
     }, [updateUnread]);
 
     const fetchRecent = useCallback(async () => {
@@ -51,6 +68,7 @@ const NotificationBellDropdown = () => {
             if (isMountedRef.current) {
                 setItems(res?.data?.data?.items || []);
                 updateUnread(res?.data?.data?.unread_count ?? 0);
+                lastUnreadFetchAtRef.current = Date.now();
             }
         } catch (err) {
             if (isMountedRef.current) {
@@ -65,23 +83,32 @@ const NotificationBellDropdown = () => {
 
     useEffect(() => {
         isMountedRef.current = true;
-        fetchUnreadCount();
+        fetchUnreadCount(true);
 
         const interval = setInterval(() => {
             if (typeof document === "undefined" || document.visibilityState === "visible") {
-                fetchUnreadCount();
+                fetchUnreadCount(false);
             }
         }, POLL_INTERVAL_MS);
 
         const handleVisibility = () => {
             if (document.visibilityState === "visible") {
-                fetchUnreadCount();
+                fetchUnreadCount(false);
             }
         };
 
         const handleStorage = (e) => {
             if (e.key === "stockmate_notif_sync") {
-                fetchUnreadCount();
+                try {
+                    const parsed = e.newValue ? JSON.parse(e.newValue) : null;
+                    if (isMountedRef.current && parsed && typeof parsed.unreadCount === "number") {
+                        updateUnread(parsed.unreadCount);
+                        return;
+                    }
+                } catch {
+                    // Fallback to background fetch for legacy scalar sync values
+                }
+                fetchUnreadCount(false);
             }
         };
 
@@ -94,8 +121,12 @@ const NotificationBellDropdown = () => {
         let channel = null;
         if (typeof BroadcastChannel !== "undefined") {
             channel = new BroadcastChannel("stockmate_notifications");
-            channel.onmessage = () => {
-                fetchUnreadCount();
+            channel.onmessage = (event) => {
+                if (isMountedRef.current && typeof event?.data?.unreadCount === "number") {
+                    updateUnread(event.data.unreadCount);
+                    return;
+                }
+                fetchUnreadCount(false);
             };
         }
 

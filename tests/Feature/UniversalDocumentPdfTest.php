@@ -140,6 +140,11 @@ class UniversalDocumentPdfTest extends TestCase
 
     private function makeTenantUser(string $tenantId, string $email, array $permissions = []): User
     {
+        Store::withoutGlobalScope('tenant')->firstOrCreate(
+            ['tenant_id' => $tenantId],
+            ['name' => 'Store ' . $tenantId, 'status' => 1]
+        );
+
         $user = User::create([
             'tenant_id' => $tenantId,
             'first_name' => 'Tenant',
@@ -151,9 +156,20 @@ class UniversalDocumentPdfTest extends TestCase
             'status' => 1,
         ]);
 
-        foreach ($permissions as $perm) {
-            Permission::findOrCreate($perm, 'web');
-            $user->givePermissionTo($perm);
+        if (! empty($permissions)) {
+            $role = \App\Models\Role::withoutGlobalScope('tenant')->create([
+                'tenant_id' => $tenantId,
+                'name' => 'role_' . $tenantId . '_' . substr(md5($email), 0, 8),
+                'display_name' => 'Tenant Role ' . $tenantId,
+                'guard_name' => 'web',
+            ]);
+
+            foreach ($permissions as $perm) {
+                Permission::findOrCreate($perm, 'web');
+                $role->givePermissionTo($perm);
+            }
+
+            $user->assignRole($role);
         }
 
         return $user;
@@ -271,9 +287,11 @@ class UniversalDocumentPdfTest extends TestCase
     public function test_owning_store_branding_isolation_and_path_traversal_protection(): void
     {
         $tenantAUser = $this->makeTenantUser('tenant-1062', 'a1062@example.test', ['manage_reports']);
-        $superAdmin = $this->makeTenantUser('tenant-sadmin', 'sadmin@example.test', ['manage_reports']);
-        \Spatie\Permission\Models\Role::findOrCreate('superadmin', 'web');
-        $superAdmin->assignRole('superadmin');
+        $superAdmin = $this->makeTenantUser('tenant-sadmin', 'sadmin@example.test');
+        Permission::findOrCreate('manage_reports', 'web');
+        $superAdminRole = \Spatie\Permission\Models\Role::findOrCreate('superadmin', 'web');
+        $superAdminRole->givePermissionTo('manage_reports');
+        $superAdmin->assignRole($superAdminRole);
 
         $store1062 = Store::create(['id' => 1062, 'tenant_id' => 'tenant-1062', 'name' => 'Store 1062 Alpha', 'status' => 1]);
         $store1063 = Store::create(['id' => 1063, 'tenant_id' => 'tenant-1063', 'name' => 'Store 1063 Beta', 'status' => 1]);

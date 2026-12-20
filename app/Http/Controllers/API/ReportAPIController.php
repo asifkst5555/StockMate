@@ -241,8 +241,16 @@ class ReportAPIController extends AppBaseController
 
         $productResponse = [];
 
+        $canViewCost = Product::canViewProductCost(Auth::user());
+
         foreach ($manageStocks as $stock) {
             $product = Product::where('id', $stock->product_id)->first();
+            if (! $product) {
+                continue;
+            }
+            if (! $canViewCost) {
+                $product->makeHidden(['product_cost']);
+            }
             $productUnitName = BaseUnit::whereId($product->product_unit)->value('name');
             $stock['product_unit_name'] = $productUnitName;
             $product->stock = $stock;
@@ -498,7 +506,11 @@ class ReportAPIController extends AppBaseController
     public function getProfitLossReport(Request $request)
     {
         $actor = Auth::user();
-        if (! $actor || (! $actor->hasRole([\App\Models\Role::SUPER_ADMIN, \App\Models\Role::ADMIN]) && ! $actor->can('manage_reports'))) {
+        if (! $actor || (
+            ! $actor->hasRole([\App\Models\Role::SUPER_ADMIN, \App\Models\Role::ADMIN])
+            && ! $actor->can('manage_reports')
+            && ! $actor->can('view_profit_loss_reports')
+        )) {
             return $this->sendError('You are not authorized to view profit & loss reports.', 403);
         }
 

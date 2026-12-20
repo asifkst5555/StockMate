@@ -17,6 +17,39 @@ use Illuminate\Support\Facades\Schema;
 
 class NotificationService
 {
+    /** @var array<string, bool> */
+    private array $schemaCache = [];
+
+    private function hasTable(string $table): bool
+    {
+        $requestId = app()->bound('request') ? (string) spl_object_id(request()) : 'cli';
+        $conn = (string) config('database.default', 'default');
+        $key = $requestId . ':' . $conn . ':t:' . $table;
+        if (array_key_exists($key, $this->schemaCache)) {
+            return $this->schemaCache[$key];
+        }
+        if (count($this->schemaCache) > 64) {
+            $this->schemaCache = [];
+        }
+
+        return $this->schemaCache[$key] = Schema::hasTable($table);
+    }
+
+    private function hasColumn(string $table, string $column): bool
+    {
+        $requestId = app()->bound('request') ? (string) spl_object_id(request()) : 'cli';
+        $conn = (string) config('database.default', 'default');
+        $key = $requestId . ':' . $conn . ':c:' . $table . '.' . $column;
+        if (array_key_exists($key, $this->schemaCache)) {
+            return $this->schemaCache[$key];
+        }
+        if (count($this->schemaCache) > 64) {
+            $this->schemaCache = [];
+        }
+
+        return $this->schemaCache[$key] = Schema::hasColumn($table, $column);
+    }
+
     /**
      * Dispatch a notification after the current DB transaction commits (or immediately if none).
      */
@@ -47,7 +80,7 @@ class NotificationService
      */
     public function createAndDeliver(array $payload): Collection
     {
-        if (!Schema::hasTable('system_notifications')) {
+        if (! $this->hasTable('system_notifications')) {
             return collect();
         }
 
@@ -81,8 +114,8 @@ class NotificationService
             return collect();
         }
 
-        $hasNewCols = Schema::hasColumn('system_notifications', 'category');
-        $hasPrefTable = Schema::hasTable('notification_preferences');
+        $hasNewCols = $this->hasColumn('system_notifications', 'category');
+        $hasPrefTable = $this->hasTable('notification_preferences');
         $isLocked = (bool) (NotificationPreference::CATEGORIES[$category]['locked'] ?? false);
 
         $prefsByUser = $hasPrefTable
@@ -182,7 +215,7 @@ class NotificationService
             $query->where('id', '!=', $excludeUserId);
         }
 
-        if ($storeId !== null && Schema::hasTable('user_stores')) {
+        if ($storeId !== null && $this->hasTable('user_stores')) {
             $assignedIds = DB::table('user_stores')->where('store_id', $storeId)->pluck('user_id')->all();
             if (!empty($assignedIds)) {
                 $query->whereIn('id', $assignedIds);
@@ -276,7 +309,7 @@ class NotificationService
 
     public function unreadCount(User $user): int
     {
-        if (!Schema::hasTable('system_notifications')) {
+        if (! $this->hasTable('system_notifications')) {
             return 0;
         }
         return SystemNotification::forUser($user)->where('is_read', false)->count();
@@ -284,7 +317,7 @@ class NotificationService
 
     public function pruneOld(int $days = 90): int
     {
-        if (!Schema::hasTable('system_notifications')) {
+        if (! $this->hasTable('system_notifications')) {
             return 0;
         }
         return SystemNotification::where('created_at', '<', now()->subDays($days))->delete();

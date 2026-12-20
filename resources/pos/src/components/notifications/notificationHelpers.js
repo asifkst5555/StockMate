@@ -111,7 +111,10 @@ export function broadcastNotificationSync(unreadCount) {
             ch.postMessage({ type: "sync", unreadCount: sharedUnreadCount, ts: Date.now() });
             ch.close();
         }
-        localStorage.setItem("stockmate_notif_sync", String(Date.now()));
+        localStorage.setItem(
+            "stockmate_notif_sync",
+            JSON.stringify({ unreadCount: sharedUnreadCount, ts: Date.now() })
+        );
     } catch {
         // Ignore storage/channel errors in restricted environments
     }

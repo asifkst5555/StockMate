@@ -1,6 +1,7 @@
 import {Tokens, errorMessage} from '../constants';
 import {environment} from './environment'
 import Cookies from 'js-cookie';
+import {bumpBurstGuardAuthEpoch} from './requestBurstGuard';
 
 export default {
     setupInterceptors: (axios, isToken = false, isFormData = false) => {
@@ -39,6 +40,7 @@ export default {
                 || message === errorMessage.TOKEN_INVALID
                 || message === errorMessage.TOKEN_INVALID_SIGNATURE
                 || message === errorMessage.TOKEN_EXPIRED) {
+                bumpBurstGuardAuthEpoch();
                 localStorage.removeItem(Tokens.ADMIN);
                 localStorage.removeItem(Tokens.USER);
                 localStorage.removeItem(Tokens.GET_PERMISSIONS);

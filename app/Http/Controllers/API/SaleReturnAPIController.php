@@ -227,6 +227,14 @@ class SaleReturnAPIController extends AppBaseController
             $companyInfo['store_name'] = getActiveStoreName();
         }
         $salesReturn->company_info = $companyInfo;
+        if (! \App\Models\Product::canViewProductCost()) {
+            foreach ($salesReturn->saleReturnItems as $item) {
+                $item->makeHidden(['product_cost']);
+                if ($item->relationLoaded('product') && $item->product) {
+                    $item->product->makeHidden(['product_cost']);
+                }
+            }
+        }
 
         return $this->sendResponse($salesReturn, 'Sale Return information retrieved successfully');
     }

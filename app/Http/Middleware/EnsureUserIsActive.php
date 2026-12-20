@@ -47,13 +47,22 @@ class EnsureUserIsActive
         }
 
         // 2. Super Admins are never blocked by tenant store/owner checks
-        if ($user->hasRole(Role::SUPER_ADMIN)) {
+        $effectiveRole = $user->resolveEffectiveRoleCached();
+        if ($effectiveRole['resolved_from'] === 'superadmin') {
             return $next($request);
         }
 
         // 3. P0-E (SEC-07): Check owning Store Admin status & active store status
         if (! empty($user->tenant_id)) {
-            $activeStore = Store::where('tenant_id', $user->tenant_id)->first();
+            $resolvedStore = $effectiveRole['active_store'] ?? null;
+            if ($resolvedStore === null) {
+                $activeStore = null;
+            } elseif ((string) $resolvedStore->tenant_id === (string) $user->tenant_id) {
+                $activeStore = $resolvedStore;
+            } else {
+                $activeStore = Store::where('tenant_id', $user->tenant_id)->first();
+            }
+
             if ($activeStore) {
                 $owner = ((int) $activeStore->user_id === (int) $user->id)
                     ? $user

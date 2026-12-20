@@ -39,11 +39,13 @@ class DashboardAPIController extends AppBaseController
             return false;
         }
 
-        if (! Product::canViewProductCost($actor)) {
+        if (! Product::canViewProductCost($actor) && ! $actor->can('view_profit_loss_reports')) {
             return false;
         }
 
-        return $actor->hasRole([Role::SUPER_ADMIN, Role::ADMIN]) || $actor->can('manage_reports');
+        return $actor->hasRole([Role::SUPER_ADMIN, Role::ADMIN])
+            || $actor->can('manage_reports')
+            || $actor->can('view_profit_loss_reports');
     }
 
     /**
@@ -362,10 +364,14 @@ class DashboardAPIController extends AppBaseController
             ? BaseUnit::whereIn('id', $unitIds)->pluck('name', 'id')
             : collect();
 
+        $canViewCost = Product::canViewProductCost(Auth::user());
         $productResponse = [];
         foreach ($manageStocks as $stock) {
             $product = $stock->product;
             if (!empty($product)) {
+                if (! $canViewCost) {
+                    $product->makeHidden(['product_cost']);
+                }
                 $stock->unsetRelation('product');
                 $stock['product_unit_name'] = $unitNames->get($product->product_unit);
                 $product->stock = $stock;

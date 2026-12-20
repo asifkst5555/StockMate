@@ -67,6 +67,8 @@ class POSRegisterAPIController extends AppBaseController
 
     public function getRegisterDetails(Request $request, $user = null)
     {
+        /** @var \App\Models\User|null $actor */
+        $actor = Auth::user();
         $register = $user ? POSRegister::where('id', $user) : POSRegister::where('user_id', Auth::id());
 
         if (! $user) {
@@ -74,6 +76,16 @@ class POSRegisterAPIController extends AppBaseController
         }
 
         $register = $register->first();
+
+        if (
+            $register
+            && (int) $register->user_id !== (int) Auth::id()
+            && $actor
+            && ! $actor->hasRole([\App\Models\Role::SUPER_ADMIN, \App\Models\Role::ADMIN])
+            && ! $actor->hasAnyPermission(['manage_pos_screen', 'manage_sale', 'view_sales_reports', 'manage_reports'])
+        ) {
+            return $this->sendError('You are not authorized to inspect another cashier register.', 403);
+        }
 
         $startDate = Carbon::now()->startOfDay()->toDateTimeString();
         $endDate = Carbon::now()->endOfDay()->toDateTimeString();

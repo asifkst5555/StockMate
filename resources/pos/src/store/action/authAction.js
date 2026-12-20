@@ -2,7 +2,6 @@ import axios from "axios";
 import apiConfig from "../../config/apiConfig";
 import { environment } from "../../config/environment";
 import { authActionType, Tokens, toastType, apiBaseURL, ROLES, permissionMappings, configActionType, portalActionType } from "../../constants";
-import { fetchPermissions } from "./permissionAction";
 import { addToast } from "./toastAction";
 import { fetchFrontSetting } from "./frontSettingAction";
 import { setLanguage } from "./changeLanguageAction";
@@ -10,6 +9,7 @@ import { getFormattedMessage } from "../../shared/sharedMethod";
 import { fetchLanguageData, updateLanguage } from '../../store/action/updateLanguageAction';
 import { fetchConfig } from "./configAction";
 import Cookies from 'js-cookie';
+import { bumpBurstGuardAuthEpoch } from "../../config/requestBurstGuard";
 
 const mapPermissionToRoute = (permission) => {
     const permissionKey = permission.toLowerCase();
@@ -22,6 +22,7 @@ const mapPermissionToRoute = (permission) => {
 };
 
 const completeLogin = async (response, dispatch, navigate) => {
+    bumpBurstGuardAuthEpoch();
     localStorage.setItem(Tokens.ADMIN, response.data.data.token);
     localStorage.setItem(
         Tokens.GET_PERMISSIONS,
@@ -74,7 +75,6 @@ const completeLogin = async (response, dispatch, navigate) => {
         navigate("/admin/dashboard");
     } else if (!hasRole || userPermissions.length === 0) {
         navigate("/user/access-pending");
-        dispatch(fetchPermissions());
         dispatch(fetchConfig());
     } else {
         if (mappedRoutes && mappedRoutes.length > 0) {
@@ -91,7 +91,6 @@ const completeLogin = async (response, dispatch, navigate) => {
         } else {
             navigate("/user/access-pending");
         }
-        dispatch(fetchPermissions());
         dispatch(fetchConfig());
     }
     dispatch(fetchFrontSetting());
@@ -226,6 +225,7 @@ export const logoutAction = (token, navigate) => async (dispatch) => {
             localStorage.removeItem(Tokens.UPDATED_LAST_NAME);
             localStorage.removeItem(Tokens.USER_IMAGE_URL);
             Cookies.remove("authToken");
+            bumpBurstGuardAuthEpoch();
             dispatch({
                 type: authActionType.LOGIN_USER,
                 payload: {},

@@ -63,6 +63,25 @@ class SadminSetting extends Model implements HasMedia
         'paystack_secret',
     ];
 
+    public const PUBLIC_CACHE_KEY = 'sadmin_public_settings_v1';
+
+    public static int $cacheVersion = 0;
+
+    protected static function booted(): void
+    {
+        $clearCache = static function (): void {
+            self::$cacheVersion++;
+            try {
+                \Illuminate\Support\Facades\Cache::forget(self::PUBLIC_CACHE_KEY);
+            } catch (\Throwable $e) {
+                // Ignore cache errors during boot/early setup
+            }
+        };
+
+        static::saved($clearCache);
+        static::deleted($clearCache);
+    }
+
     public static function isSecretKey(string $key): bool
     {
         return in_array($key, self::SECRET_KEYS, true);

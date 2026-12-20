@@ -55,8 +55,10 @@ class JSONApiFilterCriteria implements CriteriaInterface
      */
     public function filterIdFields($query, $idFields)
     {
+        $request = request();
+
         foreach ($idFields as $idField => $modelClassName) {
-            $value = $this->request->input('filter.'.$idField);
+            $value = $request->input('filter.'.$idField);
 
             if (! is_null($value)) {
                 $modelClass = app($modelClassName);

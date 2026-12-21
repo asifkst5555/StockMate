@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Dropdown } from "react-bootstrap";
 import { useDispatch, useSelector } from "react-redux";
 import { useNavigate } from "react-router-dom";
@@ -64,6 +64,7 @@ const ActiveStoreIndicator = () => {
     const { loginUser, stores, frontSetting } = useSelector((state) => state);
     const [selectedStoreOverride, setSelectedStoreOverride] = useState(null);
     const [switchingId, setSwitchingId] = useState(null);
+    const [isOpen, setIsOpen] = useState(false);
 
     const isSuperAdmin = loginUser?.roles === ROLES.SUPER_ADMIN;
 
@@ -89,6 +90,19 @@ const ActiveStoreIndicator = () => {
         );
     }, [authorizedStores]);
 
+    useEffect(() => {
+        if (!isOpen) {
+            return undefined;
+        }
+        const handleEscape = (event) => {
+            if (event.key === "Escape") {
+                setIsOpen(false);
+            }
+        };
+        document.addEventListener("keydown", handleEscape);
+        return () => document.removeEventListener("keydown", handleEscape);
+    }, [isOpen]);
+
     if (isSuperAdmin || !activeStore) {
         return null;
     }
@@ -106,7 +120,15 @@ const ActiveStoreIndicator = () => {
         ? `${storeTitle} — ${subtitleParts.join(" · ")}`
         : displayName;
 
+    const handleToggle = (nextShow) => {
+        if (switchingId !== null) {
+            return;
+        }
+        setIsOpen(Boolean(nextShow));
+    };
+
     const handleSwitchStore = async (store) => {
+        setIsOpen(false);
         if (!store || store.id === activeStore.id || switchingId !== null) {
             return;
         }
@@ -131,13 +153,19 @@ const ActiveStoreIndicator = () => {
     return (
         <div className="sm-active-store-slot">
             <span className="sm-nav-divider d-none d-xl-inline-block me-3" aria-hidden="true" />
-            <Dropdown className="sm-active-store-dropdown">
+            <Dropdown
+                className="sm-active-store-dropdown"
+                align="start"
+                show={isOpen}
+                onToggle={handleToggle}
+            >
                 <Dropdown.Toggle
                     as="button"
                     type="button"
                     id="sm-active-store-toggle"
                     className="sm-active-store-btn"
                     title={fullTooltip}
+                    aria-expanded={isOpen}
                     disabled={switchingId !== null}
                 >
                     <span className="sm-active-store-icon" aria-hidden="true">
@@ -183,6 +211,8 @@ const ActiveStoreIndicator = () => {
                                 className={`sm-active-store-option${
                                     isCurrent ? " is-active" : ""
                                 }`}
+                                active={false}
+                                aria-current={isCurrent ? "true" : undefined}
                                 onClick={() => handleSwitchStore(store)}
                                 disabled={switchingId !== null}
                                 title={itemName}

@@ -235,35 +235,37 @@ const Login = () => {
                             </div>
 
                             <div className="sm-preview-main">
-                                <div className="sm-kpi-grid">
-                                    <div className="sm-kpi-card">
-                                        <div className="sm-kpi-label">
+                                <div className="sm-login-kpi-grid">
+                                    <div className="sm-login-kpi-card">
+                                        <div className="sm-login-kpi-label">
                                             Daily Sales
                                         </div>
-                                        <div className="sm-kpi-value">
+                                        <div className="sm-login-kpi-value">
                                             $14,820
                                         </div>
-                                        <div className="sm-kpi-meta">
+                                        <div className="sm-login-kpi-meta is-positive">
                                             +12.4% vs avg
                                         </div>
                                     </div>
-                                    <div className="sm-kpi-card">
-                                        <div className="sm-kpi-label">
+                                    <div className="sm-login-kpi-card">
+                                        <div className="sm-login-kpi-label">
                                             Total Products
                                         </div>
-                                        <div className="sm-kpi-value">
+                                        <div className="sm-login-kpi-value">
                                             1,248
                                         </div>
-                                        <div className="sm-kpi-meta muted">
+                                        <div className="sm-login-kpi-meta">
                                             98% in stock
                                         </div>
                                     </div>
-                                    <div className="sm-kpi-card">
-                                        <div className="sm-kpi-label">
+                                    <div className="sm-login-kpi-card">
+                                        <div className="sm-login-kpi-label">
                                             Active Stores
                                         </div>
-                                        <div className="sm-kpi-value">4</div>
-                                        <div className="sm-kpi-meta muted">
+                                        <div className="sm-login-kpi-value">
+                                            4
+                                        </div>
+                                        <div className="sm-login-kpi-meta">
                                             All synced
                                         </div>
                                     </div>
@@ -395,7 +397,7 @@ const Login = () => {
             {/* RIGHT PANEL (48%) — Authentication Card */}
             <main className="sm-login-panel">
                 <div className="sm-mobile-brand">
-                    <a href="/">
+                    <a href="/" className="sm-mobile-logo-link">
                         <img src={logoSrc} alt="StockMate" />
                     </a>
                     <p>Inventory Management &amp; POS</p>

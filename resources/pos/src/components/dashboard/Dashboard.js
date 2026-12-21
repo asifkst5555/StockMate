@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useSelector } from 'react-redux';
 import moment from 'moment';
 import MasterLayout from '../MasterLayout';
@@ -15,12 +15,20 @@ import TopProgressBar from "../../shared/components/loaders/TopProgressBar";
 import { dateFormat, Permissions } from '../../constants';
 
 const Dashboard = () => {
-    const { frontSetting, allConfigData } = useSelector( state => state );
+    const { frontSetting, allConfigData, stores } = useSelector( state => state );
+    const activeStore = Array.isArray(stores)
+        ? stores.find((store) => store?.attributes?.active)
+        : null;
+    const activeStoreKey = activeStore?.id ? String(activeStore.id) : 'default';
     const [selectDate, setSelectDate] = useState({
         start_date: moment().locale('en').startOf('month').format(dateFormat.NATIVE),
         end_date: moment().locale('en').format(dateFormat.NATIVE),
     });
     const [warehouseId, setWarehouseId] = useState('all');
+
+    useEffect(() => {
+        setWarehouseId('all');
+    }, [activeStoreKey]);
 
     const handleDateSelector = (dateObj) => {
         if (dateObj?.params && dateObj.params.start_date && dateObj.params.end_date) {
@@ -37,23 +45,25 @@ const Dashboard = () => {
         <MasterLayout>
             <TopProgressBar />
             <TabTitle title={placeholderText( 'dashboard.title' )} />
-            <TodaySalePurchaseCount
-                frontSetting={frontSetting}
-                selectDate={selectDate}
-                onDateSelector={handleDateSelector}
-                warehouseId={warehouseId}
-                onWarehouseChange={setWarehouseId}
-            />
-            <DynamicDashboardCategories />
-            <ProfitabilityAnalysisChart
-                frontSetting={frontSetting}
-                dateRange={selectDate}
-                warehouseId={warehouseId}
-            />
-            <ThisWeekSalePurchaseChart frontSetting={frontSetting} />
-            <TopSellingProduct frontSetting={frontSetting} />
-            {getPermission(allConfigData?.permissions, Permissions.MANAGE_SALE) && <RecentSale frontSetting={frontSetting} />}
-            <StockAlert frontSetting={frontSetting} />
+            <React.Fragment key={activeStoreKey}>
+                <TodaySalePurchaseCount
+                    frontSetting={frontSetting}
+                    selectDate={selectDate}
+                    onDateSelector={handleDateSelector}
+                    warehouseId={warehouseId}
+                    onWarehouseChange={setWarehouseId}
+                />
+                <DynamicDashboardCategories />
+                <ProfitabilityAnalysisChart
+                    frontSetting={frontSetting}
+                    dateRange={selectDate}
+                    warehouseId={warehouseId}
+                />
+                <ThisWeekSalePurchaseChart frontSetting={frontSetting} />
+                <TopSellingProduct frontSetting={frontSetting} />
+                {getPermission(allConfigData?.permissions, Permissions.MANAGE_SALE) && <RecentSale frontSetting={frontSetting} />}
+                <StockAlert frontSetting={frontSetting} />
+            </React.Fragment>
         </MasterLayout>
     )
 }

@@ -2,6 +2,7 @@ import apiConfig from "../../config/apiConfig";
 import { apiBaseURL, storeActionType, toastType } from "../../constants";
 import { getFormattedMessage } from "../../shared/sharedMethod";
 import { fetchFrontSetting } from "./frontSettingAction";
+import { fetchConfig } from "./configAction";
 import { setLoading } from "./loadingAction";
 import { addToast } from "./toastAction";
 import { removeFromTotalRecord } from "./totalRecordAction";
@@ -150,6 +151,7 @@ export const changeStore =
             }
             dispatch(fetchStore(false));
             dispatch(fetchFrontSetting());
+            dispatch(fetchConfig());
             dispatch(clearQuotaExceededAlert());
             dispatch(fetchPortalSubscription());
             dispatch(fetchPortalUsage());

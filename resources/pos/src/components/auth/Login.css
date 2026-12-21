@@ -1,4 +1,4 @@
-/* StockMate Premium Login Page V2 — Scoped strictly to .sm-login-page */
+/* StockMate Premium Login Page V3 — Scoped strictly to .sm-login-page */
 
 .sm-login-page,
 .sm-login-page * {
@@ -8,7 +8,7 @@
 .sm-login-page {
     min-height: 100vh;
     width: 100%;
-    max-width: 100vw;
+    max-width: 100%;
     display: flex;
     background-color: #F8FAFC;
     color: #17212B;
@@ -25,40 +25,54 @@
 }
 
 .sm-login-page .languague-dropdown {
-    position: static !important;
+    position: relative !important;
     margin: 0 !important;
 }
 
 .sm-login-page .languague-dropdown > .btn,
+.sm-login-page .languague-dropdown > button.btn.btn-primary,
 .sm-login-page .languague-dropdown > .dropdown-toggle {
+    background: #FFFFFF !important;
     background-color: #FFFFFF !important;
     color: #092B48 !important;
     border: 1px solid #E2E8F0 !important;
     border-radius: 10px !important;
     padding: 8px 14px !important;
-    font-size: 13.5px !important;
+    font-size: 13px !important;
     font-weight: 600 !important;
-    box-shadow: 0 2px 8px rgba(9, 43, 72, 0.04) !important;
+    line-height: 1.3 !important;
+    box-shadow: 0 2px 6px rgba(9, 43, 72, 0.04) !important;
     transition: border-color 0.18s ease, box-shadow 0.18s ease, color 0.18s ease !important;
 }
 
 .sm-login-page .languague-dropdown > .btn:hover,
-.sm-login-page .languague-dropdown > .btn:focus,
+.sm-login-page .languague-dropdown > button.btn.btn-primary:hover,
+.sm-login-page .languague-dropdown > .btn:focus-visible,
+.sm-login-page .languague-dropdown > button.btn.btn-primary:focus-visible,
 .sm-login-page .languague-dropdown > .btn:active,
-.sm-login-page .languague-dropdown.show > .btn {
+.sm-login-page .languague-dropdown > button.btn.btn-primary:active,
+.sm-login-page .languague-dropdown.show > .btn,
+.sm-login-page .languague-dropdown.show > button.btn.btn-primary {
+    background: #FFFFFF !important;
     background-color: #FFFFFF !important;
     border-color: #F47716 !important;
-    color: #F47716 !important;
-    box-shadow: 0 0 0 3px rgba(244, 119, 22, 0.12) !important;
+    color: #C2410C !important;
+    box-shadow: 0 0 0 3px rgba(244, 119, 22, 0.14) !important;
 }
 
 .sm-login-page .languague-dropdown .dropdown-menu {
+    position: absolute !important;
+    top: 100% !important;
+    right: 0 !important;
+    left: auto !important;
+    transform: none !important;
     border: 1px solid #E2E8F0 !important;
     border-radius: 12px !important;
-    box-shadow: 0 14px 32px rgba(9, 43, 72, 0.11) !important;
+    box-shadow: 0 12px 28px rgba(9, 43, 72, 0.1) !important;
     padding: 6px !important;
     min-width: 156px !important;
     margin-top: 6px !important;
+    z-index: 40;
 }
 
 .sm-login-page .languague-dropdown .dropdown-item {
@@ -87,10 +101,11 @@
 .sm-login-brand {
     flex: 0 0 52%;
     width: 52%;
+    min-width: 0;
     min-height: 100vh;
-    background: linear-gradient(160deg, #FFFFFF 0%, #FFF8F1 55%, #F8FAFC 100%);
+    background: linear-gradient(165deg, #FFFFFF 0%, #FFF9F3 62%, #F8FAFC 100%);
     border-right: 1px solid #E2E8F0;
-    padding: 40px 56px;
+    padding: 40px 52px;
     display: flex;
     flex-direction: column;
     justify-content: center;
@@ -98,27 +113,36 @@
 
 .sm-login-brand-inner {
     width: 100%;
-    max-width: 660px;
+    max-width: 640px;
     margin: 0 auto;
     display: flex;
     flex-direction: column;
-    gap: 28px;
+    gap: 24px;
+    min-width: 0;
 }
 
 .sm-brand-top {
     display: flex;
     align-items: center;
     justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
 }
 
 .sm-brand-logo-link {
     display: inline-flex;
     align-items: center;
     text-decoration: none;
+    border-radius: 8px;
+}
+
+.sm-brand-logo-link:focus-visible {
+    outline: 2px solid #F47716;
+    outline-offset: 4px;
 }
 
 .sm-brand-logo-img {
-    width: 172px;
+    width: 168px;
     height: auto;
     object-fit: contain;
     display: block;
@@ -131,8 +155,9 @@
     background: #FFFFFF;
     border: 1px solid #E2E8F0;
     border-radius: 999px;
-    padding: 5px 12px;
+    padding: 6px 13px;
     letter-spacing: 0.01em;
+    white-space: nowrap;
 }
 
 .sm-brand-copy {
@@ -142,52 +167,58 @@
 }
 
 .sm-brand-headline {
-    font-size: 38px;
+    font-size: clamp(28px, 2.5vw, 38px);
     line-height: 1.15;
     font-weight: 700;
-    letter-spacing: -0.028em;
+    letter-spacing: -0.025em;
     color: #092B48;
     margin: 0;
+    text-wrap: balance;
 }
 
 .sm-brand-headline span {
     color: #F47716;
+    white-space: nowrap;
 }
 
 .sm-brand-subtitle {
-    font-size: 15.5px;
-    line-height: 1.55;
-    color: #64748B;
+    font-size: 15px;
+    line-height: 1.58;
+    color: #475569;
     margin: 0;
-    max-width: 560px;
+    max-width: 520px;
 }
 
 /* Realistic Product Dashboard Preview */
 .sm-preview-shell {
     background: #FFFFFF;
     border: 1px solid #E2E8F0;
-    border-radius: 18px;
-    box-shadow: 0 20px 44px rgba(9, 43, 72, 0.09);
+    border-radius: 16px;
+    box-shadow: 0 12px 32px rgba(9, 43, 72, 0.06);
     overflow: hidden;
+    min-width: 0;
 }
 
 .sm-preview-topbar {
     background: #092B48;
-    padding: 12px 18px;
+    padding: 11px 16px;
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 12px;
 }
 
 .sm-preview-left {
     display: flex;
     align-items: center;
     gap: 10px;
+    min-width: 0;
 }
 
 .sm-preview-dots {
     display: flex;
-    gap: 6px;
+    gap: 5px;
+    flex-shrink: 0;
 }
 
 .sm-preview-dots span {
@@ -205,30 +236,36 @@
     color: #FFFFFF;
     font-size: 12.5px;
     font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .sm-preview-status {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    background: rgba(244, 119, 22, 0.18);
-    color: #FF8A00;
+    flex-shrink: 0;
+    background: rgba(244, 119, 22, 0.16);
+    color: #FDBA74;
     font-size: 11px;
     font-weight: 600;
     padding: 3px 10px;
     border-radius: 999px;
+    white-space: nowrap;
 }
 
 .sm-status-dot {
     width: 6px;
     height: 6px;
     border-radius: 50%;
-    background: #FF8A00;
+    background: #FB923C;
 }
 
 .sm-preview-content {
     display: grid;
-    grid-template-columns: 112px 1fr;
+    grid-template-columns: 112px minmax(0, 1fr);
+    min-width: 0;
 }
 
 .sm-preview-sidebar {
@@ -238,6 +275,7 @@
     display: flex;
     flex-direction: column;
     gap: 6px;
+    min-width: 0;
 }
 
 .sm-nav-pill {
@@ -249,6 +287,7 @@
     display: flex;
     align-items: center;
     gap: 7px;
+    white-space: nowrap;
 }
 
 .sm-nav-pill.active {
@@ -261,70 +300,90 @@
 }
 
 .sm-preview-main {
-    padding: 16px 18px;
+    padding: 16px;
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 12px;
+    min-width: 0;
 }
 
-/* KPI Row */
-.sm-kpi-grid {
+/* Login Preview KPI Row — Isolated from dashboard .sm-kpi-grid / .sm-kpi-card */
+.sm-login-kpi-grid {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 10px;
+    min-width: 0;
 }
 
-.sm-kpi-card {
+.sm-login-kpi-card {
     background: #F8FAFC;
     border: 1px solid #E2E8F0;
     border-radius: 11px;
-    padding: 10px 12px;
+    padding: 11px 12px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 4px;
+    min-width: 0;
+    height: 100%;
 }
 
-.sm-kpi-label {
+.sm-login-kpi-label {
     font-size: 11px;
     font-weight: 600;
     color: #64748B;
-    margin-bottom: 4px;
+    line-height: 1.3;
+    overflow-wrap: break-word;
 }
 
-.sm-kpi-value {
-    font-size: 17px;
+.sm-login-kpi-value {
+    font-size: clamp(16px, 1.35vw, 19px);
     font-weight: 700;
     color: #092B48;
     line-height: 1.2;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.015em;
+    overflow-wrap: anywhere;
 }
 
-.sm-kpi-meta {
-    margin-top: 4px;
+.sm-login-kpi-meta {
     font-size: 11px;
-    font-weight: 600;
-    color: #F47716;
+    font-weight: 500;
+    color: #64748B;
+    line-height: 1.3;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: break-word;
 }
 
-.sm-kpi-meta.muted {
-    color: #64748B;
-    font-weight: 500;
+.sm-login-kpi-meta.is-positive {
+    color: #EA580C;
+    font-weight: 600;
 }
 
 /* Lower Split: Chart + Live POS/Stock */
 .sm-preview-lower {
     display: grid;
-    grid-template-columns: 1.15fr 1fr;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
     gap: 12px;
+    min-width: 0;
 }
 
 .sm-subpanel {
     border: 1px solid #E2E8F0;
     border-radius: 12px;
-    padding: 12px;
+    padding: 12px 13px;
     background: #FFFFFF;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
 }
 
 .sm-subpanel-head {
     display: flex;
     justify-content: space-between;
     align-items: center;
+    gap: 8px;
     margin-bottom: 10px;
 }
 
@@ -337,21 +396,24 @@
 .sm-subpanel-tag {
     font-size: 11px;
     font-weight: 600;
-    color: #F47716;
+    color: #EA580C;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
 }
 
 .sm-bars-wrap {
     display: flex;
     align-items: flex-end;
     justify-content: space-between;
-    gap: 7px;
-    height: 78px;
+    gap: 6px;
+    height: 76px;
     padding-bottom: 6px;
     border-bottom: 1px solid #E2E8F0;
 }
 
 .sm-bar-col {
-    flex: 1;
+    flex: 1 1 0;
+    min-width: 0;
     height: 100%;
     display: flex;
     flex-direction: column;
@@ -362,7 +424,7 @@
 
 .sm-bar-fill {
     width: 100%;
-    border-radius: 5px 5px 2px 2px;
+    border-radius: 4px 4px 2px 2px;
     background: #E2E8F0;
 }
 
@@ -371,7 +433,7 @@
 }
 
 .sm-bar-fill.orange {
-    background: linear-gradient(180deg, #FF8A00 0%, #F47716 100%);
+    background: #F47716;
 }
 
 .sm-bar-day {
@@ -384,9 +446,11 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
+    gap: 8px;
     margin-top: 10px;
     font-size: 11px;
     color: #64748B;
+    font-variant-numeric: tabular-nums;
 }
 
 .sm-chart-summary strong {
@@ -405,6 +469,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 8px;
     font-size: 11.5px;
     padding-bottom: 6px;
     border-bottom: 1px solid #F1F5F9;
@@ -418,6 +483,7 @@
 .sm-activity-name {
     font-weight: 600;
     color: #17212B;
+    font-variant-numeric: tabular-nums;
 }
 
 .sm-activity-sub {
@@ -429,6 +495,8 @@
     font-weight: 700;
     color: #092B48;
     text-align: right;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
 }
 
 .sm-stock-bar-bg {
@@ -450,8 +518,9 @@
 /* Bottom 3 Feature Cards */
 .sm-feature-list {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 12px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    min-width: 0;
 }
 
 .sm-feature-item {
@@ -461,29 +530,33 @@
     background: #FFFFFF;
     border: 1px solid #E2E8F0;
     border-radius: 12px;
-    padding: 12px 13px;
-    min-height: 58px;
-    box-shadow: 0 4px 12px rgba(9, 43, 72, 0.03);
+    padding: 11px 12px;
+    min-height: 56px;
+    min-width: 0;
+    box-shadow: 0 2px 8px rgba(9, 43, 72, 0.03);
 }
 
 .sm-feature-icon {
-    width: 34px;
-    height: 34px;
-    min-width: 34px;
-    border-radius: 9px;
-    background: #FFF3E6;
-    color: #F47716;
+    width: 32px;
+    height: 32px;
+    min-width: 32px;
+    border-radius: 8px;
+    background: #FFF7ED;
+    border: 1px solid #FED7AA;
+    color: #EA580C;
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 14px;
+    font-size: 13.5px;
 }
 
 .sm-feature-text {
-    font-size: 12.5px;
+    font-size: 12px;
     font-weight: 600;
     color: #092B48;
     line-height: 1.3;
+    min-width: 0;
+    overflow-wrap: break-word;
 }
 
 /* =========================================================
@@ -492,6 +565,7 @@
 .sm-login-panel {
     flex: 0 0 48%;
     width: 48%;
+    min-width: 0;
     min-height: 100vh;
     background-color: #F8FAFC;
     display: flex;
@@ -505,69 +579,83 @@
 .sm-mobile-brand {
     display: none;
     text-align: center;
-    margin-bottom: 22px;
+    margin-bottom: 20px;
+}
+
+.sm-mobile-logo-link {
+    display: inline-block;
+    border-radius: 8px;
+}
+
+.sm-mobile-logo-link:focus-visible {
+    outline: 2px solid #F47716;
+    outline-offset: 4px;
 }
 
 .sm-mobile-brand img {
-    width: 152px;
+    width: 148px;
     height: auto;
     object-fit: contain;
-    margin-bottom: 8px;
+    margin-bottom: 6px;
 }
 
 .sm-mobile-brand p {
-    font-size: 13.5px;
+    font-size: 13px;
     color: #64748B;
     margin: 0;
 }
 
 .sm-login-card {
     width: 100%;
-    max-width: 472px;
+    max-width: 452px;
     background: #FFFFFF;
     border: 1px solid #E2E8F0;
-    border-radius: 20px;
-    box-shadow: 0 18px 44px rgba(9, 43, 72, 0.07);
-    padding: 42px 40px;
+    border-radius: 18px;
+    box-shadow: 0 14px 36px rgba(9, 43, 72, 0.06);
+    padding: 38px 36px;
 }
 
 .sm-card-heading {
-    font-size: 28px;
+    font-size: 26px;
     font-weight: 700;
     color: #092B48;
-    letter-spacing: -0.024em;
-    margin: 0 0 8px 0;
+    letter-spacing: -0.022em;
+    line-height: 1.2;
+    margin: 0 0 6px 0;
 }
 
 .sm-card-subtitle {
-    font-size: 14.5px;
+    font-size: 14px;
+    line-height: 1.5;
     color: #64748B;
-    margin: 0 0 28px 0;
+    margin: 0 0 26px 0;
 }
 
 .sm-field-group {
-    margin-bottom: 20px;
+    margin-bottom: 18px;
 }
 
 .sm-field-header {
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 8px;
     margin-bottom: 7px;
 }
 
 .sm-field-label {
     font-size: 13.5px;
     font-weight: 600;
-    color: #17212B;
+    color: #1E293B;
     margin: 0;
 }
 
 .sm-forgot-link {
     font-size: 13px;
     font-weight: 600;
-    color: #F47716;
+    color: #EA580C;
     text-decoration: none;
+    border-radius: 4px;
     transition: color 0.15s ease;
 }
 
@@ -576,21 +664,27 @@
     text-decoration: underline;
 }
 
+.sm-forgot-link:focus-visible {
+    outline: 2px solid #F47716;
+    outline-offset: 2px;
+}
+
 .sm-input-wrap {
     position: relative;
 }
 
 .sm-input {
     width: 100%;
-    height: 50px;
-    padding: 12px 15px;
+    height: 48px;
+    padding: 11px 14px;
     font-size: 14.5px;
-    color: #17212B;
+    line-height: 1.4;
+    color: #0F172A;
     background-color: #FFFFFF;
-    border: 1.5px solid #E2E8F0;
-    border-radius: 11px;
+    border: 1.5px solid #CBD5E1;
+    border-radius: 10px;
     outline: none;
-    transition: border-color 0.18s ease, box-shadow 0.18s ease;
+    transition: border-color 0.16s ease, box-shadow 0.16s ease;
 }
 
 .sm-input.has-toggle {
@@ -601,9 +695,13 @@
     color: #94A3B8;
 }
 
+.sm-input:hover:not(:disabled) {
+    border-color: #94A3B8;
+}
+
 .sm-input:focus {
     border-color: #F47716;
-    box-shadow: 0 0 0 3.5px rgba(244, 119, 22, 0.14);
+    box-shadow: 0 0 0 3px rgba(244, 119, 22, 0.15);
 }
 
 .sm-input.is-invalid {
@@ -616,21 +714,31 @@
 
 .sm-password-toggle {
     position: absolute;
-    right: 13px;
+    right: 7px;
     top: 50%;
     transform: translateY(-50%);
+    width: 34px;
+    height: 34px;
+    border-radius: 8px;
     background: transparent;
     border: none;
     color: #64748B;
-    padding: 6px;
+    padding: 0;
     cursor: pointer;
-    display: flex;
+    display: inline-flex;
     align-items: center;
     justify-content: center;
-    transition: color 0.15s ease;
+    transition: color 0.15s ease, background-color 0.15s ease;
 }
 
 .sm-password-toggle:hover {
+    color: #092B48;
+    background-color: #F1F5F9;
+}
+
+.sm-password-toggle:focus-visible {
+    outline: 2px solid #F47716;
+    outline-offset: 1px;
     color: #092B48;
 }
 
@@ -645,28 +753,29 @@
 /* Primary Orange Sign In Button */
 .sm-btn-signin {
     width: 100%;
-    height: 50px;
+    height: 48px;
     margin-top: 6px;
-    background: linear-gradient(135deg, #F47716 0%, #FF8A00 100%);
+    background: linear-gradient(135deg, #F47716 0%, #EA580C 100%);
     color: #FFFFFF;
     border: none;
-    border-radius: 11px;
-    font-size: 15.5px;
+    border-radius: 10px;
+    font-size: 15px;
     font-weight: 600;
     letter-spacing: 0.01em;
     cursor: pointer;
-    box-shadow: 0 8px 18px rgba(244, 119, 22, 0.25);
-    transition: transform 0.15s ease, box-shadow 0.18s ease, opacity 0.15s ease;
+    box-shadow: 0 6px 16px rgba(234, 88, 12, 0.24);
+    transition: transform 0.15s ease, box-shadow 0.18s ease, background-color 0.15s ease, opacity 0.15s ease;
 }
 
 .sm-btn-signin:hover:not(:disabled) {
-    background: linear-gradient(135deg, #E26A0D 0%, #F47716 100%);
-    box-shadow: 0 10px 22px rgba(244, 119, 22, 0.34);
+    background: linear-gradient(135deg, #EA580C 0%, #C2410C 100%);
+    box-shadow: 0 8px 20px rgba(234, 88, 12, 0.32);
     transform: translateY(-1px);
 }
 
 .sm-btn-signin:focus-visible {
-    outline: none;
+    outline: 2px solid #092B48;
+    outline-offset: 2px;
     box-shadow: 0 0 0 4px rgba(244, 119, 22, 0.25);
 }
 
@@ -702,13 +811,13 @@
 
 .sm-btn-demo-admin {
     width: 100%;
-    height: 48px;
+    height: 46px;
     padding: 0 18px;
-    border-radius: 11px;
+    border-radius: 10px;
     background-color: #FFF7ED;
-    color: #F47716;
+    color: #C2410C;
     border: 1.5px solid #F47716;
-    font-size: 14.5px;
+    font-size: 14px;
     font-weight: 600;
     letter-spacing: 0.01em;
     display: inline-flex;
@@ -722,13 +831,13 @@
 .sm-btn-demo-admin:hover:not(:disabled) {
     background-color: #F47716;
     color: #FFFFFF;
-    box-shadow: 0 8px 18px rgba(244, 119, 22, 0.25);
+    box-shadow: 0 6px 16px rgba(244, 119, 22, 0.24);
     transform: translateY(-1px);
 }
 
 .sm-btn-demo-admin:focus-visible {
-    outline: none;
-    box-shadow: 0 0 0 4px rgba(244, 119, 22, 0.22);
+    outline: 2px solid #092B48;
+    outline-offset: 2px;
 }
 
 .sm-btn-demo-admin:disabled {
@@ -741,17 +850,18 @@
 }
 
 .sm-register-row {
-    margin-top: 22px;
+    margin-top: 20px;
     text-align: center;
     font-size: 13.5px;
     color: #64748B;
 }
 
 .sm-register-link {
-    color: #F47716;
+    color: #EA580C;
     font-weight: 600;
     text-decoration: none;
     margin-left: 5px;
+    border-radius: 4px;
 }
 
 .sm-register-link:hover {
@@ -759,34 +869,39 @@
     text-decoration: underline;
 }
 
+.sm-register-link:focus-visible {
+    outline: 2px solid #F47716;
+    outline-offset: 2px;
+}
+
 /* Local-Only Developer Quick Access */
 .sm-quick-section {
-    margin-top: 26px;
-    padding-top: 22px;
+    margin-top: 22px;
+    padding-top: 18px;
     border-top: 1px solid #E2E8F0;
 }
 
 .sm-quick-label {
-    font-size: 11.5px;
+    font-size: 11px;
     font-weight: 700;
     letter-spacing: 0.07em;
     text-transform: uppercase;
     color: #64748B;
     text-align: center;
-    margin-bottom: 13px;
+    margin-bottom: 12px;
 }
 
 .sm-quick-grid {
     display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 12px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
 }
 
 .sm-btn-quick {
-    height: 44px;
-    padding: 0 14px;
-    border-radius: 11px;
-    font-size: 13.5px;
+    height: 42px;
+    padding: 0 12px;
+    border-radius: 10px;
+    font-size: 13px;
     font-weight: 600;
     display: inline-flex;
     align-items: center;
@@ -810,59 +925,102 @@
 .sm-btn-quick-superadmin:hover:not(:disabled) {
     background: #092B48;
     color: #FFFFFF;
-    box-shadow: 0 5px 14px rgba(9, 43, 72, 0.2);
+    box-shadow: 0 4px 12px rgba(9, 43, 72, 0.2);
 }
 
 .sm-btn-quick-admin {
-    color: #F47716;
+    color: #EA580C;
     border: 1.5px solid #F47716;
 }
 
 .sm-btn-quick-admin:hover:not(:disabled) {
     background: #F47716;
     color: #FFFFFF;
-    box-shadow: 0 5px 14px rgba(244, 119, 22, 0.24);
+    box-shadow: 0 4px 12px rgba(244, 119, 22, 0.24);
+}
+
+.sm-btn-quick:focus-visible {
+    outline: 2px solid #F47716;
+    outline-offset: 2px;
 }
 
 /* =========================================================
    RESPONSIVE BREAKPOINTS
    ========================================================= */
 
-/* Laptop (1200px - 1440px) */
-@media (max-width: 1440px) {
+/* Wide Desktop (1680px+) — Prevent excessive stretching */
+@media (min-width: 1680px) {
     .sm-login-brand {
-        padding: 32px 40px;
+        padding: 48px 72px;
     }
 
     .sm-login-brand-inner {
-        gap: 22px;
-    }
-
-    .sm-brand-headline {
-        font-size: 33px;
-    }
-
-    .sm-login-card {
-        padding: 36px 34px;
-    }
-}
-
-/* Tablet Landscape (992px - 1199px, e.g. 1024x768) */
-@media (max-width: 1199px) {
-    .sm-login-brand {
-        flex: 0 0 50%;
-        width: 50%;
-        padding: 22px 24px;
-    }
-
-    .sm-login-brand-inner {
-        gap: 16px;
+        max-width: 680px;
     }
 
     .sm-login-panel {
-        flex: 0 0 50%;
-        width: 50%;
-        padding: 64px 22px 24px;
+        padding: 80px 56px 48px;
+    }
+}
+
+/* Laptop (1200px - 1440px, e.g. 1440x900 & 1366x768) */
+@media (max-width: 1440px) {
+    .sm-login-brand {
+        padding: 28px 36px;
+    }
+
+    .sm-login-brand-inner {
+        gap: 18px;
+        max-width: 600px;
+    }
+
+    .sm-brand-headline {
+        font-size: 31px;
+    }
+
+    .sm-brand-subtitle {
+        font-size: 14px;
+    }
+
+    .sm-preview-main {
+        padding: 14px;
+        gap: 10px;
+    }
+
+    .sm-login-kpi-card {
+        padding: 10px 11px;
+    }
+
+    .sm-login-card {
+        padding: 34px 32px;
+    }
+}
+
+/* Compact Laptop & Tablet Landscape (992px - 1199px, e.g. 1024x768) */
+@media (max-width: 1199px) {
+    .sm-login-brand {
+        flex: 0 0 51%;
+        width: 51%;
+        padding: 22px 22px;
+    }
+
+    .sm-login-brand-inner {
+        gap: 14px;
+    }
+
+    .sm-brand-logo-img {
+        width: 144px;
+    }
+
+    .sm-brand-pill {
+        font-size: 11px;
+        padding: 4px 10px;
+    }
+
+    .sm-login-panel {
+        flex: 0 0 49%;
+        width: 49%;
+        padding: 64px 20px 24px;
     }
 
     .sm-brand-headline {
@@ -870,7 +1028,7 @@
     }
 
     .sm-brand-subtitle {
-        font-size: 13.5px;
+        font-size: 13px;
     }
 
     .sm-preview-sidebar {
@@ -878,21 +1036,37 @@
     }
 
     .sm-preview-content {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
     }
 
     .sm-preview-main {
-        padding: 13px 14px;
+        padding: 12px;
         gap: 10px;
+    }
+
+    .sm-login-kpi-grid {
+        gap: 8px;
+    }
+
+    .sm-login-kpi-card {
+        padding: 9px 10px;
+    }
+
+    .sm-login-kpi-value {
+        font-size: 16px;
     }
 
     .sm-preview-lower {
-        grid-template-columns: 1fr 1fr;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
         gap: 10px;
     }
 
+    .sm-subpanel {
+        padding: 10px 11px;
+    }
+
     .sm-feature-list {
-        grid-template-columns: repeat(3, 1fr);
+        grid-template-columns: repeat(3, minmax(0, 1fr));
         gap: 8px;
     }
 
@@ -914,8 +1088,8 @@
     }
 
     .sm-login-card {
-        max-width: 430px;
-        padding: 28px 26px;
+        max-width: 420px;
+        padding: 28px 24px;
     }
 
     .sm-card-subtitle {
@@ -928,58 +1102,149 @@
 
     .sm-quick-section {
         margin-top: 18px;
-        padding-top: 16px;
+        padding-top: 14px;
     }
 }
 
-/* Mobile & Tablet Portrait (<= 991px, e.g. 390x844) */
+/* Tablet Portrait (576px - 991px, e.g. 768x1024) */
 @media (max-width: 991px) {
     .sm-login-page {
         flex-direction: column;
-        width: 100vw;
-        max-width: 100vw;
-    }
-
-    .sm-login-brand {
-        display: none;
-    }
-
-    .sm-login-panel {
-        flex: 1 1 auto;
         width: 100%;
         max-width: 100%;
-        min-height: 100vh;
-        padding: 70px 16px 28px;
+    }
+
+    /* Prioritize login panel cleanly on tablet portrait & mobile while showing concise brand + KPIs below */
+    .sm-login-panel {
+        order: 1;
+        flex: 0 0 auto;
+        width: 100%;
+        min-height: auto;
+        padding: 68px 24px 28px;
     }
 
     .sm-mobile-brand {
         display: block;
         width: 100%;
+        max-width: 452px;
+        margin: 0 auto 18px;
     }
 
     .sm-login-card {
         width: 100%;
-        max-width: 100%;
-        padding: 26px 20px;
-        border-radius: 18px;
+        max-width: 452px;
+        padding: 30px 26px;
+        border-radius: 16px;
+    }
+
+    .sm-login-brand {
+        order: 2;
+        flex: 0 0 auto;
+        width: 100%;
+        min-height: auto;
+        border-right: none;
+        border-top: 1px solid #E2E8F0;
+        padding: 24px 24px 32px;
+    }
+
+    .sm-login-brand-inner {
+        max-width: 680px;
+        gap: 16px;
+    }
+
+    .sm-brand-top,
+    .sm-brand-copy,
+    .sm-preview-sidebar,
+    .sm-preview-lower {
+        display: none;
+    }
+
+    .sm-preview-topbar {
+        padding: 9px 14px;
+    }
+
+    .sm-preview-main {
+        padding: 12px;
+    }
+
+    .sm-login-kpi-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 10px;
+    }
+
+    .sm-login-kpi-value {
+        font-size: 17px;
+    }
+
+    .sm-feature-list {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 10px;
+    }
+
+    .sm-login-lang {
+        top: 16px;
+        right: 20px;
+    }
+}
+
+/* Mobile (<= 575px, e.g. 390x844 & 375x812) */
+@media (max-width: 575px) {
+    .sm-login-panel {
+        padding: 64px 16px 20px;
+    }
+
+    .sm-mobile-brand {
+        margin-bottom: 14px;
+    }
+
+    .sm-mobile-brand img {
+        width: 136px;
+    }
+
+    .sm-login-card {
+        padding: 24px 18px;
+        border-radius: 16px;
+    }
+
+    .sm-card-heading {
+        font-size: 23px;
+    }
+
+    .sm-card-subtitle {
+        font-size: 13.5px;
+        margin-bottom: 20px;
     }
 
     .sm-login-lang {
         top: 14px;
         right: 16px;
     }
-}
 
-@media (max-width: 520px) {
+    .sm-login-page .languague-dropdown > .btn,
+    .sm-login-page .languague-dropdown > .dropdown-toggle {
+        padding: 6px 11px !important;
+        font-size: 12.5px !important;
+    }
+
+    .sm-login-brand {
+        padding: 18px 16px 24px;
+    }
+
+    .sm-preview-shell {
+        display: none;
+    }
+
+    .sm-feature-list {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 8px;
+    }
+
+    .sm-feature-item {
+        min-height: 46px;
+        padding: 10px 12px;
+    }
+
     .sm-quick-grid {
-        grid-template-columns: 1fr;
-    }
-
-    .sm-card-heading {
-        font-size: 24px;
-    }
-
-    .sm-card-subtitle {
-        font-size: 13.5px;
+        grid-template-columns: minmax(0, 1fr);
     }
 }

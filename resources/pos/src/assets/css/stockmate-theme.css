@@ -1705,12 +1705,22 @@ body {
 .sm-active-store-slot {
     flex: 0 1 auto !important;
     min-width: 0 !important;
+    overflow: visible !important;
+}
+
+.sm-active-store-dropdown {
+    position: relative;
+    max-width: 100% !important;
+    overflow: visible !important;
+}
+
+.sm-active-store-btn {
+    max-width: 100% !important;
     overflow: hidden;
 }
 
-.sm-active-store-dropdown,
-.sm-active-store-btn {
-    max-width: 100% !important;
+.sm-active-store-copy {
+    min-width: 0;
     overflow: hidden;
 }
 

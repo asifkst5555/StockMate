@@ -19,6 +19,20 @@ class UpdateUserRequest extends FormRequest
         return true;
     }
 
+    protected function prepareForValidation(): void
+    {
+        if (is_string($this->input('custom_permissions'))) {
+            $decoded = json_decode($this->input('custom_permissions'), true);
+            if (is_array($decoded)) {
+                $this->merge(['custom_permissions' => $decoded]);
+            }
+        }
+
+        if (is_string($this->input('phone'))) {
+            $this->merge(['phone' => User::normalizePhoneForStorage($this->input('phone'))]);
+        }
+    }
+
     /**
      * Get the validation rules that apply to the request.
      */
@@ -42,6 +56,7 @@ class UpdateUserRequest extends FormRequest
         $rules['stores'] = ['required'];
         $rules['password'] = 'nullable';
         $rules['confirm_password'] = 'nullable';
+        $rules['custom_permissions'] = ['nullable', 'array', 'min:1'];
 
         return $rules;
     }

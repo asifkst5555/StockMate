@@ -67,6 +67,50 @@ class AuthController extends AppBaseController
     }
 
     /**
+     * Resolve effective permissions clipped by plan/module entitlements and construct
+     * the canonical login payload (shared across login, demoStoreAdminLogin, and quickLogin).
+     */
+    private function buildAuthenticatedPayload(User $user): array
+    {
+        $resolvedRole = app(\App\Services\Rbac\RoleResolutionService::class)->resolveEffectiveRole($user);
+        $roleNames = $resolvedRole['role_names'];
+        $roleName = $roleNames[0] ?? null;
+        $hasRole = $resolvedRole['has_role'];
+        $userPermissions = $resolvedRole['permission_names'];
+
+        $planFeatureService = app(\App\Services\PlanFeatureService::class);
+        $restrictedPermissions = $planFeatureService->getRestrictedPermissions($user);
+        if (! empty($restrictedPermissions)) {
+            $userPermissions = array_values(array_diff($userPermissions, $restrictedPermissions));
+        }
+
+        $isSuperAdmin = $user->hasRole(Role::SUPER_ADMIN);
+        $isAccountOwner = ! $isSuperAdmin
+            && $user->hasRole(Role::ADMIN)
+            && (int) app(\App\Services\Subscription\SubscriptionOwnershipResolver::class)->resolveSubscriptionOwnerId($user) === (int) $user->id;
+
+        unset($user->roles);
+        unset($user->permissions);
+
+        $token = $user->createToken('token')->plainTextToken;
+        $user->last_name = $user->last_name ?? '';
+
+        return [
+            'token' => $token,
+            'user' => $user,
+            'roles' => $roleName,
+            'has_role' => $hasRole,
+            'role_status' => $resolvedRole['role_status'],
+            'role_block_reason' => $resolvedRole['block_reason'],
+            'entitlements' => $planFeatureService->getEffectiveEntitlements($user),
+            'is_super_admin' => $isSuperAdmin,
+            'is_account_owner' => $isAccountOwner,
+            'expires_at' => config('sanctum.expiration'),
+            'permissions' => $userPermissions,
+        ];
+    }
+
+    /**
      * @return mixed
      */
     public function login(Request $request)
@@ -98,28 +142,10 @@ class AuthController extends AppBaseController
             return $this->sendError(__('messages.error.status_inactive'), 422);
         }
 
-        $resolvedRole = app(\App\Services\Rbac\RoleResolutionService::class)->resolveEffectiveRole($user);
-        $roleNames = $resolvedRole['role_names'];
-        $roleName = $roleNames[0] ?? null;
-        $hasRole = $resolvedRole['has_role'];
-        $userPermissions = $resolvedRole['permission_names'];
-        unset($user->roles);
-        unset($user->permissions);
         Session::put('auth', $user->id);
-        $token = $user->createToken('token')->plainTextToken;
-        $user->last_name = $user->last_name ?? '';
 
         return response()->json([
-            'data' => [
-                'token' => $token,
-                'user' => $user,
-                'roles' => $roleName,
-                'has_role' => $hasRole,
-                'role_status' => $resolvedRole['role_status'],
-                'role_block_reason' => $resolvedRole['block_reason'],
-                'expires_at' => config('sanctum.expiration'),
-                'permissions' => $userPermissions,
-            ],
+            'data' => $this->buildAuthenticatedPayload($user),
             'message' => 'Logged in successfully.',
         ]);
     }
@@ -171,13 +197,7 @@ class AuthController extends AppBaseController
         Session::put('auth', $user->id);
 
         $user->language_id = Language::where('iso_code', $user->language)->value('id');
-        $userPermissions = $user->getAllPermissions()->pluck('name')->toArray();
-        $roleName = $user->roles->first()?->name;
-        unset($user->roles);
-        unset($user->permissions);
-
-        $token = $user->createToken('token')->plainTextToken;
-        $user->last_name = $user->last_name ?? '';
+        $payload = $this->buildAuthenticatedPayload($user);
 
         Log::info('Demo Store Admin quick login authenticated.', [
             'user_id' => $user->id,
@@ -185,13 +205,7 @@ class AuthController extends AppBaseController
         ]);
 
         return response()->json([
-            'data' => [
-                'token' => $token,
-                'user' => $user,
-                'roles' => $roleName,
-                'expires_at' => config('sanctum.expiration'),
-                'permissions' => $userPermissions,
-            ],
+            'data' => $payload,
             'message' => 'Logged in successfully.',
         ]);
     }
@@ -229,13 +243,7 @@ class AuthController extends AppBaseController
         Session::put('auth', $user->id);
 
         $user->language_id = Language::where('iso_code', $user->language)->value('id');
-        $userPermissions = $user->getAllPermissions()->pluck('name')->toArray();
-        $roleName = $user->roles->first()?->name;
-        unset($user->roles);
-        unset($user->permissions);
-
-        $token = $user->createToken('token')->plainTextToken;
-        $user->last_name = $user->last_name ?? '';
+        $payload = $this->buildAuthenticatedPayload($user);
 
         Log::info('Local quick login authenticated.', [
             'quick_login_role' => $validated['role'],
@@ -244,13 +252,7 @@ class AuthController extends AppBaseController
         ]);
 
         return response()->json([
-            'data' => [
-                'token' => $token,
-                'user' => $user,
-                'roles' => $roleName,
-                'expires_at' => config('sanctum.expiration'),
-                'permissions' => $userPermissions,
-            ],
+            'data' => $payload,
             'message' => 'Logged in successfully.',
         ]);
     }
@@ -281,10 +283,16 @@ class AuthController extends AppBaseController
             $store = Store::create([
                 'name' => 'My Store',
                 'user_id' => $user->id,
+                'status' => 1,
             ]);
             $tenant = MultiTenant::create(['store_id' => $store->id]);
             $store->update(['tenant_id' => $tenant->id]);
             $user->update(['tenant_id' => $tenant->id]);
+
+            \App\Models\UserStore::firstOrCreate([
+                'user_id' => $user->id,
+                'store_id' => $store->id,
+            ]);
 
             $plan = Plan::where('assign_while_register', true)->first();
 

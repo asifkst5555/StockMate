@@ -182,6 +182,34 @@ class User extends Authenticatable implements HasMedia, JsonResourceful, CanRese
         'image' => 'nullable|file|image|mimes:jpg,jpeg,png,webp|mimetypes:image/jpeg,image/png,image/webp|max:2048',
     ];
 
+    /**
+     * Normalize incoming local/E.164 Bangladesh and formatted international phone strings
+     * into numeric storage digits without altering invalid non-numeric inputs.
+     */
+    public static function normalizePhoneForStorage(?string $raw): ?string
+    {
+        if ($raw === null) {
+            return null;
+        }
+        $trimmed = trim($raw);
+        if ($trimmed === '') {
+            return $trimmed;
+        }
+
+        $compact = preg_replace('/[\s\-()]/', '', $trimmed);
+        if (preg_match('/^\+?8800?(1[3-9]\d{8})$/', $compact, $m)) {
+            return '880' . $m[1];
+        }
+        if (preg_match('/^0(1[3-9]\d{8})$/', $compact, $m)) {
+            return '880' . $m[1];
+        }
+        if (preg_match('/^\+(\d{6,19})$/', $compact, $m)) {
+            return $m[1];
+        }
+
+        return $raw;
+    }
+
     public function getImageUrlAttribute(): string
     {
         /** @var Media|null $media */
@@ -247,7 +275,14 @@ class User extends Authenticatable implements HasMedia, JsonResourceful, CanRese
             'role' => (function () {
                 $effective = app(RoleResolutionService::class)->resolveEffectiveRole($this);
                 if ($effective['role']) {
-                    return ['id' => $effective['role']->id, 'name' => $effective['role']->name];
+                    return [
+                        'id' => $effective['role']->id,
+                        'name' => $effective['role']->name,
+                        'display_name' => $effective['role']->display_name ?: $effective['role']->name,
+                        'template_key' => $effective['role']->template_key ?? null,
+                        'is_system_preset' => (bool) ($effective['role']->is_system_preset ?? false),
+                        'is_customized' => (bool) ($effective['role']->is_customized ?? false),
+                    ];
                 }
 
                 return null;

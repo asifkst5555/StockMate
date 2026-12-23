@@ -76,6 +76,9 @@ class UserRepository extends BaseRepository
             ) {
                 throw new UnprocessableEntityHttpException('The selected role is inactive, archived, or protected.');
             }
+            if (! empty($input['custom_role_spec']) && is_array($input['custom_role_spec'])) {
+                $assignedRole = $this->createCustomizedUserRole($input['custom_role_spec'], $resolver);
+            }
             $user = $this->create($safeUserData);
             $user->syncRoles([$assignedRole]);
             $user->syncPermissions([]);
@@ -146,14 +149,19 @@ class UserRepository extends BaseRepository
             ]));
             $user->update($safeUserData);
 
-            if (isset($input['role_id'])) {
-                $assignedRole = Role::withoutGlobalScope('tenant')->findOrFail((int) $input['role_id']);
-                $resolver = app(\App\Services\Rbac\RoleResolutionService::class);
-                if (
-                    in_array(strtolower((string) $assignedRole->name), [Role::SUPER_ADMIN, Role::ADMIN], true)
-                    || ! $resolver->isRoleActive($assignedRole)
-                ) {
-                    throw new UnprocessableEntityHttpException('The selected role is inactive, archived, or protected.');
+            if (isset($input['role_id']) || ! empty($input['custom_role_spec'])) {
+                if (! empty($input['custom_role_spec']) && is_array($input['custom_role_spec'])) {
+                    $resolver = app(\App\Services\Rbac\RoleResolutionService::class);
+                    $assignedRole = $this->createCustomizedUserRole($input['custom_role_spec'], $resolver);
+                } else {
+                    $assignedRole = Role::withoutGlobalScope('tenant')->findOrFail((int) $input['role_id']);
+                    $resolver = app(\App\Services\Rbac\RoleResolutionService::class);
+                    if (
+                        in_array(strtolower((string) $assignedRole->name), [Role::SUPER_ADMIN, Role::ADMIN], true)
+                        || ! $resolver->isRoleActive($assignedRole)
+                    ) {
+                        throw new UnprocessableEntityHttpException('The selected role is inactive, archived, or protected.');
+                    }
                 }
                 $user->syncRoles([$assignedRole]);
                 $user->syncPermissions([]);
@@ -327,5 +335,38 @@ class UserRepository extends BaseRepository
         ]);
 
         return $user;
+    }
+
+    /**
+     * Create a dedicated custom role for a user whose permissions were customized during
+     * provisioning/editing, leaving predefined templates untouched for all other users.
+     */
+    private function createCustomizedUserRole(array $spec, \App\Services\Rbac\RoleResolutionService $resolver): Role
+    {
+        $attrs = [
+            'name' => $spec['name'],
+            'display_name' => $spec['name'],
+            'guard_name' => 'web',
+            'tenant_id' => $spec['tenant_id'] ?? null,
+            'is_system' => false,
+        ];
+
+        if ($resolver->hasPresetColumns()) {
+            $attrs['template_key'] = $spec['template_key'] ?? null;
+            $attrs['is_customized'] = true;
+            $attrs['is_system_preset'] = false;
+        }
+        if ($resolver->hasOwnershipColumns()) {
+            $attrs['owner_user_id'] = $spec['owner_user_id'] ?? null;
+            $attrs['store_id'] = $spec['store_id'] ?? null;
+            $attrs['is_active'] = true;
+        }
+
+        /** @var Role $customRole */
+        $customRole = Role::withoutGlobalScope('tenant')->create($attrs);
+        $customRole->syncPermissions($spec['permission_ids'] ?? []);
+        app(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
+
+        return $customRole->fresh('permissions');
     }
 }

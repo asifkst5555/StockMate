@@ -79,7 +79,16 @@ class UserAPIController extends AppBaseController
                 );
             }
             $authorizedStoreIds = $this->authService->assertStoresAuthorized($actor, $input['stores'] ?? []);
-            $this->authService->assertRoleAssignableByTenantUser($actor, (int) $input['role_id'], $authorizedStoreIds);
+            $selectedRole = $this->authService->assertRoleAssignableByTenantUser($actor, (int) $input['role_id'], $authorizedStoreIds);
+            if ($request->filled('custom_permissions')) {
+                $input['custom_role_spec'] = $this->resolveUserCustomRoleSpec(
+                    $actor,
+                    $selectedRole,
+                    (array) $request->input('custom_permissions'),
+                    $authorizedStoreIds,
+                    trim(($input['first_name'] ?? '') . ' ' . ($input['last_name'] ?? ''))
+                );
+            }
             $input['stores'] = $authorizedStoreIds;
         } catch (AuthorizationException $e) {
             return $this->sendError($e->getMessage(), 403);
@@ -138,13 +147,14 @@ class UserAPIController extends AppBaseController
             ]);
 
             $authorizedStoreIds = $this->authService->assertStoresAuthorized($actor, $input['stores'] ?? []);
+            $selectedRole = null;
             if (array_key_exists('role_id', $input)) {
                 if (! is_numeric($input['role_id']) || (int) $input['role_id'] <= 0) {
                     throw ValidationException::withMessages([
                         'role_id' => ['A valid active role is required.'],
                     ]);
                 }
-                $this->authService->assertRoleAssignableByTenantUser($actor, (int) $input['role_id'], $authorizedStoreIds);
+                $selectedRole = $this->authService->assertRoleAssignableByTenantUser($actor, (int) $input['role_id'], $authorizedStoreIds);
             } else {
                 // Ensure existing role remains compatible with any newly assigned stores
                 $existingEffective = app(\App\Services\Rbac\RoleResolutionService::class)->resolveEffectiveRole($target);
@@ -153,7 +163,16 @@ class UserAPIController extends AppBaseController
                         'role_id' => ['A valid active role must be assigned to this user.'],
                     ]);
                 }
-                $this->authService->assertRoleAssignableByTenantUser($actor, (int) $existingEffective['role']->id, $authorizedStoreIds);
+                $selectedRole = $this->authService->assertRoleAssignableByTenantUser($actor, (int) $existingEffective['role']->id, $authorizedStoreIds);
+            }
+            if ($request->filled('custom_permissions') && $selectedRole) {
+                $input['custom_role_spec'] = $this->resolveUserCustomRoleSpec(
+                    $actor,
+                    $selectedRole,
+                    (array) $request->input('custom_permissions'),
+                    $authorizedStoreIds,
+                    trim(($input['first_name'] ?? $target->first_name) . ' ' . ($input['last_name'] ?? $target->last_name))
+                );
             }
             $input['stores'] = $authorizedStoreIds;
         } catch (AuthorizationException $e) {
@@ -163,6 +182,75 @@ class UserAPIController extends AppBaseController
         $updatedUser = $this->userRepository->updateUser($input, $target->id);
 
         return new UserResource($updatedUser);
+    }
+
+    /**
+     * Validate customized permissions for a newly provisioned or updated user without
+     * ever mutating the underlying predefined role template.
+     *
+     * @param  array<int, mixed>  $requestedPermissions
+     * @param  array<int, int>  $authorizedStoreIds
+     */
+    private function resolveUserCustomRoleSpec(
+        User $actor,
+        Role $baseRole,
+        array $requestedPermissions,
+        array $authorizedStoreIds,
+        string $userDisplayName
+    ): ?array {
+        $planFeatureService = app(\App\Services\PlanFeatureService::class);
+        $hasCustomRolesFeature = $actor->hasRole(Role::SUPER_ADMIN)
+            || $planFeatureService->hasFeature($actor, 'roles_permission');
+        $canCustomize = $actor->hasRole(Role::SUPER_ADMIN)
+            || ($hasCustomRolesFeature && ($actor->hasRole(Role::ADMIN) || $actor->hasAnyPermission(['create_roles', 'manage_roles'])));
+
+        if (! $canCustomize) {
+            throw new AuthorizationException('You are not authorized to customize role permissions.');
+        }
+
+        $targetStoreId = count($authorizedStoreIds) === 1 ? (int) $authorizedStoreIds[0] : null;
+        $resolvedPerms = $this->authService->assertCanManageRolePermissions(
+            $actor,
+            $requestedPermissions,
+            null,
+            null,
+            $targetStoreId
+        );
+
+        $requestedIds = $resolvedPerms->pluck('id')->map(fn ($id) => (int) $id)->sort()->values()->all();
+        $baseIds = $baseRole->permissions()->pluck('permissions.id')->map(fn ($id) => (int) $id)->sort()->values()->all();
+
+        // If submitted permissions are identical to the selected role's granular set, reuse base role directly
+        $baseGranularIds = $baseRole->permissions()
+            ->where('permissions.name', 'not like', 'manage_%')
+            ->pluck('permissions.id')
+            ->map(fn ($id) => (int) $id)
+            ->sort()
+            ->values()
+            ->all();
+
+        if ($requestedIds === $baseIds || $requestedIds === $baseGranularIds) {
+            return null;
+        }
+
+        $resolver = app(\App\Services\Rbac\RoleResolutionService::class);
+        $baseTitle = $baseRole->display_name ?: $baseRole->name;
+        $shortUser = trim($userDisplayName) !== '' ? trim($userDisplayName) : 'Staff';
+        $customName = mb_substr($baseTitle . ' - ' . $shortUser, 0, 42) . ' #' . \Illuminate\Support\Str::lower(\Illuminate\Support\Str::random(4));
+
+        $ownerUserId = $resolver->resolveOwnerUserIdForActor($actor, $targetStoreId);
+        $storeTenantId = $targetStoreId
+            ? Store::withoutGlobalScope('tenant')->whereKey($targetStoreId)->value('tenant_id')
+            : $actor->tenant_id;
+
+        return [
+            'name' => $customName,
+            'template_key' => $baseRole->template_key ?: null,
+            'owner_user_id' => $ownerUserId,
+            'store_id' => $targetStoreId,
+            'tenant_id' => $storeTenantId,
+            'permission_ids' => $requestedIds,
+        ];
     }
 
     public function destroy($user): JsonResponse
@@ -332,6 +420,9 @@ class UserAPIController extends AppBaseController
         $storeLimitSummary = $user->hasRole(Role::ADMIN)
             ? app(\App\Services\StoreLimitService::class)->getStoreLimitSummary($user)
             : null;
+        $isAccountOwner = ! $isSuperAdmin
+            && $user->hasRole(Role::ADMIN)
+            && (int) app(\App\Services\Subscription\SubscriptionOwnershipResolver::class)->resolveSubscriptionOwnerId($user) === (int) $user->id;
 
         return $this->sendResponse([
             'store_name' => getActiveStoreName(),
@@ -348,6 +439,7 @@ class UserAPIController extends AppBaseController
             'store_modal' => $storeModal,
             'is_super_admin' => $isSuperAdmin,
             'is_sub_user' => $isSubUser,
+            'is_account_owner' => $isAccountOwner,
             'is_expired' => $checkSubscription,
             'no_of_stores' => $storeLimitSummary ? $storeLimitSummary['effective_store_limit'] : 0,
             'plan_store_limit' => $storeLimitSummary['plan_store_limit'] ?? 0,

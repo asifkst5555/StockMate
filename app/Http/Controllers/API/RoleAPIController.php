@@ -41,44 +41,106 @@ class RoleAPIController extends AppBaseController
         $this->authService = $authService;
     }
 
+    /**
+     * Compute assigned user counts strictly within the actor's authorized tenant scope
+     * (prevents cross-tenant user count leakage on shared global templates).
+     *
+     * @param  array<int, int>  $roleIds
+     * @return array<int, int>
+     */
+    private function getScopedRoleUserCounts(User $actor, array $roleIds): array
+    {
+        if (empty($roleIds)) {
+            return [];
+        }
+
+        $modelHasRolesTable = config('permission.table_names.model_has_roles', 'model_has_roles');
+        $query = DB::table($modelHasRolesTable . ' as mhr')
+            ->join('users as u', 'u.id', '=', 'mhr.model_id')
+            ->where('mhr.model_type', User::class)
+            ->whereIn('mhr.role_id', $roleIds);
+
+        if (! $actor->hasRole(Role::SUPER_ADMIN)) {
+            $allowedTenants = $this->authService->authorizedTenantIds($actor);
+            if (empty($allowedTenants)) {
+                return [];
+            }
+            $query->whereIn('u.tenant_id', $allowedTenants);
+        }
+
+        return $query->select('mhr.role_id', DB::raw('COUNT(DISTINCT u.id) as cnt'))
+            ->groupBy('mhr.role_id')
+            ->pluck('cnt', 'mhr.role_id')
+            ->map(fn ($cnt) => (int) $cnt)
+            ->all();
+    }
+
     public function index(Request $request): RoleCollection
     {
         $perPage = getPageSize($request);
         /** @var User $user */
         $user = Auth::user();
         $resolver = app(RoleResolutionService::class);
+        $resolver->ensureAssignableSystemPresets();
 
-        // SEC-11: Do not expose global Super Admin, global Admin, or system presets in custom role list
+        // SEC-11: Never expose Super Admin or root Account Owner role (`admin`), while listing
+        // Store-level predefined role templates alongside the actor's authorized custom roles.
         $allowedTenants = $this->authService->authorizedTenantIds($user);
         $actorOwnerIds = $resolver->resolveActorOwnerIds($user);
         $hasOwnership = $resolver->hasOwnershipColumns();
+        $hasPreset = $resolver->hasPresetColumns();
 
         $query = $this->roleRepository->withoutGlobalScope('tenant')
+            ->with('permissions')
             ->whereNotIn('name', [Role::SUPER_ADMIN, Role::ADMIN]);
 
-        if ($resolver->hasPresetColumns()) {
-            $query->where(function ($q) {
-                $q->where('is_system_preset', false)->orWhereNull('is_system_preset');
-            });
-        }
+        $query->where(function ($scopeQuery) use ($hasOwnership, $hasPreset, $actorOwnerIds, $allowedTenants) {
+            if ($hasPreset) {
+                $scopeQuery->where('is_system_preset', true);
+            }
 
-        if ($hasOwnership) {
-            $query->where(function ($q) use ($actorOwnerIds, $allowedTenants) {
-                if (! empty($actorOwnerIds)) {
-                    $q->whereIn('owner_user_id', $actorOwnerIds);
-                }
-                if (! empty($allowedTenants)) {
-                    $q->orWhere(function ($legacy) use ($allowedTenants) {
-                        $legacy->whereNull('owner_user_id')
-                            ->whereIn('tenant_id', $allowedTenants);
+            $customBranch = function ($custom) use ($hasOwnership, $actorOwnerIds, $allowedTenants) {
+                if ($hasOwnership) {
+                    $custom->where(function ($q) use ($actorOwnerIds, $allowedTenants) {
+                        if (! empty($actorOwnerIds)) {
+                            $q->whereIn('owner_user_id', $actorOwnerIds);
+                        }
+                        if (! empty($allowedTenants)) {
+                            $q->orWhere(function ($legacy) use ($allowedTenants) {
+                                $legacy->whereNull('owner_user_id')
+                                    ->whereIn('tenant_id', $allowedTenants);
+                            });
+                        }
                     });
+                } else {
+                    $custom->whereIn('tenant_id', $allowedTenants);
                 }
-            });
-        } else {
-            $query->whereIn('tenant_id', $allowedTenants);
+            };
+
+            if ($hasPreset) {
+                $scopeQuery->orWhere(function ($q) use ($customBranch) {
+                    $q->where(function ($nonPreset) {
+                        $nonPreset->where('is_system_preset', false)->orWhereNull('is_system_preset');
+                    });
+                    $customBranch($q);
+                });
+            } else {
+                $customBranch($scopeQuery);
+            }
+        });
+
+        if ($hasPreset) {
+            $query->orderByDesc('is_system_preset');
         }
+        $query->orderBy('id', 'asc');
 
         $roles = $query->paginate($perPage);
+        $collection = $roles->getCollection();
+        $roleIds = $collection->pluck('id')->map(fn ($id) => (int) $id)->all();
+        $userCounts = $this->getScopedRoleUserCounts($user, $roleIds);
+        $collection->each(function (Role $role) use ($userCounts) {
+            $role->scoped_users_count = $userCounts[(int) $role->id] ?? 0;
+        });
 
         RoleResource::usingWithCollection();
 
@@ -86,8 +148,8 @@ class RoleAPIController extends AppBaseController
     }
 
     /**
-     * P0-D: Return assignable active roles for user provisioning without deadlocking
-     * lower-tier plans that disable custom role creation (roles_permission).
+     * P0-D / Phase 2-4: Return all eligible predefined Store-level role templates plus active
+     * authorized custom roles for role-first user provisioning across every plan tier.
      */
     public function assignable(Request $request): JsonResponse
     {
@@ -113,114 +175,124 @@ class RoleAPIController extends AppBaseController
             }
         }
 
-        if (! $hasCustomRolesFeature) {
-            $presets = $resolver->ensureAssignableSystemPresets();
-            $actorPermissions = $actor->hasRole([Role::SUPER_ADMIN, Role::ADMIN])
-                ? null
-                : $resolver->resolveEffectiveRole($actor)['permission_names'];
+        $presets = $resolver->ensureAssignableSystemPresets();
+        $isOwnerOrSuper = $actor->hasRole([Role::SUPER_ADMIN, Role::ADMIN]);
+        $actorPermissions = $isOwnerOrSuper
+            ? null
+            : $resolver->resolveEffectiveRole($actor)['permission_names'];
 
-            $assignablePresets = $presets->filter(function (Role $role) use ($actorPermissions) {
-                if ($actorPermissions === null) {
-                    return true;
+        $assignablePresets = $presets->filter(function (Role $role) use ($isOwnerOrSuper, $actorPermissions) {
+            if (
+                ($role->name === \App\Services\Rbac\RoleTemplateRegistry::PRESET_ADMIN
+                    || ($role->template_key ?? null) === 'admin')
+                && ! $isOwnerOrSuper
+            ) {
+                return false;
+            }
+
+            if ($actorPermissions === null) {
+                return true;
+            }
+            $rolePerms = $role->permissions->pluck('name')->all();
+
+            return empty(array_diff($rolePerms, $actorPermissions));
+        })->values();
+
+        $assignableCustomRoles = collect();
+        $hasOwnership = $resolver->hasOwnershipColumns();
+
+        if ($hasCustomRolesFeature) {
+            $allowedTenants = $this->authService->authorizedTenantIds($actor);
+            $actorOwnerIds = $resolver->resolveActorOwnerIds($actor);
+
+            $query = Role::withoutGlobalScope('tenant')
+                ->with('permissions')
+                ->whereNotIn('name', [Role::SUPER_ADMIN, Role::ADMIN]);
+
+            if ($resolver->hasPresetColumns()) {
+                $query->where(function ($q) {
+                    $q->where('is_system_preset', false)->orWhereNull('is_system_preset');
+                });
+            }
+
+            if ($hasOwnership) {
+                $query->where('is_active', true)->whereNull('archived_at');
+                $query->where(function ($q) use ($actorOwnerIds, $allowedTenants) {
+                    if (! empty($actorOwnerIds)) {
+                        $q->whereIn('owner_user_id', $actorOwnerIds);
+                    }
+                    if (! empty($allowedTenants)) {
+                        $q->orWhere(function ($legacy) use ($allowedTenants) {
+                            $legacy->whereNull('owner_user_id')->whereIn('tenant_id', $allowedTenants);
+                        });
+                    }
+                });
+            } else {
+                $query->whereIn('tenant_id', $allowedTenants);
+            }
+
+            $assignableCustomRoles = $query->orderBy('id')->get()->filter(function (Role $role) use ($targetStoreIds, $actorPermissions, $hasOwnership) {
+                if ($hasOwnership && $role->store_id !== null && ! empty($targetStoreIds)) {
+                    foreach ($targetStoreIds as $sid) {
+                        if ((int) $sid !== (int) $role->store_id) {
+                            return false;
+                        }
+                    }
                 }
-                $rolePerms = $role->permissions->pluck('name')->all();
 
-                return empty(array_diff($rolePerms, $actorPermissions));
+                if ($actorPermissions !== null) {
+                    $rolePerms = $role->permissions->pluck('name')->all();
+                    if (! empty(array_diff($rolePerms, $actorPermissions))) {
+                        return false;
+                    }
+                }
+
+                return true;
             })->values();
+        }
 
-            $payload = $assignablePresets->map(fn (Role $r) => [
+        $combined = $assignablePresets->concat($assignableCustomRoles)->values();
+        $userCounts = $this->getScopedRoleUserCounts(
+            $actor,
+            $combined->pluck('id')->map(fn ($id) => (int) $id)->all()
+        );
+
+        $payload = $combined->map(function (Role $r) use ($hasOwnership, $userCounts) {
+            $isPreset = (bool) ($r->is_system_preset ?? false);
+            $templateMeta = \App\Services\Rbac\RoleTemplateRegistry::getTemplateMeta((string) $r->name);
+            $perms = $r->permissions ?? collect();
+
+            return [
                 'type' => Role::JSON_API_TYPE,
                 'id' => $r->id,
                 'attributes' => [
                     'name' => $r->name,
-                    'display_name' => $r->display_name ?? $r->name,
-                    'is_active' => true,
-                    'is_system_preset' => true,
-                    'store_id' => null,
+                    'display_name' => $r->display_name ?: ($templateMeta['display_name'] ?? $r->name),
+                    'description' => $templateMeta['description'] ?? ($r->is_customized ? 'Customized store role.' : 'Custom store role.'),
+                    'template_key' => $r->template_key ?? ($templateMeta['template_key'] ?? null),
+                    'is_admin_template' => (bool) ($templateMeta['is_admin_template'] ?? false),
+                    'is_customized' => (bool) ($r->is_customized ?? false),
+                    'is_active' => $hasOwnership ? (bool) ($r->is_active ?? true) : true,
+                    'is_system_preset' => $isPreset,
+                    'store_id' => $isPreset ? null : ($hasOwnership ? $r->store_id : null),
+                    'users_count' => $userCounts[(int) $r->id] ?? 0,
+                    'permission_names' => $perms->pluck('name')->values()->all(),
+                    'permission_ids' => $perms->pluck('id')->map(fn ($id) => (int) $id)->values()->all(),
+                    'permission_groups' => \App\Services\Rbac\RoleTemplateRegistry::groupPermissions($perms),
                 ],
-            ])->all();
+            ];
+        })->all();
 
-            return response()->json([
-                'data' => $payload,
-                'meta' => [
-                    'roles_permission_enabled' => false,
-                    'requires_create_role_first' => false,
-                    'mode' => 'system_presets',
-                ],
-            ]);
-        }
-
-        $allowedTenants = $this->authService->authorizedTenantIds($actor);
-        $actorOwnerIds = $resolver->resolveActorOwnerIds($actor);
-        $hasOwnership = $resolver->hasOwnershipColumns();
-
-        $query = Role::withoutGlobalScope('tenant')
-            ->with('permissions')
-            ->whereNotIn('name', [Role::SUPER_ADMIN, Role::ADMIN]);
-
-        if ($resolver->hasPresetColumns()) {
-            $query->where(function ($q) {
-                $q->where('is_system_preset', false)->orWhereNull('is_system_preset');
-            });
-        }
-
-        if ($hasOwnership) {
-            $query->where('is_active', true)->whereNull('archived_at');
-            $query->where(function ($q) use ($actorOwnerIds, $allowedTenants) {
-                if (! empty($actorOwnerIds)) {
-                    $q->whereIn('owner_user_id', $actorOwnerIds);
-                }
-                if (! empty($allowedTenants)) {
-                    $q->orWhere(function ($legacy) use ($allowedTenants) {
-                        $legacy->whereNull('owner_user_id')->whereIn('tenant_id', $allowedTenants);
-                    });
-                }
-            });
-        } else {
-            $query->whereIn('tenant_id', $allowedTenants);
-        }
-
-        $actorPermissions = $actor->hasRole([Role::SUPER_ADMIN, Role::ADMIN])
-            ? null
-            : $resolver->resolveEffectiveRole($actor)['permission_names'];
-
-        $assignableRoles = $query->orderBy('id')->get()->filter(function (Role $role) use ($targetStoreIds, $actorPermissions, $hasOwnership) {
-            if ($hasOwnership && $role->store_id !== null && ! empty($targetStoreIds)) {
-                foreach ($targetStoreIds as $sid) {
-                    if ((int) $sid !== (int) $role->store_id) {
-                        return false;
-                    }
-                }
-            }
-
-            if ($actorPermissions !== null) {
-                $rolePerms = $role->permissions->pluck('name')->all();
-                if (! empty(array_diff($rolePerms, $actorPermissions))) {
-                    return false;
-                }
-            }
-
-            return true;
-        })->values();
-
-        $payload = $assignableRoles->map(fn (Role $r) => [
-            'type' => Role::JSON_API_TYPE,
-            'id' => $r->id,
-            'attributes' => [
-                'name' => $r->name,
-                'display_name' => $r->display_name ?? $r->name,
-                'is_active' => $hasOwnership ? (bool) ($r->is_active ?? true) : true,
-                'is_system_preset' => false,
-                'store_id' => $hasOwnership ? $r->store_id : null,
-            ],
-        ])->all();
+        $canCustomizePermissions = $actor->hasRole(Role::SUPER_ADMIN)
+            || ($hasCustomRolesFeature && ($actor->hasRole(Role::ADMIN) || $actor->hasAnyPermission(['create_roles', 'manage_roles'])));
 
         return response()->json([
             'data' => $payload,
             'meta' => [
-                'roles_permission_enabled' => true,
+                'roles_permission_enabled' => $hasCustomRolesFeature,
+                'can_customize_permissions' => $canCustomizePermissions,
                 'requires_create_role_first' => count($payload) === 0,
-                'mode' => 'custom_roles',
+                'mode' => $hasCustomRolesFeature ? 'templates_and_custom' : 'system_presets',
             ],
         ]);
     }
@@ -264,14 +336,104 @@ class RoleAPIController extends AppBaseController
 
     public function show($role)
     {
-        $roleModel = Role::withoutGlobalScope('tenant')->findOrFail($role);
+        /** @var User $actor */
+        $actor = Auth::user();
+        $roleModel = Role::withoutGlobalScope('tenant')->with('permissions')->findOrFail($role);
         try {
-            $this->authService->assertRoleAccessibleByActor(Auth::user(), $roleModel, false);
+            $this->authService->assertRoleAccessibleByActor($actor, $roleModel, true);
         } catch (AuthorizationException $e) {
             return $this->sendError($e->getMessage(), 403);
         }
 
+        $counts = $this->getScopedRoleUserCounts($actor, [(int) $roleModel->id]);
+        $roleModel->scoped_users_count = $counts[(int) $roleModel->id] ?? 0;
+
         return new RoleResource($roleModel);
+    }
+
+    /**
+     * Clone an accessible predefined role template or custom role into an editable custom role.
+     */
+    public function clone(Request $request, $role)
+    {
+        /** @var User $actor */
+        $actor = Auth::user();
+        $source = Role::withoutGlobalScope('tenant')->with('permissions')->findOrFail($role);
+
+        try {
+            $this->authService->assertRoleAccessibleByActor($actor, $source, true);
+            if (
+                ($source->name === \App\Services\Rbac\RoleTemplateRegistry::PRESET_ADMIN
+                    || ($source->template_key ?? null) === 'admin')
+                && ! $actor->hasRole([Role::SUPER_ADMIN, Role::ADMIN])
+            ) {
+                throw new AuthorizationException('Only the Account Owner or Super Admin can clone the Admin role template.');
+            }
+        } catch (AuthorizationException $e) {
+            return $this->sendError($e->getMessage(), 403);
+        }
+
+        $name = trim((string) $request->input('name', ''));
+        if ($name === '') {
+            $baseLabel = $source->display_name ?: $source->name;
+            $name = mb_substr($baseLabel . ' Custom', 0, 50);
+        }
+        $request->validate([
+            'name' => 'nullable|string|max:50',
+            'permissions' => 'nullable|array|min:1',
+            'store_id' => 'nullable|integer|exists:stores,id',
+        ]);
+
+        $storeId = $request->filled('store_id') ? (int) $request->input('store_id') : ($source->store_id ? (int) $source->store_id : null);
+        $requestedPerms = $request->input('permissions');
+        if (empty($requestedPerms)) {
+            // Custom roles/clones never receive delete_products by default unless explicitly requested
+            $requestedPerms = $source->permissions
+                ->reject(fn ($p) => $p->name === 'delete_products')
+                ->pluck('id')
+                ->all();
+            if (empty($requestedPerms)) {
+                $requestedPerms = $source->permissions->pluck('id')->all();
+            }
+        }
+
+        try {
+            $resolvedPermissions = $this->authService->assertCanManageRolePermissions(
+                $actor,
+                (array) $requestedPerms,
+                null,
+                $name,
+                $storeId
+            );
+        } catch (AuthorizationException $e) {
+            return $this->sendError($e->getMessage(), 403);
+        }
+
+        $resolver = app(RoleResolutionService::class);
+        $input = [
+            'name' => $name,
+            'template_key' => $source->template_key ?? null,
+            'is_customized' => true,
+            'is_system' => false,
+            'is_system_preset' => false,
+            'resolved_permissions' => $resolvedPermissions->pluck('id')->all(),
+        ];
+
+        if ($resolver->hasOwnershipColumns()) {
+            $input['owner_user_id'] = $resolver->resolveOwnerUserIdForActor($actor, $storeId);
+            $input['store_id'] = $storeId;
+            if ($storeId !== null) {
+                $storeTenantId = Store::withoutGlobalScope('tenant')->whereKey($storeId)->value('tenant_id');
+                if ($storeTenantId) {
+                    $input['tenant_id'] = $storeTenantId;
+                }
+            }
+        }
+
+        $clonedRole = $this->roleRepository->storeRole($input);
+        $clonedRole->scoped_users_count = 0;
+
+        return new RoleResource($clonedRole);
     }
 
     /**
@@ -326,6 +488,7 @@ class RoleAPIController extends AppBaseController
         if (
             in_array(strtolower((string) $role->name), [Role::SUPER_ADMIN, Role::ADMIN], true)
             || (Schema::hasColumn('roles', 'is_system') && (bool) ($role->is_system ?? false))
+            || (Schema::hasColumn('roles', 'is_system_preset') && (bool) ($role->is_system_preset ?? false))
         ) {
             return $this->sendError('Protected system roles cannot be deleted.', 403);
         }

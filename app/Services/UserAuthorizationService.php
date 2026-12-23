@@ -199,10 +199,13 @@ class UserAuthorizationService
                     }
                 }
             } else {
-                // System preset roles are assignable only when plan lacks custom role creation (roles_permission = false)
-                $hasCustomRolesFeature = app(\App\Services\PlanFeatureService::class)->hasFeature($actor, 'roles_permission');
-                if ($hasCustomRolesFeature) {
-                    throw new AuthorizationException('Custom roles are enabled on your plan. Select or create an active custom role.');
+                // Predefined Store Role Templates (is_system_preset = true) are assignable across all plans
+                if (
+                    ($role->name === \App\Services\Rbac\RoleTemplateRegistry::PRESET_ADMIN
+                        || ($role->template_key ?? null) === 'admin')
+                    && ! $actor->hasRole([Role::SUPER_ADMIN, Role::ADMIN])
+                ) {
+                    throw new AuthorizationException('Only the Account Owner or Super Admin can assign the Admin role template.');
                 }
             }
 
@@ -284,9 +287,6 @@ class UserAuthorizationService
         }
 
         if (strtolower((string) $role->name) === Role::ADMIN) {
-            if ($allowGlobalRead) {
-                return;
-            }
             throw new AuthorizationException('Admin role cannot be modified or deleted.');
         }
 
@@ -472,14 +472,23 @@ class UserAuthorizationService
         ?string $newName = null,
         ?int $targetStoreId = null
     ): Collection {
+        $resolver = app(RoleResolutionService::class);
+
         if ($newName !== null) {
             $normalizedName = strtolower(trim($newName));
-            if (in_array($normalizedName, [Role::SUPER_ADMIN, Role::ADMIN, 'system_preset_manager', 'system_preset_pos_operator'], true)) {
+            if (in_array($normalizedName, \App\Services\Rbac\RoleTemplateRegistry::reservedRoleNames(), true)) {
                 throw new AuthorizationException('Reserved system role names cannot be used.');
             }
         }
 
-        if ($targetRole !== null && in_array(strtolower((string) $targetRole->name), [Role::SUPER_ADMIN, Role::ADMIN], true)) {
+        if (
+            $targetRole !== null
+            && (
+                in_array(strtolower((string) $targetRole->name), [Role::SUPER_ADMIN, Role::ADMIN], true)
+                || (Schema::hasColumn('roles', 'is_system') && (bool) ($targetRole->is_system ?? false))
+                || ($resolver->hasPresetColumns() && (bool) ($targetRole->is_system_preset ?? false))
+            )
+        ) {
             throw new AuthorizationException('Protected system roles cannot be modified.');
         }
 
@@ -491,8 +500,6 @@ class UserAuthorizationService
         ) {
             throw new AuthorizationException('You cannot modify your own assigned role.');
         }
-
-        $resolver = app(RoleResolutionService::class);
 
         if ($targetStoreId !== null && ! $actor->hasRole(Role::SUPER_ADMIN)) {
             $this->assertStoresAuthorized($actor, [$targetStoreId]);

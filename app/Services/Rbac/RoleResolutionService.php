@@ -497,8 +497,10 @@ class RoleResolutionService
     }
 
     /**
-     * Ensure read-only system preset roles exist idempotently for lower-tier subscription plans
-     * where custom role creation (roles_permission) is disabled.
+     * Ensure read-only predefined Store role templates exist idempotently (Admin, Manager,
+     * POS Operator / Cashier, Inventory Staff, and Accountant).
+     * Never creates duplicates, preserves existing user assignments, and never touches Super Admin
+     * or custom tenant roles.
      *
      * @return Collection<int, Role>
      */
@@ -508,61 +510,63 @@ class RoleResolutionService
             return collect();
         }
 
-        $presetDefinitions = [
-            'system_preset_manager' => [
-                'display_name' => 'Manager (Preset)',
-                'permissions' => [
-                    'create_adjustments', 'edit_adjustments', 'view_adjustments',
-                    'create_transfers', 'edit_transfers', 'view_transfers',
-                    'create_brands', 'edit_brands', 'view_brands',
-                    'view_warehouses',
-                    'create_units', 'edit_units', 'view_units',
-                    'create_product_categories', 'edit_product_categories', 'view_product_categories',
-                    'create_products', 'edit_products', 'view_products',
-                    'create_suppliers', 'edit_suppliers', 'view_suppliers',
-                    'create_customers', 'edit_customers', 'view_customers',
-                    'view_expense_categories',
-                    'create_expenses', 'view_expenses',
-                    'view_dashboard', 'view_pos_screen',
-                    'create_purchase', 'edit_purchase', 'view_purchase',
-                    'create_sale', 'edit_sale', 'view_sale',
-                    'create_purchase_return', 'edit_purchase_return', 'view_purchase_return',
-                    'create_sale_return', 'edit_sale_return', 'view_sale_return',
-                    'create_quotations', 'edit_quotations', 'view_quotations',
-                    'create_variations', 'edit_variations', 'view_variations',
-                    'view_operational_reports', 'view_sales_reports',
-                ],
-            ],
-            'system_preset_pos_operator' => [
-                'display_name' => 'POS Operator (Preset)',
-                'permissions' => [
-                    'view_warehouses', 'view_units', 'view_products',
-                    'create_customers', 'view_customers',
-                    'view_pos_screen', 'create_sale', 'view_sale',
-                ],
-            ],
-        ];
-
+        $hasOwnership = $this->hasOwnershipColumns();
         $presets = collect();
-        foreach ($presetDefinitions as $name => $def) {
+
+        foreach (RoleTemplateRegistry::templates() as $name => $def) {
+            $defaults = [
+                'display_name' => $def['display_name'],
+                'template_key' => $def['template_key'],
+                'tenant_id' => null,
+                'is_system' => true,
+                'is_system_preset' => true,
+            ];
+            if ($hasOwnership) {
+                $defaults['owner_user_id'] = null;
+                $defaults['store_id'] = null;
+                $defaults['is_active'] = true;
+            }
+
             $role = Role::withoutGlobalScope('tenant')->firstOrCreate(
                 ['name' => $name, 'guard_name' => 'web'],
-                [
-                    'display_name' => $def['display_name'],
-                    'tenant_id' => null,
-                    'owner_user_id' => null,
-                    'store_id' => null,
-                    'is_active' => true,
-                    'is_system' => true,
-                    'is_system_preset' => true,
-                ]
+                $defaults
             );
+
+            $updates = [];
+            if ($role->display_name !== $def['display_name']) {
+                $updates['display_name'] = $def['display_name'];
+            }
+            if (($role->template_key ?? null) !== $def['template_key']) {
+                $updates['template_key'] = $def['template_key'];
+            }
+            if (! (bool) ($role->is_system_preset ?? false)) {
+                $updates['is_system_preset'] = true;
+            }
+            if (! (bool) ($role->is_system ?? false)) {
+                $updates['is_system'] = true;
+            }
+            if ($hasOwnership && ! (bool) ($role->is_active ?? true)) {
+                $updates['is_active'] = true;
+            }
+            if (! empty($updates)) {
+                $role->forceFill($updates)->save();
+            }
 
             $permIds = Permission::where('guard_name', 'web')
                 ->whereIn('name', $def['permissions'])
                 ->pluck('id')
+                ->map(fn ($id) => (int) $id)
+                ->sort()
+                ->values()
                 ->all();
-            if (! empty($permIds) && $role->permissions()->count() !== count($permIds)) {
+
+            $currentPermIds = $role->permissions()->pluck('permissions.id')
+                ->map(fn ($id) => (int) $id)
+                ->sort()
+                ->values()
+                ->all();
+
+            if (! empty($permIds) && $currentPermIds !== $permIds) {
                 $role->syncPermissions($permIds);
             }
 

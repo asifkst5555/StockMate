@@ -695,16 +695,16 @@ class P0RbacSqliteTest extends TestCase
             $this->assertDatabaseMissing('users', ['email' => $case['email']]);
         }
 
-        // Assignable endpoint when no active custom roles exist -> requires_create_role_first = true
-        $advAssignableBefore = $this->actingAs($adv['owner'], 'sanctum')
-            ->getJson('/api/roles/assignable')
-            ->assertStatus(200);
-        // Note: inactive/archived excluded; Store1Role exists, so filter by store2 shows 0 custom roles!
+        // Assignable endpoint on store2 returns all 5 predefined Store role templates even with 0 custom roles on store2 (and excludes Store1Role)
         $advStore2Assignable = $this->actingAs($adv['owner'], 'sanctum')
             ->getJson('/api/roles/assignable?store_id=' . $store2->id)
             ->assertStatus(200);
-        $this->assertTrue($advStore2Assignable->json('meta.requires_create_role_first'));
-        $this->assertSame([], $advStore2Assignable->json('data'));
+        $this->assertFalse($advStore2Assignable->json('meta.requires_create_role_first'));
+        $this->assertSame('templates_and_custom', $advStore2Assignable->json('meta.mode'));
+        $store2RoleNames = collect($advStore2Assignable->json('data'))->pluck('attributes.name')->all();
+        $this->assertContains('system_preset_manager', $store2RoleNames);
+        $this->assertContains('system_preset_pos_operator', $store2RoleNames);
+        $this->assertNotContains('Store1Role', $store2RoleNames);
 
         // Legacy roleless user stays blocked until authorized admin assigns valid active role
         $legacyUser = User::create([

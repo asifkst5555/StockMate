@@ -22,9 +22,14 @@ class PermissionController extends AppBaseController
     {
         $perPage = getPageSize($request);
         $permissions = $this->permissionRepository->getPermission($perPage);
+        $extraPermissions = $this->permissionRepository->getExtraGranularPermissions();
 
         PermissionResource::usingWithCollection();
 
-        return new PermissionCollection($permissions);
+        return (new PermissionCollection($permissions))->additional([
+            'meta' => [
+                'extra_permissions' => $extraPermissions,
+            ],
+        ]);
     }
 }

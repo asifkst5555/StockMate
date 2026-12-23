@@ -335,6 +335,8 @@ class MainProductAPIController extends AppBaseController
 
     public function destroy($id): JsonResponse
     {
+        $this->authorizeModuleAction('products', 'delete');
+
         try {
             DB::beginTransaction();
             $mainProduct = MainProduct::whereKey($id)->firstOrFail();

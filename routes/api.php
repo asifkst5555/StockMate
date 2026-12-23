@@ -199,6 +199,7 @@ Route::middleware(['auth:sanctum', 'verified', 'active_user'])->group(function (
         });
         Route::middleware(['permission:create_roles|manage_roles', 'plan_feature:roles_permission'])->group(function () {
             Route::post('roles', [RoleAPIController::class, 'store']);
+            Route::post('roles/{role}/clone', [RoleAPIController::class, 'clone']);
         });
         Route::middleware(['permission:view_roles|manage_roles|create_users|edit_users|manage_users', 'plan_feature:roles_permission'])->group(function () {
             Route::get('roles', [RoleAPIController::class, 'index']);
@@ -308,7 +309,7 @@ Route::middleware(['auth:sanctum', 'verified', 'active_user'])->group(function (
             Route::post('main-products/{product}', [MainProductAPIController::class, 'update']);
             Route::delete('products-image-delete/{mediaId}', [ProductAPIController::class, 'productImageDelete'])->name('products-image-delete');
         });
-        Route::middleware(['permission:delete_products|manage_products', 'plan_feature:inventory_management'])->group(function () {
+        Route::middleware(['permission:delete_products', 'plan_feature:inventory_management'])->group(function () {
             Route::resource('products', ProductAPIController::class)->only(['destroy']);
             Route::resource('main-products', MainProductAPIController::class)->only(['destroy']);
         });

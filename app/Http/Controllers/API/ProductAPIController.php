@@ -709,6 +709,8 @@ class ProductAPIController extends AppBaseController
 
     public function destroy($id): JsonResponse
     {
+        $this->authorizeModuleAction('products', 'delete');
+
         $product = Product::whereKey($id)->firstOrFail();
 
         $linkedItemModels = [

@@ -81,4 +81,43 @@ class PermissionRepository extends BaseRepository
         return $managePermissions;
 
     }
+
+    /**
+     * Return standalone granular permissions (such as report analytics & export flags)
+     * that do not map cleanly to a single view/create/edit/delete row.
+     *
+     * @return array<int, array{id: int, name: string, display_name: string, category: string}>
+     */
+    public function getExtraGranularPermissions(): array
+    {
+        $user = Auth::user();
+        $restrictedPermissions = $user
+            ? app(\App\Services\PlanFeatureService::class)->getRestrictedPermissions($user)
+            : [];
+
+        $reportGranularNames = [
+            'view_operational_reports',
+            'view_sales_reports',
+            'view_profit_loss_reports',
+            'view_cost_margin_reports',
+            'view_stock_valuation_reports',
+            'view_warehouse_valuation_reports',
+            'view_customer_supplier_reports',
+            'export_custom_reports',
+        ];
+
+        return Permission::query()
+            ->whereIn('name', $reportGranularNames)
+            ->whereNotIn('name', $restrictedPermissions)
+            ->orderBy('id')
+            ->get(['id', 'name', 'display_name'])
+            ->map(fn ($p) => [
+                'id' => (int) $p->id,
+                'name' => $p->name,
+                'display_name' => $p->display_name ?: $p->name,
+                'category' => \App\Services\Rbac\RoleTemplateRegistry::categorizePermission((string) $p->name),
+            ])
+            ->values()
+            ->all();
+    }
 }

@@ -157,15 +157,24 @@ class Role extends roleModal
 
     public function prepareAttributes(): array
     {
+        $templateMeta = \App\Services\Rbac\RoleTemplateRegistry::getTemplateMeta((string) $this->name);
+        $isPreset = isset($this->is_system_preset) ? (bool) $this->is_system_preset : false;
+        $isSystem = isset($this->is_system) ? (bool) $this->is_system : ($this->name === self::SUPER_ADMIN || $this->name === self::ADMIN);
+
         $fields = [
             'name' => $this->name,
-            'display_name' => $this->display_name,
+            'display_name' => $this->display_name ?: ($templateMeta['display_name'] ?? $this->name),
+            'description' => $templateMeta['description'] ?? null,
+            'template_key' => $this->template_key ?? ($templateMeta['template_key'] ?? null),
+            'is_admin_template' => (bool) ($templateMeta['is_admin_template'] ?? false),
+            'is_customized' => isset($this->is_customized) ? (bool) $this->is_customized : false,
             'owner_user_id' => $this->owner_user_id ?? null,
             'store_id' => $this->store_id ?? null,
             'is_active' => isset($this->is_active) ? (bool) $this->is_active : true,
-            'is_system' => isset($this->is_system) ? (bool) $this->is_system : ($this->name === self::SUPER_ADMIN || $this->name === self::ADMIN),
-            'is_system_preset' => isset($this->is_system_preset) ? (bool) $this->is_system_preset : false,
-            'is_default' => $this->name === self::SUPER_ADMIN || $this->name === self::ADMIN,
+            'is_system' => $isSystem,
+            'is_system_preset' => $isPreset,
+            'is_default' => $this->name === self::SUPER_ADMIN || $this->name === self::ADMIN || $isPreset || $isSystem,
+            'users_count' => isset($this->scoped_users_count) ? (int) $this->scoped_users_count : null,
             'permissions' => $this->permissions,
             'created_at' => $this->created_at,
         ];
@@ -245,8 +254,11 @@ class Role extends roleModal
                     'id' => $perm->id,
                     'name' => $perm->name,
                     'display_name' => $perm->display_name,
+                    'category' => \App\Services\Rbac\RoleTemplateRegistry::categorizePermission((string) $perm->name),
                 ];
             })->values();
+            $fields['assigned_permission_names'] = $this->permissions->pluck('name')->values()->all();
+            $fields['permission_groups'] = \App\Services\Rbac\RoleTemplateRegistry::groupPermissions($this->permissions);
         }
 
         return $fields;

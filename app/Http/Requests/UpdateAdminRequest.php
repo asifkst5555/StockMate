@@ -18,6 +18,15 @@ class UpdateAdminRequest extends FormRequest
         return true;
     }
 
+    protected function prepareForValidation(): void
+    {
+        if (is_string($this->input('phone'))) {
+            $this->merge([
+                'phone' => User::normalizePhoneForStorage($this->input('phone')),
+            ]);
+        }
+    }
+
     /**
      * Get the validation rules that apply to the request.
      */

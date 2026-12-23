@@ -65,22 +65,38 @@ class AdminRepository extends BaseRepository
         try {
             DB::beginTransaction();
             $input['password'] = Hash::make($input['password']);
+            if (! empty($input['phone'])) {
+                $input['phone'] = User::normalizePhoneForStorage((string) $input['phone']);
+            }
+            $input['status'] = $input['status'] ?? 1;
+            $input['email_verified_at'] = $input['email_verified_at'] ?? now();
 
             $user = $this->create($input);
 
-            $user->assignRole(Role::ADMIN);
+            $adminRole = Role::withoutGlobalScope('tenant')
+                ->where('name', Role::ADMIN)
+                ->where('guard_name', 'web')
+                ->firstOrFail();
+            $user->syncRoles([$adminRole]);
+            $user->syncPermissions([]);
 
             $storeName = ! empty($input['store_name']) ? trim((string) $input['store_name']) : 'My Store';
             $store = Store::create([
                 'name' => $storeName,
                 'user_id' => $user->id,
+                'status' => 1,
             ]);
             $tenant = MultiTenant::create(['store_id' => $store->id]);
             $store->update(['tenant_id' => $tenant->id]);
             $user->update(['tenant_id' => $tenant->id]);
 
+            UserStore::firstOrCreate([
+                'user_id' => $user->id,
+                'store_id' => $store->id,
+            ]);
+
             if (! empty($input['plan_id'])) {
-                $plan = Plan::find($input['plan_id']);
+                $plan = Plan::findOrFail((int) $input['plan_id']);
                 SubscriptionRepository::createSubscription([
                     'plan_id' => $plan->id,
                     'user_id' => $user->id,
@@ -89,7 +105,14 @@ class AdminRepository extends BaseRepository
                     'admin_assigned' => true,
                 ]);
             } else {
-                $plan = Plan::where('assign_while_register', true)->first();
+                $plan = Plan::where('assign_while_register', true)->first()
+                    ?? Plan::where('is_active', true)->orderBy('id')->first()
+                    ?? Plan::orderBy('id')->first();
+
+                if (! $plan) {
+                    throw new UnprocessableEntityHttpException('No default subscription plan is configured.');
+                }
+
                 SubscriptionRepository::createSubscription([
                     'plan_id' => $plan->id,
                     'user_id' => $user->id,

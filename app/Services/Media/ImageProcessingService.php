@@ -40,6 +40,10 @@ class ImageProcessingService
             return 'gd';
         }
 
+        if ($this->gdSupportsBasicRaster()) {
+            return 'gd_raster';
+        }
+
         throw new ImageProcessingException('No supported image processing driver with WebP encoding is available.');
     }
 
@@ -100,29 +104,31 @@ class ImageProcessingService
         $this->assertSafeDimensions($sourcePath, $detectedMime, $driver);
 
         $quality = max(1, min(100, (int) ($options['quality'] ?? config('image_processing.webp_quality', 82))));
-        $tempOut = $this->createTempWebpPath();
+        $targetExt = $driver === 'gd_raster' ? 'png' : 'webp';
+        $targetMime = $driver === 'gd_raster' ? 'image/png' : 'image/webp';
+        $tempOut = $this->createTempPath($targetExt);
 
         try {
             if ($driver === 'imagick') {
                 [$outW, $outH] = $this->processWithImagick($sourcePath, $tempOut, $profile, $quality, $options);
             } else {
-                [$outW, $outH] = $this->processWithGd($sourcePath, $detectedMime, $tempOut, $profile, $quality, $options);
+                [$outW, $outH] = $this->processWithGd($sourcePath, $detectedMime, $tempOut, $profile, $quality, $options, $targetExt);
             }
 
             if (! is_file($tempOut) || @filesize($tempOut) === 0) {
-                throw new ImageProcessingException('Processed WebP output file was empty or missing.');
+                throw new ImageProcessingException('Processed output image file was empty or missing.');
             }
 
             $outMime = $this->detectRealMime($tempOut);
-            if ($outMime !== 'image/webp') {
+            if ($outMime !== $targetMime) {
                 throw new ImageProcessingException("Unexpected output MIME type after conversion: {$outMime}");
             }
 
             return new ProcessedImage(
                 path: $tempOut,
-                randomFileName: strtolower((string) Str::ulid()) . '.webp',
+                randomFileName: strtolower((string) Str::ulid()) . '.' . $targetExt,
                 originalFilename: $originalFilename,
-                mimeType: 'image/webp',
+                mimeType: $targetMime,
                 width: $outW,
                 height: $outH,
                 profile: $profileName,
@@ -211,6 +217,13 @@ class ImageProcessingService
         return ! empty($info['WebP Support']);
     }
 
+    private function gdSupportsBasicRaster(): bool
+    {
+        return function_exists('imagecreatetruecolor')
+            && function_exists('imagepng')
+            && function_exists('getimagesize');
+    }
+
     private function driverSupportsHeic(string $driver): bool
     {
         if ($driver !== 'imagick' || ! class_exists(\Imagick::class)) {
@@ -273,7 +286,7 @@ class ImageProcessingService
         }
     }
 
-    private function createTempWebpPath(): string
+    private function createTempPath(string $ext = 'webp'): string
     {
         $dir = storage_path('app/tmp_images');
         if (! is_dir($dir) && ! @mkdir($dir, 0755, true) && ! is_dir($dir)) {
@@ -283,9 +296,9 @@ class ImageProcessingService
         if ($base === false) {
             throw new ImageProcessingException('Unable to allocate temporary file for image processing.');
         }
-        $webpPath = $base . '.webp';
+        $outPath = $base . '.' . ltrim($ext, '.');
         @unlink($base);
-        return $webpPath;
+        return $outPath;
     }
 
     private function processWithGd(
@@ -294,7 +307,8 @@ class ImageProcessingService
         string $outPath,
         array $profile,
         int $quality,
-        array $options
+        array $options,
+        string $targetExt = 'webp'
     ): array {
         $img = $this->createGdResource($sourcePath, $mime);
         if (! $img) {
@@ -349,8 +363,14 @@ class ImageProcessingService
                     throw new ImageProcessingException('GD image resampling failed.');
                 }
 
-                if (! imagewebp($dst, $outPath, $quality)) {
-                    throw new ImageProcessingException('GD WebP encoding failed.');
+                if ($targetExt === 'png') {
+                    if (! imagepng($dst, $outPath, 6)) {
+                        throw new ImageProcessingException('GD PNG encoding failed.');
+                    }
+                } else {
+                    if (! imagewebp($dst, $outPath, $quality)) {
+                        throw new ImageProcessingException('GD WebP encoding failed.');
+                    }
                 }
 
                 return [$dstW, $dstH];

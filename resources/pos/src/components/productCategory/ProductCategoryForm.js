@@ -30,7 +30,7 @@ const ProductCategoryForm = (props) => {
         e.preventDefault();
         if (e.target.files.length > 0) {
             const file = e.target.files[0];
-            if (file.type === 'image/jpeg' || file.type === 'image/png' || file.type === 'image/svg+xml') {
+            if (['image/jpeg', 'image/png', 'image/webp', 'image/bmp', 'image/svg+xml'].includes(file.type)) {
                 setSelectImg(file);
                 const fileReader = new FileReader();
                 fileReader.onloadend = () => {
@@ -106,12 +106,12 @@ const ProductCategoryForm = (props) => {
                onHide={clearField}
                keyboard={true}
                onShow={() => setTimeout(() => {
-                   innerRef.current.focus();
+                   innerRef.current && innerRef.current.focus();
                }, 1)}
         >
             <Form onKeyPress={(e) => {
                 if (e.key === 'Enter') {
-                    singleProductCategory ? onEdit(e) : onSubmit(e)
+                    onSubmit(e)
                 }
             }}>
                 <Modal.Header closeButton>

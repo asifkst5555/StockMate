@@ -122,17 +122,28 @@ const EditProduct = (props) => {
     }, []);
 
     useEffect(() => {
-        if (products.length == 1) {
+        if (Array.isArray(products) && products.length === 1 && String(products[0]?.id) === String(id)) {
             setSingleProduct(products);
         }
-    }, [products]);
+    }, [products, id]);
 
-    const mainProduct = singleProduct.length >= 1 ? singleProduct[0] : null;
+    useEffect(() => {
+        fetchMainProduct(id);
+    }, [id]);
+
+    const matchedList =
+        Array.isArray(singleProduct) && singleProduct.length >= 1 && String(singleProduct[0]?.id) === String(id)
+            ? singleProduct
+            : Array.isArray(products) && products.length === 1 && String(products[0]?.id) === String(id)
+              ? products
+              : [];
+
+    const mainProduct = matchedList.length >= 1 ? matchedList[0] : null;
     const subProduct = mainProduct?.attributes?.products?.[0];
     const getSaleUnit = subProduct && subProduct.sale_unit_name ? { label: subProduct.sale_unit_name.name, value: subProduct.sale_unit_name.id } : '';
     const getPurchaseUnit = subProduct && subProduct.purchase_unit_name ? { label: subProduct.purchase_unit_name.name, value: subProduct.purchase_unit_name.id } : '';
 
-    const mainProductItemsValue = singleProduct.length >= 1 && singleProduct.map(product => ({
+    const mainProductItemsValue = mainProduct ? matchedList.map(product => ({
         name: product?.attributes.name,
         code: product?.attributes.code,
         expiry_date: product?.attributes?.products[0]?.expiry_date,
@@ -151,6 +162,7 @@ const EditProduct = (props) => {
             subProduct?.product_unit_name?.base_unit ||
             subProduct?.product_unit
         ),
+        product_unit_label: product?.attributes?.product_unit?.name || '',
         sale_unit: getSaleUnit,
         purchase_unit: getPurchaseUnit,
         pack_size: subProduct?.pack_size ?? '',
@@ -164,7 +176,7 @@ const EditProduct = (props) => {
         },
         isEdit: true,
         id: product.id,
-    }));
+    })) : [];
 
     const getProductUnit = mainProductItemsValue && base.filter((fill) => Number(fill?.id) === Number(mainProductItemsValue[0]?.product_unit));
     const currencySymbol = frontSetting?.value?.currency_symbol || '';
@@ -259,6 +271,7 @@ const EditProduct = (props) => {
                     {/* Tab 1: General Information (kept mounted to preserve form edits across tabs) */}
                     <div className={activeTab === 'general' ? '' : 'd-none'}>
                         <ProductForm
+                            key={mainProduct.id}
                             singleProduct={mainProductItemsValue}
                             productUnit={getProductUnit}
                             baseUnits={base}

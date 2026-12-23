@@ -31,6 +31,14 @@
     border: 1px solid #dee2e6;
 }
 
+.stockmate-crop-modal {
+    z-index: 1085 !important;
+}
+
+.stockmate-crop-backdrop {
+    z-index: 1080 !important;
+}
+
 .stockmate-crop-modal .modal-dialog {
     max-width: min(820px, calc(100vw - 1.5rem));
     margin: 0.75rem auto;

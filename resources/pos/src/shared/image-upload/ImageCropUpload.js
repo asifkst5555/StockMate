@@ -48,6 +48,8 @@ const ImageCropUpload = ({
     const [isConfirming, setIsConfirming] = useState(false);
     const [errorMessage, setErrorMessage] = useState('');
     const [confirmedPreviewUrl, setConfirmedPreviewUrl] = useState(initialImage || '');
+    const lastInitialImageRef = useRef(initialImage || '');
+    const hasLocalCropRef = useRef(false);
 
     // Active crop session state
     const [showCropModal, setShowCropModal] = useState(false);
@@ -88,12 +90,20 @@ const ImageCropUpload = ({
         }
     }, []);
 
-    // Sync initialImage prop changes when no local crop preview is active
+    // Sync initialImage prop changes cleanly (unless user has an active local crop override for the same record)
     useEffect(() => {
-        if (!confirmedPreviewUrl && initialImage) {
-            setConfirmedPreviewUrl(initialImage);
+        const nextInitial = initialImage || '';
+        if (lastInitialImageRef.current !== nextInitial) {
+            lastInitialImageRef.current = nextInitial;
+            hasLocalCropRef.current = false;
+            setConfirmedPreviewUrl((prev) => {
+                revokeTrackedUrl(prev);
+                return nextInitial;
+            });
+        } else if (!hasLocalCropRef.current && !confirmedPreviewUrl && nextInitial) {
+            setConfirmedPreviewUrl(nextInitial);
         }
-    }, [initialImage, confirmedPreviewUrl]);
+    }, [initialImage, confirmedPreviewUrl, revokeTrackedUrl]);
 
     // Revoke all remaining object URLs on unmount
     useEffect(() => {
@@ -260,6 +270,15 @@ const ImageCropUpload = ({
         setIsDraggingOver(false);
     };
 
+    const restoreParentModalState = useCallback(() => {
+        if (typeof document === 'undefined') return;
+        setTimeout(() => {
+            if (document.querySelector('.modal.show')) {
+                document.body.classList.add('modal-open');
+            }
+        }, 50);
+    }, []);
+
     const handleCancelCrop = useCallback(() => {
         if (isConfirming) return;
         setShowCropModal(false);
@@ -271,10 +290,11 @@ const ImageCropUpload = ({
             return null;
         });
         resetTransform();
+        restoreParentModalState();
         if (typeof onCancel === 'function') {
             onCancel();
         }
-    }, [isConfirming, onCancel, resetTransform, revokeTrackedUrl]);
+    }, [isConfirming, onCancel, resetTransform, restoreParentModalState, revokeTrackedUrl]);
 
     const handleConfirmCrop = async () => {
         if (isConfirming || !activeSource || !imgElementRef.current) {
@@ -299,6 +319,7 @@ const ImageCropUpload = ({
             });
 
             const nextPreviewUrl = registerObjectUrl(URL.createObjectURL(blob));
+            hasLocalCropRef.current = true;
             setConfirmedPreviewUrl((prevUrl) => {
                 revokeTrackedUrl(prevUrl);
                 return nextPreviewUrl;
@@ -319,6 +340,7 @@ const ImageCropUpload = ({
             setActiveSource(null);
             setShowCropModal(false);
             resetTransform();
+            restoreParentModalState();
 
             if (pendingQueue.length > 0) {
                 const [nextFile, ...remaining] = pendingQueue;
@@ -467,9 +489,11 @@ const ImageCropUpload = ({
             <Modal
                 show={showCropModal}
                 onHide={handleCancelCrop}
+                onExited={restoreParentModalState}
                 centered
                 size="lg"
                 backdrop="static"
+                backdropClassName="stockmate-crop-backdrop"
                 aria-labelledby="stockmate-crop-modal-title"
                 className="stockmate-crop-modal"
             >

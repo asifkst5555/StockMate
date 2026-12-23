@@ -32,7 +32,9 @@ use Stancl\Tenancy\Database\Concerns\BelongsToTenant;
  */
 class Unit extends BaseModel
 {
-    use HasFactory, HasJsonResourcefulData, BelongsToTenant, Multitenantable;
+    use HasFactory, HasJsonResourcefulData, BelongsToTenant, Multitenantable {
+        Multitenantable::booted as protected bootMultitenantable;
+    }
 
     protected $table = 'units';
 
@@ -49,6 +51,8 @@ class Unit extends BaseModel
 
     protected static function booted(): void
     {
+        static::bootMultitenantable();
+
         static::saved(function () {
             static::$requestUnitCache = [];
         });

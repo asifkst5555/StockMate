@@ -68,9 +68,21 @@ export const placeholderText = (label) => {
 };
 
 export const decimalValidate = (event) => {
-    if (!/^\d*\.?\d*$/.test(event.key)) {
-        event.preventDefault();
+    const key = event.key;
+    if (!key || key.length > 1 || event.ctrlKey || event.metaKey || event.altKey) {
+        return;
     }
+    if (/^[0-9]$/.test(key)) {
+        return;
+    }
+    if (key === '.') {
+        const currentValue = event.target?.value ?? '';
+        if (String(currentValue).includes('.')) {
+            event.preventDefault();
+        }
+        return;
+    }
+    event.preventDefault();
 };
 
 export const addRTLSupport = (rtlLang) => {

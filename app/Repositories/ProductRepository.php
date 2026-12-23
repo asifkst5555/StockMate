@@ -93,11 +93,23 @@ class ProductRepository extends BaseRepository
                 $input[$field] = null;
             }
         }
+        if (array_key_exists('notes', $input) && ($input['notes'] === 'null' || $input['notes'] === 'undefined')) {
+            $input['notes'] = null;
+        }
+        if (array_key_exists('expiry_date', $input) && ($input['expiry_date'] === '' || $input['expiry_date'] === 'null' || $input['expiry_date'] === 'undefined')) {
+            $input['expiry_date'] = null;
+        }
+        if (array_key_exists('barcode_symbol', $input) && ($input['barcode_symbol'] === '' || $input['barcode_symbol'] === null || $input['barcode_symbol'] === 'null' || $input['barcode_symbol'] === 'undefined')) {
+            $input['barcode_symbol'] = Product::CODE128;
+        }
         if (array_key_exists('pack_size', $input) && $input['pack_size'] === null) {
             $input['pack_size_unit'] = null;
         }
 
         if ($isCreate) {
+            if (! array_key_exists('barcode_symbol', $input) || empty($input['barcode_symbol'])) {
+                $input['barcode_symbol'] = Product::CODE128;
+            }
             foreach (['product_cost', 'product_price'] as $requiredField) {
                 if (! array_key_exists($requiredField, $input) || $input[$requiredField] === '' || $input[$requiredField] === null) {
                     $input[$requiredField] = 0;

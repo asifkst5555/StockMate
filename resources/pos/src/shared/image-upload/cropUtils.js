@@ -52,18 +52,19 @@ export const validateImageFile = (
     return { valid: true, error: null, mimeType: effectiveMime };
 };
 
-export const computeTargetDimensions = (aspectRatio, naturalWidth, naturalHeight, maxEdge = 1000) => {
+export const computeTargetDimensions = (aspectRatio, naturalWidth, naturalHeight, maxEdge = 800) => {
     const ratio = aspectRatio || (naturalWidth && naturalHeight ? naturalWidth / naturalHeight : 1);
     if (Math.abs(ratio - 1) < 0.001) {
-        const side = Math.min(maxEdge, Math.max(500, Math.min(naturalWidth || 500, naturalHeight || 500)));
+        const minNatural = Math.min(naturalWidth || 500, naturalHeight || 500);
+        const side = Math.min(maxEdge, Math.max(1, minNatural));
         return { width: side, height: side };
     }
     if (ratio >= 1) {
-        const w = maxEdge;
+        const w = Math.min(maxEdge, Math.max(1, naturalWidth || maxEdge));
         const h = Math.max(1, Math.round(w / ratio));
         return { width: w, height: h };
     }
-    const h = maxEdge;
+    const h = Math.min(maxEdge, Math.max(1, naturalHeight || maxEdge));
     const w = Math.max(1, Math.round(h * ratio));
     return { width: w, height: h };
 };
@@ -85,7 +86,7 @@ export const generateCroppedImage = async ({
         effectiveRatio,
         naturalWidth,
         naturalHeight,
-        1000
+        800
     );
 
     const canvas = document.createElement('canvas');
@@ -118,29 +119,48 @@ export const generateCroppedImage = async ({
     ctx.drawImage(imageElement, -naturalWidth / 2, -naturalHeight / 2, naturalWidth, naturalHeight);
     ctx.restore();
 
+    const canvasToBlob = (mime, quality = 0.9) =>
+        new Promise((resolve, reject) => {
+            if (typeof canvas.toBlob !== 'function') {
+                reject(new Error('Canvas toBlob is not supported in this browser.'));
+                return;
+            }
+            canvas.toBlob(
+                (result) => {
+                    if (result) {
+                        resolve(result);
+                    } else {
+                        reject(new Error('Failed to generate cropped image blob.'));
+                    }
+                },
+                mime,
+                quality
+            );
+        });
+
     const prefersLossless = sourceMimeType === 'image/png' || sourceMimeType === 'image/webp';
-    const exportMime = prefersLossless ? 'image/png' : 'image/jpeg';
-    const ext = exportMime === 'image/png' ? 'png' : 'jpg';
+    let exportMime = prefersLossless ? 'image/png' : 'image/jpeg';
+    let blob = await canvasToBlob(exportMime, 0.9);
+
+    // Keep cropped output compact so upload always stays well below server PHP/Laravel limits
+    const maxRecommendedCropBytes = 1500 * 1024;
+    if (exportMime === 'image/png' && blob.size > maxRecommendedCropBytes) {
+        const webpBlob = await canvasToBlob('image/webp', 0.88).catch(() => null);
+        if (webpBlob && webpBlob.type === 'image/webp' && webpBlob.size < blob.size) {
+            blob = webpBlob;
+            exportMime = 'image/webp';
+        } else {
+            const jpegBlob = await canvasToBlob('image/jpeg', 0.9).catch(() => null);
+            if (jpegBlob && jpegBlob.size < blob.size) {
+                blob = jpegBlob;
+                exportMime = 'image/jpeg';
+            }
+        }
+    }
+
+    const ext = exportMime === 'image/png' ? 'png' : exportMime === 'image/webp' ? 'webp' : 'jpg';
     const baseName = originalFileName.replace(/\.[^.]+$/, '') || 'cropped-image';
     const outputFileName = `${baseName}.${ext}`;
-
-    const blob = await new Promise((resolve, reject) => {
-        if (typeof canvas.toBlob !== 'function') {
-            reject(new Error('Canvas toBlob is not supported in this browser.'));
-            return;
-        }
-        canvas.toBlob(
-            (result) => {
-                if (result) {
-                    resolve(result);
-                } else {
-                    reject(new Error('Failed to generate cropped image blob.'));
-                }
-            },
-            exportMime,
-            0.92
-        );
-    });
 
     const file = new File([blob], outputFileName, { type: blob.type || exportMime });
 

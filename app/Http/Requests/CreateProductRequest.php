@@ -33,12 +33,12 @@ class CreateProductRequest extends FormRequest
 
         $rules['code'] = 'required|' . $uniqueCode;
         $rules['product_code'] = 'required|' . $uniqueProductCode;
-        $rules['product_unit'] = ['required', 'integer', new \App\Rules\TenantExists('units')];
+        $rules['product_unit'] = ['required', 'integer', new \App\Rules\TenantUnitOrBaseUnit()];
         $rules['sale_unit'] = ['nullable', 'integer', new \App\Rules\TenantExists('units')];
         $rules['purchase_unit'] = ['nullable', 'integer', new \App\Rules\TenantExists('units')];
         $rules['showroom_price'] = $rules['showroom_price'] ?? 'nullable|numeric|min:0';
         $rules['wholesale_price'] = $rules['wholesale_price'] ?? 'nullable|numeric|min:0';
-        $rules['images.*'] = 'file|image|mimes:jpg,jpeg,png,webp,gif|mimetypes:image/jpeg,image/png,image/webp,image/gif|max:2048';
+        $rules['images.*'] = 'file|image|mimes:jpg,jpeg,png,webp,gif,bmp|mimetypes:image/jpeg,image/png,image/webp,image/gif,image/bmp,image/x-ms-bmp|max:5120';
 
         return $rules;
     }

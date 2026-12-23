@@ -18,6 +18,28 @@ class CreateMainProductRequest extends FormRequest
         return true;
     }
 
+    protected function prepareForValidation(): void
+    {
+        $updates = [];
+        foreach (['notes', 'expiry_date', 'brand_id', 'sale_unit', 'purchase_unit', 'showroom_price', 'wholesale_price', 'pack_size', 'pack_size_unit', 'quantity_limit', 'order_tax', 'stock_alert'] as $field) {
+            if ($this->has($field)) {
+                $val = $this->input($field);
+                if ($val === 'null' || $val === 'undefined' || $val === '') {
+                    $updates[$field] = null;
+                }
+            }
+        }
+        if ($this->has('barcode_symbol')) {
+            $bs = $this->input('barcode_symbol');
+            if ($bs === 'null' || $bs === 'undefined' || $bs === '') {
+                $updates['barcode_symbol'] = null;
+            }
+        }
+        if (! empty($updates)) {
+            $this->merge($updates);
+        }
+    }
+
     /**
      * Get the validation rules that apply to the request.
      */
@@ -52,7 +74,7 @@ class CreateMainProductRequest extends FormRequest
             $rules['wholesale_price'] = $rules['wholesale_price'] ?? 'nullable|numeric|min:0';
             $rules['pack_size'] = 'nullable|numeric|min:0';
             $rules['pack_size_unit'] = 'nullable|string|max:32';
-            $rules['images.*'] = 'file|image|mimes:jpg,jpeg,png,webp,gif|mimetypes:image/jpeg,image/png,image/webp,image/gif|max:2048';
+            $rules['images.*'] = 'file|image|mimes:jpg,jpeg,png,webp,gif,bmp|mimetypes:image/jpeg,image/png,image/webp,image/gif,image/bmp,image/x-ms-bmp|max:5120';
 
             return $rules;
         }
@@ -90,7 +112,7 @@ class CreateMainProductRequest extends FormRequest
                 'quantity_limit' => 'nullable',
                 'notes' => 'nullable',
                 'barcode_symbol' => $dynamicRules['barcode_symbol'] ?? 'required',
-                'images.*' => 'file|image|mimes:jpg,jpeg,png,webp,gif|mimetypes:image/jpeg,image/png,image/webp,image/gif|max:2048',
+                'images.*' => 'file|image|mimes:jpg,jpeg,png,webp,gif,bmp|mimetypes:image/jpeg,image/png,image/webp,image/gif,image/bmp,image/x-ms-bmp|max:5120',
                 'variation_data.*.product_cost' => $dynamicRules['product_cost'] ?? 'required|numeric|min:0',
                 'variation_data.*.product_price' => $dynamicRules['product_price'] ?? 'required|numeric|min:0',
                 'variation_data.*.showroom_price' => $dynamicRules['showroom_price'] ?? 'nullable|numeric|min:0',
@@ -154,7 +176,10 @@ class CreateMainProductRequest extends FormRequest
         return [
             'code.unique' => __('messages.error.code_taken'),
             'product_code.unique' => __('messages.error.code_taken'),
-            'images.*.max' => __('messages.error.images_max_size'),
+            'images.*.max' => 'Product image size must not exceed 5 MB.',
+            'images.*.image' => __('messages.error.invalid_image'),
+            'images.*.mimes' => 'Product image must be a JPEG, PNG, WebP, GIF, or BMP file.',
+            'images.*' => 'Failed to process uploaded product image.',
         ];
     }
 }

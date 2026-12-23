@@ -19,7 +19,7 @@ const CreateProduct = (props) => {
     }, []);
 
     const addProductData = (formValue) => {
-        addMainProduct(formValue, navigate);
+        return addMainProduct(formValue, navigate);
     };
 
     return (

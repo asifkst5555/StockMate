@@ -320,7 +320,7 @@ class ProductAPIController extends AppBaseController
             'pack_size' => 'nullable|numeric|gt:0',
             'pack_size_unit' => 'nullable|string|max:32|required_with:pack_size',
             'is_active' => 'nullable|boolean',
-            'image' => 'nullable|file|image|mimes:jpg,jpeg,png,webp,gif|max:2048',
+            'image' => 'nullable|file|image|mimes:jpg,jpeg,png,webp,gif,bmp|mimetypes:image/jpeg,image/png,image/webp,image/gif,image/bmp,image/x-ms-bmp|max:5120',
         ]);
 
         if (! $canEditCost && $request->has('product_cost')) {
@@ -342,77 +342,89 @@ class ProductAPIController extends AppBaseController
             $tenantId
         );
 
-        $product = DB::transaction(function () use (
-            $validated,
-            $mainProduct,
-            $sibling,
-            $tenantId,
-            $canEditCost,
-            $variationId,
-            $variationTypeId,
-            $request
-        ) {
-            $barcode = trim((string) ($validated['product_code'] ?? ''));
-            if ($barcode === '') {
-                $barcode = trim((string) $validated['code']);
+        $uploadedMedia = null;
+        try {
+            $product = DB::transaction(function () use (
+                $validated,
+                $mainProduct,
+                $sibling,
+                $tenantId,
+                $canEditCost,
+                $variationId,
+                $variationTypeId,
+                $request,
+                &$uploadedMedia
+            ) {
+                $barcode = trim((string) ($validated['product_code'] ?? ''));
+                if ($barcode === '') {
+                    $barcode = trim((string) $validated['code']);
+                }
+
+                $isActive = array_key_exists('is_active', $validated)
+                    ? filter_var($validated['is_active'], FILTER_VALIDATE_BOOLEAN)
+                    : true;
+
+                $productData = [
+                    'tenant_id' => $tenantId,
+                    'main_product_id' => $mainProduct->id,
+                    'name' => $mainProduct->name,
+                    'code' => trim((string) $validated['code']),
+                    'product_code' => $barcode,
+                    'product_category_id' => $sibling?->product_category_id,
+                    'brand_id' => $sibling?->brand_id,
+                    'product_unit' => $sibling?->product_unit ?? $mainProduct->product_unit,
+                    'sale_unit' => $sibling?->sale_unit,
+                    'purchase_unit' => $sibling?->purchase_unit,
+                    'barcode_symbol' => $sibling?->barcode_symbol ?? Product::CODE128,
+                    'product_cost' => $canEditCost && isset($validated['product_cost'])
+                        ? (float) $validated['product_cost']
+                        : 0,
+                    'product_price' => (float) $validated['product_price'],
+                    'showroom_price' => isset($validated['showroom_price']) && $validated['showroom_price'] !== ''
+                        ? (float) $validated['showroom_price']
+                        : null,
+                    'wholesale_price' => isset($validated['wholesale_price']) && $validated['wholesale_price'] !== ''
+                        ? (float) $validated['wholesale_price']
+                        : null,
+                    'pack_size' => isset($validated['pack_size']) && $validated['pack_size'] !== ''
+                        ? (float) $validated['pack_size']
+                        : null,
+                    'pack_size_unit' => isset($validated['pack_size']) && $validated['pack_size'] !== ''
+                        ? trim((string) ($validated['pack_size_unit'] ?? 'g'))
+                        : null,
+                    'is_active' => $isActive,
+                    'archived_at' => $isActive ? null : now(),
+                ];
+
+                $product = $this->productRepository->storeProduct($productData);
+
+                VariationProduct::create([
+                    'product_id' => $product->id,
+                    'variation_id' => $variationId,
+                    'variation_type_id' => $variationTypeId,
+                    'main_product_id' => $mainProduct->id,
+                ]);
+
+                if ($request->hasFile('image')) {
+                    $uploadedMedia = app(\App\Services\Media\ImageProcessingService::class)->attachToMediaCollection(
+                        $product,
+                        $request->file('image'),
+                        Product::PATH,
+                        config('app.media_disc')
+                    );
+                }
+
+                return $product->fresh(['variationProduct.variation', 'variationProduct.variationType', 'media', 'mainProduct.media']);
+            });
+        } catch (\Throwable $e) {
+            if ($uploadedMedia) {
+                try {
+                    $uploadedMedia->delete();
+                } catch (\Throwable) {
+                }
             }
-
-            $isActive = array_key_exists('is_active', $validated)
-                ? filter_var($validated['is_active'], FILTER_VALIDATE_BOOLEAN)
-                : true;
-
-            $productData = [
-                'tenant_id' => $tenantId,
-                'main_product_id' => $mainProduct->id,
-                'name' => $mainProduct->name,
-                'code' => trim((string) $validated['code']),
-                'product_code' => $barcode,
-                'product_category_id' => $sibling?->product_category_id,
-                'brand_id' => $sibling?->brand_id,
-                'product_unit' => $sibling?->product_unit ?? $mainProduct->product_unit,
-                'sale_unit' => $sibling?->sale_unit,
-                'purchase_unit' => $sibling?->purchase_unit,
-                'barcode_symbol' => $sibling?->barcode_symbol ?? Product::CODE128,
-                'product_cost' => $canEditCost && isset($validated['product_cost'])
-                    ? (float) $validated['product_cost']
-                    : 0,
-                'product_price' => (float) $validated['product_price'],
-                'showroom_price' => isset($validated['showroom_price']) && $validated['showroom_price'] !== ''
-                    ? (float) $validated['showroom_price']
-                    : null,
-                'wholesale_price' => isset($validated['wholesale_price']) && $validated['wholesale_price'] !== ''
-                    ? (float) $validated['wholesale_price']
-                    : null,
-                'pack_size' => isset($validated['pack_size']) && $validated['pack_size'] !== ''
-                    ? (float) $validated['pack_size']
-                    : null,
-                'pack_size_unit' => isset($validated['pack_size']) && $validated['pack_size'] !== ''
-                    ? trim((string) ($validated['pack_size_unit'] ?? 'g'))
-                    : null,
-                'is_active' => $isActive,
-                'archived_at' => $isActive ? null : now(),
-            ];
-
-            $product = $this->productRepository->storeProduct($productData);
-
-            VariationProduct::create([
-                'product_id' => $product->id,
-                'variation_id' => $variationId,
-                'variation_type_id' => $variationTypeId,
-                'main_product_id' => $mainProduct->id,
-            ]);
-
-            if ($request->hasFile('image')) {
-                app(\App\Services\Media\ImageProcessingService::class)->attachToMediaCollection(
-                    $product,
-                    $request->file('image'),
-                    Product::PATH,
-                    config('app.media_disc')
-                );
-            }
-
-            return $product->fresh(['variationProduct.variation', 'variationProduct.variationType', 'media', 'mainProduct.media']);
-        });
+            throw $e;
+        }
 
         return new ProductResource($product);
     }
@@ -500,8 +512,12 @@ class ProductAPIController extends AppBaseController
             'pack_size' => 'sometimes|nullable|numeric|gt:0',
             'pack_size_unit' => 'sometimes|nullable|string|max:32|required_with:pack_size',
             'is_active' => 'sometimes|boolean',
-            'image' => 'nullable|file|image|mimes:jpg,jpeg,png,webp,gif|max:2048',
+            'image' => 'nullable|file|image|mimes:jpg,jpeg,png,webp,gif,bmp|mimetypes:image/jpeg,image/png,image/webp,image/gif,image/bmp,image/x-ms-bmp|max:5120',
+            'remove_image' => 'sometimes|boolean',
         ]);
+
+        $shouldRemoveImage = ! $request->hasFile('image')
+            && filter_var($validated['remove_image'] ?? false, FILTER_VALIDATE_BOOLEAN);
 
         $updated = DB::transaction(function () use ($validated, $product, $canEditCost, $tenantId, $request) {
             $updates = [];
@@ -568,17 +584,23 @@ class ProductAPIController extends AppBaseController
             }
 
             if ($request->hasFile('image')) {
-                $product->clearMediaCollection(Product::PATH);
                 app(\App\Services\Media\ImageProcessingService::class)->attachToMediaCollection(
                     $product,
                     $request->file('image'),
                     Product::PATH,
-                    config('app.media_disc')
+                    config('app.media_disc'),
+                    'square',
+                    true
                 );
             }
 
             return $product->fresh(['variationProduct.variation', 'variationProduct.variationType', 'media', 'mainProduct.media']);
         });
+
+        if ($shouldRemoveImage) {
+            $updated->clearMediaCollection(Product::PATH);
+            $updated = $updated->fresh(['variationProduct.variation', 'variationProduct.variationType', 'media', 'mainProduct.media']);
+        }
 
         return new ProductResource($updated);
     }
@@ -711,8 +733,12 @@ class ProductAPIController extends AppBaseController
 
     public function productImageDelete($mediaId): JsonResponse
     {
+        if (! is_numeric($mediaId) || (int) $mediaId <= 0) {
+            return $this->sendError('Product image not found.', 404);
+        }
+
         // SEC-A2: Ensure media belongs to a Product/MainProduct owned by the current tenant
-        $media = Media::whereKey($mediaId)
+        $media = Media::whereKey((int) $mediaId)
             ->whereIn('model_type', [MainProduct::class, Product::class])
             ->first();
 

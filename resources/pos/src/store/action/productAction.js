@@ -424,57 +424,77 @@ export const fetchMainProduct =
                 });
         };
 
+const extractFirstValidationError = (errorsObj) => {
+    if (!errorsObj || typeof errorsObj !== "object") {
+        return null;
+    }
+    const vals = Object.values(errorsObj).flat();
+    return vals.length > 0 ? String(vals[0]) : null;
+};
+
 export const addMainProduct = (product, navigate) => async (dispatch) => {
     dispatch(setSavingButton(true));
-    await apiConfig
-        .post(apiBaseURL.MAIN_PRODUCTS, product)
-        .then((response) => {
-            dispatch({
-                type: productActionType.ADD_MAIN_PRODUCT,
-                payload: response.data.data,
-            });
-            dispatch(
-                addToast({
-                    text: getFormattedMessage("product.success.create.message"),
-                })
-            );
-            navigate("/user/products");
-            dispatch(addInToTotalRecord(1));
-            dispatch(setSavingButton(false));
-        })
-        .catch(({ response }) => {
-            dispatch(setSavingButton(false));
-            dispatch(
-                addToast({ text: response?.data?.message, type: toastType.ERROR })
-            );
+    try {
+        const response = await apiConfig.post(apiBaseURL.MAIN_PRODUCTS, product);
+        dispatch({
+            type: productActionType.ADD_MAIN_PRODUCT,
+            payload: response.data.data,
         });
+        dispatch(
+            addToast({
+                text: getFormattedMessage("product.success.create.message"),
+            })
+        );
+        navigate("/user/products");
+        dispatch(addInToTotalRecord(1));
+        dispatch(setSavingButton(false));
+        return { ok: true, data: response?.data?.data };
+    } catch (error) {
+        dispatch(setSavingButton(false));
+        const responseData = error?.response?.data;
+        const errors = responseData?.errors && typeof responseData.errors === "object"
+            ? responseData.errors
+            : null;
+        const message =
+            responseData?.message ||
+            extractFirstValidationError(errors) ||
+            "Failed to save product. Please verify your entries and try again.";
+        dispatch(addToast({ text: message, type: toastType.ERROR }));
+        return { ok: false, message, errors };
+    }
 };
 
 export const editMainProduct = (productId, product, navigate) => async (dispatch) => {
     dispatch(setSavingButton(true));
-    apiConfig
-        .post(apiBaseURL.MAIN_PRODUCTS + "/" + productId, product)
-        .then((response) => {
-            navigate("/user/products");
-            dispatch(
-                addToast({
-                    text: getFormattedMessage(
-                        "product.success.edit.message"
-                    ),
-                })
-            );
-            dispatch(setSavingButton(false));
-        })
-        .catch(({ response }) => {
-            dispatch(setSavingButton(false));
-            dispatch(
-                addToast({
-                    text: response?.data?.message,
-                    type: toastType.ERROR,
-                })
-            );
-        });
-}
+    try {
+        const response = await apiConfig.post(apiBaseURL.MAIN_PRODUCTS + "/" + productId, product);
+        navigate("/user/products");
+        dispatch(
+            addToast({
+                text: getFormattedMessage("product.success.edit.message"),
+            })
+        );
+        dispatch(setSavingButton(false));
+        return { ok: true, data: response?.data?.data };
+    } catch (error) {
+        dispatch(setSavingButton(false));
+        const responseData = error?.response?.data;
+        const errors = responseData?.errors && typeof responseData.errors === "object"
+            ? responseData.errors
+            : null;
+        const message =
+            responseData?.message ||
+            extractFirstValidationError(errors) ||
+            "Failed to update product. Please verify your entries and try again.";
+        dispatch(
+            addToast({
+                text: message,
+                type: toastType.ERROR,
+            })
+        );
+        return { ok: false, message, errors };
+    }
+};
 
 export const generateBarcode = async (data) => {
     const response = await apiConfig.post(

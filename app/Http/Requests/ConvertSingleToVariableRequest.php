@@ -27,7 +27,7 @@ class ConvertSingleToVariableRequest extends FormRequest
             'new_variations.*.pack_size' => 'nullable|numeric|gt:0',
             'new_variations.*.pack_size_unit' => 'nullable|string|max:32|required_with:new_variations.*.pack_size',
             'new_variations.*.is_active' => 'nullable|boolean',
-            'new_variations.*.image' => 'nullable|file|image|mimes:jpg,jpeg,png,webp,gif|max:2048',
+            'new_variations.*.image' => 'nullable|file|image|mimes:jpg,jpeg,png,webp,gif,bmp|mimetypes:image/jpeg,image/png,image/webp,image/gif,image/bmp,image/x-ms-bmp|max:5120',
         ];
     }
 }

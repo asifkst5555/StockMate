@@ -1,8 +1,8 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { connect, useDispatch, useSelector } from "react-redux";
 import { useNavigate } from "react-router-dom";
 import Form from "react-bootstrap/Form";
-import { InputGroup, Button } from "react-bootstrap-v5";
+import { Alert, InputGroup, Button } from "react-bootstrap-v5";
 import MultipleImage from "./MultipleImage";
 import { fetchUnits } from "../../store/action/unitsAction";
 import { addProductCategory, fetchAllProductCategories } from "../../store/action/productCategoryAction";
@@ -96,7 +96,9 @@ const ProductForm = (props) => {
         code: "",
         product_category_id: "",
         brand_id: "",
-        barcode_symbol: "",
+        barcode_symbol: singleProduct?.[0]?.barcode_symbol
+            ? barcodes.find((b) => String(b.value) === String(singleProduct[0].barcode_symbol)) || barcodes[0]
+            : barcodes[0],
         product_unit: "",
         sale_unit: "",
         purchase_unit: "",
@@ -125,7 +127,10 @@ const ProductForm = (props) => {
         wholesale_price: "",
         stock_alert: "",
         order_tax: "",
-        tax_type: "",
+        tax_type: {
+            value: 1,
+            label: getFormattedMessage("tax-type.filter.exclusive.label"),
+        },
         add_stock: "",
         product_variation_code: "",
     });
@@ -137,6 +142,15 @@ const ProductForm = (props) => {
     const [isClearDropdown, setIsClearDropdown] = useState(true);
     const [isDropdown, setIsDropdown] = useState(true);
     const [multipleFiles, setMultipleFiles] = useState([]);
+    const [galleryState, setGalleryState] = useState({
+        files: [],
+        existingUrls: [],
+        removedMediaIds: [],
+        imageOrder: [],
+        dirty: false,
+    });
+    const [isSubmitting, setIsSubmitting] = useState(false);
+    const [submitError, setSubmitError] = useState("");
     const [errors, setErrors] = useState({});
 
     useEffect(() => {
@@ -150,20 +164,23 @@ const ProductForm = (props) => {
     useEffect(() => {
         if (singleProduct && productUnit && productUnit[0]?.id) {
             productUnitDropdown(productUnit[0].id);
+            const resolvedLabel = productUnit[0]?.attributes?.name || '';
             setProductValue((prev) => {
-                if (prev.product_unit && (prev.product_unit.value || prev.product_unit[0]?.value)) {
+                const existingVal = prev.product_unit?.value || prev.product_unit?.[0]?.value;
+                const existingLabel = prev.product_unit?.label || prev.product_unit?.[0]?.label;
+                if (existingVal && existingLabel) {
                     return prev;
                 }
                 return {
                     ...prev,
                     product_unit: {
                         value: productUnit[0].id,
-                        label: productUnit[0]?.attributes?.name || '',
+                        label: resolvedLabel,
                     },
                 };
             });
         }
-    }, [productUnit?.[0]?.id]);
+    }, [productUnit?.[0]?.id, productUnit?.[0]?.attributes?.name]);
 
     useEffect(() => {
         if (!isHishnaForcedPieces || singleProduct) {
@@ -249,33 +266,31 @@ const ProductForm = (props) => {
                     singleProduct[0].barcode_symbol.toString() === barcode.value
             )
             : [];
+    const extractUnitIdSafe = (unit) =>
+        unit && (Array.isArray(unit) ? (unit[0]?.value ?? unit[0]?.id ?? unit[0]) : (unit?.value ?? unit?.id ?? unit));
+
     const disabled =
-        multipleFiles.length !== 0
+        galleryState.dirty || multipleFiles.length !== 0
             ? false
-            : singleProduct &&
-            productValue.product_unit[0] &&
-            productValue.product_unit[0].value ===
-            singleProduct[0].product_unit &&
-            productValue.barcode_symbol[0] &&
-            productValue.barcode_symbol[0].value ===
-            singleProduct[0]?.barcode_symbol?.toString() &&
-            singleProduct[0].name === productValue.name &&
-            singleProduct[0].notes === productValue.notes &&
-            singleProduct[0].product_price === productValue.product_price &&
-            singleProduct[0]?.stock_alert?.toString() ===
-            productValue.stock_alert &&
-            singleProduct[0].product_cost === productValue.product_cost &&
-            singleProduct[0].code === productValue.code &&
-            JSON.stringify(singleProduct[0].order_tax) ===
-            productValue.order_tax &&
-            singleProduct[0].quantity_limit ===
-            productValue.sale_quantity_limit &&
-            singleProduct[0]?.brand_id?.value === productValue?.brand_id?.value &&
-            newTax.length === productValue.tax_type.length &&
-            singleProduct[0]?.product_category_id?.value ===
-            productValue?.product_category_id?.value &&
-            JSON.stringify(singleProduct[0].images.imageUrls) ===
-            JSON.stringify(removedImage);
+            : Boolean(
+                singleProduct &&
+                singleProduct[0] &&
+                String(extractUnitIdSafe(productValue.product_unit) ?? "") === String(singleProduct[0].product_unit ?? "") &&
+                String(extractUnitIdSafe(productValue.sale_unit) ?? "") === String(extractUnitIdSafe(singleProduct[0].sale_unit) ?? "") &&
+                String(extractUnitIdSafe(productValue.purchase_unit) ?? "") === String(extractUnitIdSafe(singleProduct[0].purchase_unit) ?? "") &&
+                String(extractUnitIdSafe(productValue.barcode_symbol) ?? "") === String(singleProduct[0]?.barcode_symbol ?? "") &&
+                String(singleProduct[0].name ?? "") === String(productValue.name ?? "") &&
+                String(singleProduct[0].notes === "null" || singleProduct[0].notes == null ? "" : singleProduct[0].notes) ===
+                    String(productValue.notes === "null" || productValue.notes == null ? "" : productValue.notes) &&
+                String(singleProduct[0].code ?? "") === String(productValue.code ?? "") &&
+                String(singleProduct[0].pack_size ?? "") === String(productValue.pack_size ?? "") &&
+                String(singleProduct[0].pack_size_unit ?? "g") === String(productValue.pack_size_unit ?? "g") &&
+                String(singleProduct[0].quantity_limit ?? "") === String(productValue.sale_quantity_limit ?? "") &&
+                String(singleProduct[0]?.brand_id?.value ?? "") === String(productValue?.brand_id?.value ?? "") &&
+                String(singleProduct[0]?.product_category_id?.value ?? "") === String(productValue?.product_category_id?.value ?? "") &&
+                String(singleProduct[0]?.expiry_date ? moment(singleProduct[0].expiry_date).format("YYYY-MM-DD") : "") ===
+                    String(productValue?.expiry_date ? moment(productValue.expiry_date).format("YYYY-MM-DD") : "")
+            );
 
     const [selectedBrand] = useState(
         singleProduct && singleProduct[0] && singleProduct[0].brand_id
@@ -344,59 +359,63 @@ const ProductForm = (props) => {
     }, [singleProduct, initialCategoryId, productCategories]);
 
     useEffect(() => {
-        if (singleProduct) {
+        if (singleProduct && singleProduct[0]) {
+            const sp = singleProduct[0];
+            const matchedBarcode = sp.barcode_symbol
+                ? barcodes.filter((b) => String(sp.barcode_symbol) === String(b.value))
+                : [barcodes[0]];
             setProductValue({
-                name: singleProduct ? singleProduct[0].name : "",
-                code: singleProduct ? singleProduct[0].code : "",
-                expiry_date: singleProduct
-                    ? singleProduct[0].expiry_date === null
+                name: sp.name ?? "",
+                code: sp.code ?? "",
+                expiry_date:
+                    sp.expiry_date === null || sp.expiry_date === undefined
                         ? null
-                        : moment(singleProduct[0].expiry_date).toDate()
-                    : null,
-                product_category_id: singleProduct
-                    ? singleProduct[0].product_category_id
-                    : "",
-                brand_id: singleProduct ? singleProduct[0].brand_id : "",
-                barcode_symbol: selectedBarcode,
-                product_unit: singleProduct
+                        : moment(sp.expiry_date).toDate(),
+                product_category_id: sp.product_category_id ?? "",
+                brand_id: sp.brand_id ?? "",
+                barcode_symbol: matchedBarcode?.[0]
+                    ? [{ label: matchedBarcode[0].label, value: matchedBarcode[0].value }]
+                    : [barcodes[0]],
+                product_unit: sp.product_unit
                     ? {
-                        value: productUnit?.[0]?.id,
-                        label: productUnit?.[0]?.attributes?.name,
+                        value: productUnit?.[0]?.id ?? sp.product_unit,
+                        label: productUnit?.[0]?.attributes?.name || sp.product_unit_label || "",
                     }
                     : "",
-                sale_unit: singleProduct ? singleProduct[0].sale_unit : "",
-                purchase_unit: singleProduct
-                    ? singleProduct[0].purchase_unit &&
-                    singleProduct[0].purchase_unit
-                    : "",
-                pack_size: singleProduct ? (singleProduct[0].pack_size ?? "") : "",
-                pack_size_unit: singleProduct ? (singleProduct[0].pack_size_unit || "g") : "g",
-                product_type: singleProduct ? singleProduct[0].product_type : "",
-                stock_alert: singleProduct
-                    ? singleProduct[0].stock_alert
-                        ? singleProduct[0].stock_alert
-                        : 0
-                    : 0,
-                sale_quantity_limit: singleProduct
-                    ? singleProduct[0].quantity_limit
-                        ? singleProduct[0].quantity_limit
-                        : ""
-                    : "",
-                notes: singleProduct ? singleProduct[0].notes : "",
-                images: singleProduct ? singleProduct[0].images : "",
-                isEdit: singleProduct ? singleProduct[0].is_Edit : false,
+                sale_unit: sp.sale_unit ?? "",
+                purchase_unit: sp.purchase_unit ?? "",
+                pack_size: sp.pack_size ?? "",
+                pack_size_unit: sp.pack_size_unit || "g",
+                product_type: sp.product_type ?? 1,
+                stock_alert: sp.stock_alert ?? 0,
+                sale_quantity_limit: sp.quantity_limit ?? "",
+                notes: sp.notes === "null" || sp.notes === null || sp.notes === undefined ? "" : sp.notes,
+                images: sp.images ?? "",
+                isEdit: sp.isEdit ?? sp.is_Edit ?? true,
             });
+            setSubmitError("");
+            setErrors({});
         }
+    }, [singleProduct?.[0]?.id]);
+
+    const onChangeFiles = useCallback((fileList) => {
+        setMultipleFiles(Array.isArray(fileList) ? fileList : []);
     }, []);
 
-    const onChangeFiles = (file) => {
-        setMultipleFiles(file);
-    };
-
-    const transferImage = (item) => {
+    const transferImage = useCallback((item) => {
         setRemovedImage(item);
-        setMultipleFiles([]);
-    };
+    }, []);
+
+    const handleGalleryChange = useCallback((nextGallery) => {
+        setGalleryState(nextGallery);
+        setMultipleFiles(Array.isArray(nextGallery?.files) ? nextGallery.files : []);
+        setErrors((prev) => {
+            if (!prev?.images) return prev;
+            const copy = { ...prev };
+            delete copy.images;
+            return copy;
+        });
+    }, []);
 
     const extractUnitId = (unit) => unit && (Array.isArray(unit) ? (unit[0]?.value ?? unit[0]?.id ?? unit[0]) : (unit?.value ?? unit?.id ?? unit));
 
@@ -573,7 +592,7 @@ const ProductForm = (props) => {
                     wholesale_price: "",
                     stock_alert: 0,
                     order_tax: 0,
-                    tax_type: "",
+                    tax_type: defaultTaxType,
                     add_stock: "",
                     product_variation_code: "",
                 }))
@@ -639,19 +658,19 @@ const ProductForm = (props) => {
     });
 
     const validateVariationTypesData = () => {
-        let invalid = true;
-        let error = {};
+        const error = {};
         const codeFrequency = variationTypesData.reduce((acc, variationType) => {
             acc[variationType.product_variation_code] = (acc[variationType.product_variation_code] || 0) + 1;
             return acc;
         }, {});
-        variationTypesData.map((variationType) => {
+        variationTypesData.forEach((variationType) => {
             if (
                 showProductCost &&
                 isVisible("product_cost") &&
                 Object.keys(error).length <= 0 &&
-                (!variationType.product_cost ||
-                    variationType.product_cost === "")
+                (variationType.product_cost === undefined ||
+                    variationType.product_cost === null ||
+                    String(variationType.product_cost).trim() === "")
             ) {
                 error[`${variationType.variation_type_id}_product_cost`] =
                     getFormattedMessage(
@@ -660,7 +679,7 @@ const ProductForm = (props) => {
             } else if (
                 Object.keys(error).length <= 0 &&
                 (!variationType.product_variation_code ||
-                    variationType.product_variation_code === "")
+                    String(variationType.product_variation_code).trim() === "")
             ) {
                 error[
                     `${variationType.variation_type_id}_product_variation_code`
@@ -683,8 +702,9 @@ const ProductForm = (props) => {
             else if (
                 Object.keys(error).length <= 0 &&
                 isVisible("product_price") &&
-                (!variationType.product_price ||
-                    variationType.product_price === "")
+                (variationType.product_price === undefined ||
+                    variationType.product_price === null ||
+                    String(variationType.product_price).trim() === "")
             ) {
                 error[`${variationType.variation_type_id}_product_price`] =
                     getFormattedMessage(
@@ -718,7 +738,9 @@ const ProductForm = (props) => {
                     );
             } else if (
                 Object.keys(error).length <= 0 &&
-                (!variationType.add_stock || variationType.add_stock === "")
+                (variationType.add_stock === undefined ||
+                    variationType.add_stock === null ||
+                    String(variationType.add_stock).trim() === "")
             ) {
                 error[`${variationType.variation_type_id}_add_stock`] =
                     getFormattedMessage(
@@ -726,7 +748,7 @@ const ProductForm = (props) => {
                     );
             } else if (
                 Object.keys(error).length <= 0 &&
-                variationType.order_tax > 100
+                Number(variationType.order_tax) > 100
             ) {
                 error[`${variationType.variation_type_id}_order_tax`] =
                     getFormattedMessage(
@@ -735,16 +757,7 @@ const ProductForm = (props) => {
             }
         });
 
-        if (Object.keys(error).length <= 0) {
-            invalid = false;
-        }
-
-        // Don't Remove thi setTimeout. !!! SetTimeout is placed here because js uses synchronously and so the set function cannot wait until the map loop on the array, so by putting setTimeout the set method is made a bit slower than the loop.
-        setTimeout(() => {
-            setErrors(error);
-        }, 0);
-
-        return invalid;
+        return error;
     };
 
     const handleValidation = () => {
@@ -755,7 +768,7 @@ const ProductForm = (props) => {
             errorss["name"] = getFormattedMessage(
                 "globally.input.name.validate.label"
             );
-        } else if (!productValue["code"]) {
+        } else if (!productValue["code"] || String(productValue["code"]).trim() === "") {
             errorss["code"] = getFormattedMessage(
                 "product.input.code.validate.label"
             );
@@ -789,11 +802,11 @@ const ProductForm = (props) => {
             errorss["code"] = getFormattedMessage(
                 "barcode-symbol-uppercase-validation-message"
             );
-        } else if (!productValue["product_unit"]) {
+        } else if (!extractUnitId(productValue["product_unit"])) {
             errorss["product_unit"] = getFormattedMessage(
                 "product.input.product-unit.validate.label"
             );
-        } else if (!productValue["sale_unit"]) {
+        } else if (!extractUnitId(productValue["sale_unit"])) {
             errorss["sale_unit"] = getFormattedMessage(
                 "product.input.sale-unit.validate.label"
             );
@@ -801,7 +814,7 @@ const ProductForm = (props) => {
             errorss["sale_unit"] = getFormattedMessage(
                 "product.input.sale-unit.validate.label"
             );
-        } else if (!productValue["purchase_unit"]) {
+        } else if (!extractUnitId(productValue["purchase_unit"])) {
             errorss["purchase_unit"] = getFormattedMessage(
                 "product.input.purchase-unit.validate.label"
             );
@@ -824,25 +837,28 @@ const ProductForm = (props) => {
                 "globally.input.notes.validate.label"
             );
         } else if (productValue["isEdit"] === false) {
+            const variationValidationErrors =
+                productValue.product_type?.value === 2 ? validateVariationTypesData() : {};
+
             if (
-                productValue.product_type === "" &&
-                !productValue.product_type.label
+                !productValue.product_type ||
+                (productValue.product_type === "" && !productValue.product_type.label)
             ) {
                 errorss["product_type"] = getFormattedMessage(
                     "product.type.input.validation.error"
                 );
             } else if (
                 productValue.product_type.value === 2 &&
-                productValue.variation === "" &&
-                !productValue.variation.label
+                (!productValue.variation || (productValue.variation === "" && !productValue.variation.label))
             ) {
                 errorss["variation"] = getFormattedMessage(
                     "variation.select.validation.error.message"
                 );
             } else if (
                 productValue.product_type.value === 2 &&
-                productValue.variation_type === "" &&
-                !productValue.variation_type.label
+                (!productValue.variation_type ||
+                    productValue.variation_type === "" ||
+                    (Array.isArray(productValue.variation_type) && productValue.variation_type.length === 0))
             ) {
                 errorss["variation_type"] = getFormattedMessage(
                     "variation.type.select.validate.error.message"
@@ -857,8 +873,9 @@ const ProductForm = (props) => {
                 );
             } else if (
                 productValue.product_type.value === 1 &&
-                (!singleProductTypeData.add_stock ||
-                    singleProductTypeData.add_stock === "")
+                (singleProductTypeData.add_stock === undefined ||
+                    singleProductTypeData.add_stock === null ||
+                    String(singleProductTypeData.add_stock).trim() === "")
             ) {
                 errorss["add_stock"] = getFormattedMessage(
                     "purchase.product.quantity.validate.label"
@@ -869,14 +886,16 @@ const ProductForm = (props) => {
                 );
             } else if (
                 productValue.product_type.value === 2 &&
-                validateVariationTypesData()
+                Object.keys(variationValidationErrors).length > 0
             ) {
+                errorss = { ...errorss, ...variationValidationErrors };
             } else if (
                 showProductCost &&
                 isVisible("product_cost") &&
                 productValue.product_type.value === 1 &&
-                (!singleProductTypeData.product_cost ||
-                    singleProductTypeData.product_cost === "")
+                (singleProductTypeData.product_cost === undefined ||
+                    singleProductTypeData.product_cost === null ||
+                    String(singleProductTypeData.product_cost).trim() === "")
             ) {
                 errorss["product_cost"] = getFormattedMessage(
                     "product.input.product-cost.validate.label"
@@ -884,8 +903,9 @@ const ProductForm = (props) => {
             } else if (
                 productValue.product_type.value === 1 &&
                 isVisible("product_price") &&
-                (!singleProductTypeData.product_price ||
-                    singleProductTypeData.product_price === "")
+                (singleProductTypeData.product_price === undefined ||
+                    singleProductTypeData.product_price === null ||
+                    String(singleProductTypeData.product_price).trim() === "")
             ) {
                 errorss["product_price"] = getFormattedMessage(
                     "product.input.product-price.validate.label"
@@ -917,7 +937,7 @@ const ProductForm = (props) => {
             } else if (
                 productValue.product_type.value === 1 &&
                 singleProductTypeData.order_tax &&
-                singleProductTypeData.order_tax > 100
+                Number(singleProductTypeData.order_tax) > 100
             ) {
                 errorss["order_tax"] = getFormattedMessage(
                     "globally.tax-length.validate.label"
@@ -933,16 +953,21 @@ const ProductForm = (props) => {
     };
 
     const onChangeInput = (e) => {
-        e.preventDefault();
-        const { value } = e.target;
-        if (value.match(/\./g) && e.target.name !== "name") {
+        const { name, value } = e.target;
+        if (name === "sale_quantity_limit" && value.includes(".")) {
             const [, decimal] = value.split(".");
             if (decimal?.length > 2) {
                 return;
             }
         }
-        setProductValue((inputs) => ({ ...inputs, [e.target.name]: value }));
-        setErrors({});
+        setProductValue((inputs) => ({ ...inputs, [name]: value }));
+        setSubmitError("");
+        setErrors((prev) => {
+            if (!prev || Object.keys(prev).length === 0) return prev;
+            const next = { ...prev };
+            delete next[name];
+            return next;
+        });
     };
 
     const handleCallback = (date) => {
@@ -1026,12 +1051,17 @@ const ProductForm = (props) => {
 
     const prepareFormData = () => {
         const formData = new FormData();
-        formData.append("name", productValue.name);
-        formData.append("product_code", productValue.code);
+        formData.append("name", (productValue.name || "").trim());
+        formData.append("product_code", (productValue.code || "").trim());
         if (productValue.expiry_date) {
             formData.append("expiry_date", moment(productValue.expiry_date).locale('en').format("YYYY-MM-DD"));
         }
-        formData.append("product_type", productValue.product_type?.value);
+        const resolvedProductType =
+            singleProduct?.[0]?.product_type ??
+            productValue.product_type?.value ??
+            productValue.product_type ??
+            1;
+        formData.append("product_type", String(resolvedProductType));
         formData.append(
             "product_category_id",
             productValue.product_category_id?.value ?? productValue.product_category_id ?? ""
@@ -1060,6 +1090,8 @@ const ProductForm = (props) => {
                     productValue.barcode_symbol
                 );
             }
+        } else {
+            formData.append("barcode_symbol", "1");
         }
         formData.append(
             "product_unit",
@@ -1087,7 +1119,13 @@ const ProductForm = (props) => {
                 : ""
         );
 
-        formData.append("notes", productValue.notes);
+        const safeNotes =
+            productValue.notes === null ||
+            productValue.notes === undefined ||
+            productValue.notes === "null"
+                ? ""
+                : productValue.notes;
+        formData.append("notes", safeNotes);
         if (productValue.isEdit === false) {
             formData.append(
                 "purchase_supplier_id",
@@ -1104,8 +1142,8 @@ const ProductForm = (props) => {
 
             formData.append("purchase_status", productValue.status_id.value);
 
-            if (productValue.product_type.value === 1) {
-                formData.append("code", productValue.code);
+            if (Number(resolvedProductType) === 1) {
+                formData.append("code", (productValue.code || "").trim());
                 if (showProductCost && isVisible("product_cost")) {
                     formData.append(
                         "product_cost",
@@ -1144,7 +1182,7 @@ const ProductForm = (props) => {
                 );
                 formData.append(
                     "tax_type",
-                    singleProductTypeData.tax_type.value
+                    singleProductTypeData.tax_type?.value
                         ? singleProductTypeData.tax_type.value
                         : 1
                 );
@@ -1158,16 +1196,28 @@ const ProductForm = (props) => {
                     JSON.stringify(
                         variationTypesData.map((variationType) => ({
                             ...variationType,
-                            tax_type: variationType.tax_type.value,
+                            tax_type: variationType.tax_type?.value || 1,
                             purchase_quantity: variationType.add_stock,
-                            code: variationType.product_variation_code,
+                            code: (variationType.product_variation_code || "").trim(),
                         }))
                     )
                 );
             }
+        } else {
+            if (Array.isArray(galleryState.removedMediaIds) && galleryState.removedMediaIds.length > 0) {
+                galleryState.removedMediaIds.forEach((mediaId, index) => {
+                    formData.append(`removed_image_ids[${index}]`, String(mediaId));
+                });
+            }
+            if (Array.isArray(galleryState.imageOrder) && galleryState.imageOrder.length > 0) {
+                galleryState.imageOrder.forEach((token, index) => {
+                    formData.append(`image_order[${index}]`, String(token));
+                });
+            }
         }
-        if (multipleFiles) {
-            multipleFiles.forEach((image, index) => {
+        const uploadFiles = galleryState.files?.length > 0 ? galleryState.files : multipleFiles;
+        if (uploadFiles && uploadFiles.length > 0) {
+            uploadFiles.forEach((image, index) => {
                 formData.append(`images[${index}]`, image);
             });
         }
@@ -1175,24 +1225,69 @@ const ProductForm = (props) => {
         return formData;
     };
 
-    const onSubmit = (event) => {
-        event.preventDefault();
-        const valid = handleValidation();
-        productValue.images = multipleFiles;
-        if (
-            singleProduct &&
-            valid &&
-            isClearDropdown === true &&
-            isDropdown === true
-        ) {
-            if (!disabled) {
-                editMainProduct(id, prepareFormData(), navigate);
+    const mapServerErrorsToFields = (serverErrors) => {
+        if (!serverErrors || typeof serverErrors !== "object") {
+            return {};
+        }
+        const mapped = {};
+        Object.entries(serverErrors).forEach(([key, msgs]) => {
+            const firstMsg = Array.isArray(msgs) ? msgs[0] : String(msgs);
+            if (key === "product_code" || key === "code") {
+                mapped.code = firstMsg;
+            } else if (key.startsWith("images")) {
+                mapped.images = firstMsg;
+            } else {
+                mapped[key] = firstMsg;
             }
-        } else {
-            if (valid) {
-                productValue.images = multipleFiles;
-                setProductValue(productValue);
-                addProductData(prepareFormData());
+        });
+        return mapped;
+    };
+
+    const onSubmit = async (event) => {
+        event.preventDefault();
+        if (isSubmitting) {
+            return;
+        }
+        setSubmitError("");
+        const valid = handleValidation();
+        if (!valid) {
+            return;
+        }
+
+        const uploadFiles = galleryState.files?.length > 0 ? galleryState.files : multipleFiles;
+        const nextProductValue = { ...productValue, images: uploadFiles };
+
+        if (singleProduct && isClearDropdown === true && isDropdown === true) {
+            if (disabled) {
+                return;
+            }
+            setIsSubmitting(true);
+            try {
+                const res = await editMainProduct(id, prepareFormData(), navigate);
+                if (res && res.ok === false) {
+                    const fieldErrs = mapServerErrorsToFields(res.errors);
+                    if (Object.keys(fieldErrs).length > 0) {
+                        setErrors((prev) => ({ ...prev, ...fieldErrs }));
+                    }
+                    setSubmitError(res.message || "Failed to save product changes.");
+                }
+            } finally {
+                setIsSubmitting(false);
+            }
+        } else if (!singleProduct) {
+            setProductValue(nextProductValue);
+            setIsSubmitting(true);
+            try {
+                const res = await addProductData(prepareFormData());
+                if (res && res.ok === false) {
+                    const fieldErrs = mapServerErrorsToFields(res.errors);
+                    if (Object.keys(fieldErrs).length > 0) {
+                        setErrors((prev) => ({ ...prev, ...fieldErrs }));
+                    }
+                    setSubmitError(res.message || "Failed to create product.");
+                }
+            } finally {
+                setIsSubmitting(false);
             }
         }
     };
@@ -1201,7 +1296,12 @@ const ProductForm = (props) => {
     return (
         <div className="card">
             <div className="card-body">
-                <Form>
+                {submitError && (
+                    <Alert variant="danger" className="mb-3 py-2" role="alert" data-testid="product-form-submit-error">
+                        {submitError}
+                    </Alert>
+                )}
+                <Form onSubmit={onSubmit}>
                     <div className="row">
                         <div className="col-xl-8">
                             <div className="card">
@@ -1283,6 +1383,7 @@ const ProductForm = (props) => {
                                                 }
                                             />
                                             {config?.includes("manage_product_categories") && <Button
+                                                type="button"
                                                 onClick={() => setProductCategoryModel(true)}
                                                 className="position-absolute model-dtn"
                                             >
@@ -1305,6 +1406,7 @@ const ProductForm = (props) => {
                                                 />
 
                                                 {config?.includes("manage_brands") && <Button
+                                                    type="button"
                                                     onClick={() => setBrandModel(true)}
                                                     className="position-absolute model-dtn"
                                                 >
@@ -1360,6 +1462,7 @@ const ProductForm = (props) => {
                                                 }
                                             />
                                             <Button
+                                                type="button"
                                                 onClick={() =>
                                                     showUnitModel(true)
                                                 }
@@ -1597,7 +1700,14 @@ const ProductForm = (props) => {
                                     product={singleProduct}
                                     fetchFiles={onChangeFiles}
                                     transferImage={transferImage}
+                                    deferSavedDeletion={Boolean(singleProduct)}
+                                    onGalleryChange={handleGalleryChange}
                                 />
+                                {errors["images"] && (
+                                    <span className="text-danger d-block fw-400 fs-small mt-2">
+                                        {errors["images"]}
+                                    </span>
+                                )}
                             </div>
                             {singleProduct ? (
                                 ""
@@ -2426,9 +2536,9 @@ const ProductForm = (props) => {
                         <ModelFooter
                             onEditRecord={singleProduct}
                             onSubmit={onSubmit}
-                            editDisabled={disabled}
+                            editDisabled={disabled || isSubmitting}
                             link="/user/products"
-                            addDisabled={!productValue.name}
+                            addDisabled={!productValue.name || isSubmitting}
                         />
                     </div>
                 </Form>
@@ -2454,7 +2564,7 @@ const ProductForm = (props) => {
                 <ProductCategoryForm
                     addProductData={addProductCategoryData}
                     handleClose={setProductCategoryModel}
-                    show={productCategories}
+                    show={productCategoryModel}
                     title={getFormattedMessage('product-category.create.title')}/>
             )}
         </div>

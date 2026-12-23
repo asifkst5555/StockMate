@@ -70,9 +70,11 @@ const Product = (props) => {
     const [selectedWarehouseKey, setSelectedWarehouseKey] = useState("all");
     const [breakdownTarget, setBreakdownTarget] = useState(null);
 
+    const safeProducts = Array.isArray(products) ? products : [];
+
     const warehouseList = extractWarehouseList(
         warehouses,
-        (products || []).flatMap((p) => p?.attributes?.products || [])
+        safeProducts.flatMap((p) => p?.attributes?.products || [])
     );
     const selectedWarehouse =
         selectedWarehouseKey === "all"
@@ -154,8 +156,8 @@ const Product = (props) => {
     };
     const itemsValue =
         currencySymbol &&
-        products.length >= 0 &&
-        products.map((product) => {
+        safeProducts.length >= 0 &&
+        safeProducts.map((product) => {
             const subProducts = product?.attributes?.products || [];
             let product_price =
                 product.attributes.min_price == product.attributes.max_price

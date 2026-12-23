@@ -168,7 +168,7 @@ class Product extends BaseModel implements HasMedia, JsonResourceful
             'tax_type' => 'nullable',
             'notes' => 'nullable',
             'barcode_symbol' => 'required',
-            'images.*' => 'file|image|mimes:jpg,jpeg,png,webp,gif|mimetypes:image/jpeg,image/png,image/webp,image/gif|max:2048',
+            'images.*' => 'file|image|mimes:jpg,jpeg,png,webp,gif,bmp|mimetypes:image/jpeg,image/png,image/webp,image/gif,image/bmp,image/x-ms-bmp|max:5120',
         ];
     }
 
@@ -269,6 +269,22 @@ class Product extends BaseModel implements HasMedia, JsonResourceful
             $this->loadMissing('variationProduct', 'mainProduct');
         }
 
+        $variationMedias = $this->getMedia(Product::PATH);
+        $hasOwnVariationImage = $variationMedias->isNotEmpty();
+        $resolvedImages = null;
+        if ($hasOwnVariationImage) {
+            $resolvedImages = [
+                'imageUrls' => [],
+                'id' => [],
+            ];
+            foreach ($variationMedias as $media) {
+                $resolvedImages['imageUrls'][] = $media->getFullUrl();
+                $resolvedImages['id'][] = $media->id;
+            }
+        } else {
+            $resolvedImages = $this->mainProduct?->image_url ?? '';
+        }
+
         $fields = [
             'name' => $this->name,
             'code' => $this->code,
@@ -291,7 +307,8 @@ class Product extends BaseModel implements HasMedia, JsonResourceful
             'order_tax' => $this->order_tax,
             'tax_type' => $this->tax_type,
             'notes' => $this->notes,
-            'images' => $this->mainProduct->image_url,
+            'images' => $resolvedImages,
+            'has_own_image' => $hasOwnVariationImage,
             'product_category_name' => $this->productCategory?->name,
             'brand_name' => $this->brand?->name,
             'barcode_image_url' => $this->barcode_image_url,

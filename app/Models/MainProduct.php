@@ -34,7 +34,7 @@ class MainProduct extends Model implements HasMedia, JsonResourceful
     protected $appends = ['image_url'];
 
     public static $rules = [
-        'images.*' => 'file|image|mimes:jpg,jpeg,png,webp,gif|mimetypes:image/jpeg,image/png,image/webp,image/gif|max:2048',
+        'images.*' => 'file|image|mimes:jpg,jpeg,png,webp,gif,bmp|mimetypes:image/jpeg,image/png,image/webp,image/gif,image/bmp,image/x-ms-bmp|max:5120',
     ];
 
     protected $casts = [

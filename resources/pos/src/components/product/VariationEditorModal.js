@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Alert, Button, Form, Modal, Spinner } from "react-bootstrap-v5";
 import { useDispatch } from "react-redux";
 import apiConfig from "../../config/apiConfig";
@@ -8,6 +8,9 @@ import { canViewProductCost } from "./productPriceHelpers";
 import { PACK_SIZE_UNITS, formatPackSizeLabel } from "./productWarehouseStockHelpers";
 import { useProductTranslator } from "./productI18n";
 import ThemedSelect from "../../shared/select/ThemedSelect";
+import ImageCropUpload from "../../shared/image-upload/ImageCropUpload";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import { faTrash } from "@fortawesome/free-solid-svg-icons";
 
 const toStr = (v) => (v === null || v === undefined ? "" : String(v));
 
@@ -36,13 +39,28 @@ const VariationEditorModal = ({
     const [isActive, setIsActive] = useState(true);
     const [imageFile, setImageFile] = useState(null);
     const [imagePreview, setImagePreview] = useState("");
+    const [existingOwnImage, setExistingOwnImage] = useState("");
+    const [removeImage, setRemoveImage] = useState(false);
     const [saving, setSaving] = useState(false);
     const [errorMsg, setErrorMsg] = useState("");
+    const previewUrlRef = useRef(null);
+
+    const revokePreviewUrl = () => {
+        if (previewUrlRef.current && previewUrlRef.current.startsWith("blob:") && typeof URL.revokeObjectURL === "function") {
+            URL.revokeObjectURL(previewUrlRef.current);
+        }
+        previewUrlRef.current = null;
+    };
 
     useEffect(() => {
-        if (!show) return;
+        if (!show) {
+            revokePreviewUrl();
+            return;
+        }
         setErrorMsg("");
         setImageFile(null);
+        setRemoveImage(false);
+        revokePreviewUrl();
         if (variation) {
             setVariationName(
                 variation?.variation_product?.variation_type_name ||
@@ -58,7 +76,12 @@ const VariationEditorModal = ({
             setPackSize(toStr(variation.pack_size));
             setPackSizeUnit(toStr(variation.pack_size_unit) || "g");
             setIsActive(variation.is_active !== false);
-            setImagePreview(variation?.images?.imageUrls?.[0] || "");
+            const ownUrl = variation?.has_own_image
+                ? variation?.images?.imageUrls?.[0] || ""
+                : "";
+            const fallbackDisplayUrl = variation?.images?.imageUrls?.[0] || "";
+            setExistingOwnImage(ownUrl);
+            setImagePreview(ownUrl || fallbackDisplayUrl);
         } else {
             setVariationName("");
             setCode("");
@@ -70,17 +93,29 @@ const VariationEditorModal = ({
             setPackSize("");
             setPackSizeUnit("g");
             setIsActive(true);
+            setExistingOwnImage("");
             setImagePreview("");
         }
     }, [show, variation]);
 
-    const handleImageSelect = (e) => {
-        const file = e.target.files?.[0];
-        if (!file) return;
+    useEffect(() => () => revokePreviewUrl(), []);
+
+    const handleVariationCropComplete = ({ file, previewUrl }) => {
+        revokePreviewUrl();
+        if (previewUrl && previewUrl.startsWith("blob:")) {
+            previewUrlRef.current = previewUrl;
+        }
         setImageFile(file);
-        const reader = new FileReader();
-        reader.onloadend = () => setImagePreview(reader.result);
-        reader.readAsDataURL(file);
+        setRemoveImage(false);
+        setImagePreview(previewUrl || "");
+        setErrorMsg("");
+    };
+
+    const handleRemoveVariationImage = () => {
+        revokePreviewUrl();
+        setImageFile(null);
+        setImagePreview("");
+        setRemoveImage(true);
     };
 
     const handleSubmit = async (e) => {
@@ -133,6 +168,8 @@ const VariationEditorModal = ({
         }
         if (imageFile) {
             formData.append("image", imageFile);
+        } else if (isEdit && removeImage && existingOwnImage) {
+            formData.append("remove_image", "1");
         }
 
         setSaving(true);
@@ -360,25 +397,42 @@ const VariationEditorModal = ({
                             </Form.Group>
                         </div>
 
-                        <div className="col-md-6">
+                        <div className="col-12">
                             <Form.Group>
-                                <Form.Label htmlFor="var-modal-image">
-                                    {t("product.variations.field.image", "Variation Image (Optional)")}
-                                </Form.Label>
-                                <Form.Control
-                                    id="var-modal-image"
-                                    type="file"
-                                    accept="image/jpeg,image/png,image/webp,image/gif"
-                                    onChange={handleImageSelect}
+                                <div className="d-flex justify-content-between align-items-center mb-2">
+                                    <Form.Label className="mb-0 fw-semibold">
+                                        {t("product.variations.field.image", "Variation Image (1:1 Square Crop, Optional)")}
+                                    </Form.Label>
+                                    {(imageFile || (!removeImage && existingOwnImage)) && (
+                                        <Button
+                                            type="button"
+                                            size="sm"
+                                            variant="outline-danger"
+                                            onClick={handleRemoveVariationImage}
+                                            disabled={saving}
+                                            data-testid="remove-variation-image-btn"
+                                        >
+                                            <FontAwesomeIcon icon={faTrash} className="me-1" />
+                                            Remove Image
+                                        </Button>
+                                    )}
+                                </div>
+                                <ImageCropUpload
+                                    key={`var-img-${variation?.id || "new"}-${removeImage ? "cleared" : "kept"}`}
+                                    label=""
+                                    outputProfile="square"
+                                    previewShape="square"
+                                    initialImage={imagePreview}
+                                    disabled={saving}
+                                    helperText={
+                                        imageFile
+                                            ? "Cropped variation image ready — click Save Variation to persist."
+                                            : isEdit && !existingOwnImage && imagePreview
+                                              ? "Currently inheriting parent product image. Upload & crop to set a variation-specific image."
+                                              : "Drag & drop or browse a variation image (1:1 square crop, JPEG/PNG/WebP/BMP)"
+                                    }
+                                    onCropComplete={handleVariationCropComplete}
                                 />
-                                {imagePreview && (
-                                    <img
-                                        src={imagePreview}
-                                        alt="Variation preview"
-                                        className="mt-2 rounded border"
-                                        style={{ maxHeight: "64px", objectFit: "contain" }}
-                                    />
-                                )}
                             </Form.Group>
                         </div>
                     </div>

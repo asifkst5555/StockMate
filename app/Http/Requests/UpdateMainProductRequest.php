@@ -18,6 +18,22 @@ class UpdateMainProductRequest extends FormRequest
         return true;
     }
 
+    protected function prepareForValidation(): void
+    {
+        $updates = [];
+        foreach (['notes', 'expiry_date', 'brand_id', 'sale_unit', 'purchase_unit', 'showroom_price', 'wholesale_price', 'pack_size', 'pack_size_unit', 'quantity_limit', 'order_tax', 'stock_alert'] as $field) {
+            if ($this->has($field)) {
+                $val = $this->input($field);
+                if ($val === 'null' || $val === 'undefined' || $val === '') {
+                    $updates[$field] = null;
+                }
+            }
+        }
+        if (! empty($updates)) {
+            $this->merge($updates);
+        }
+    }
+
     /**
      * Get the validation rules that apply to the request.
      */
@@ -62,7 +78,11 @@ class UpdateMainProductRequest extends FormRequest
             'quantity_limit' => 'nullable',
             'notes' => $dynamicRules['notes'] ?? 'nullable',
             'barcode_symbol' => $dynamicRules['barcode_symbol'] ?? 'required',
-            'images.*' => 'file|image|mimes:jpg,jpeg,png,webp,gif|mimetypes:image/jpeg,image/png,image/webp,image/gif|max:2048',
+            'images.*' => 'file|image|mimes:jpg,jpeg,png,webp,gif,bmp|mimetypes:image/jpeg,image/png,image/webp,image/gif,image/bmp,image/x-ms-bmp|max:5120',
+            'removed_image_ids' => 'nullable|array',
+            'removed_image_ids.*' => 'integer',
+            'image_order' => 'nullable|array',
+            'image_order.*' => 'string|max:64',
         ];
     }
 
@@ -86,10 +106,10 @@ class UpdateMainProductRequest extends FormRequest
         return [
             'code.unique' => __('messages.error.code_taken'),
             'product_code.unique' => __('messages.error.code_taken'),
-            'images.*.max' => __('messages.error.images_max_size'),
+            'images.*.max' => 'Product image size must not exceed 5 MB.',
             'images.*.image' => __('messages.error.invalid_image'),
-            'images.*.mimes' => __('messages.error.allowed_image_types'),
-            'images.*' => __('messages.error.images_max_size'),
+            'images.*.mimes' => 'Product image must be a JPEG, PNG, WebP, GIF, or BMP file.',
+            'images.*' => 'Failed to process uploaded product image.',
         ];
     }
 }

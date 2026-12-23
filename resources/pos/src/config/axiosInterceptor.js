@@ -18,7 +18,7 @@ export default {
                         window.location.href = environment.URL + '/login';
                     }
                 }
-                if (isFormData) {
+                if (isFormData || (typeof FormData !== 'undefined' && config.data instanceof FormData)) {
                     config.headers['Content-Type'] = 'multipart/form-data';
                 }
                 return config;

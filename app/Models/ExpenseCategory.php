@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Traits\Archivable;
 use App\Traits\HasJsonResourcefulData;
 use App\Traits\Multitenantable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -34,7 +35,7 @@ use Stancl\Tenancy\Database\Concerns\BelongsToTenant;
  */
 class ExpenseCategory extends BaseModel
 {
-    use HasFactory, HasJsonResourcefulData, BelongsToTenant, Multitenantable;
+    use HasFactory, HasJsonResourcefulData, BelongsToTenant, Multitenantable, Archivable;
 
     protected $table = 'expense_categories';
 
@@ -44,6 +45,15 @@ class ExpenseCategory extends BaseModel
         'tenant_id',
         'name',
         'description',
+        'is_active',
+        'archived_at',
+        'archived_by',
+        'archive_reason',
+    ];
+
+    protected $casts = [
+        'is_active' => 'boolean',
+        'archived_at' => 'datetime',
     ];
 
     public static function rules(): array
@@ -66,6 +76,8 @@ class ExpenseCategory extends BaseModel
         $fields = [
             'name' => $this->name,
             'description' => $this->description,
+            'is_active' => $this->is_active ?? true,
+            'archived_at' => $this->archived_at,
         ];
 
         return $fields;

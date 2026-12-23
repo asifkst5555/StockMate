@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Contracts\JsonResourceful;
 use App\Traits\HasJsonResourcefulData;
+use App\Traits\HasLifecycleState;
 use App\Traits\InvalidatesProfitCache;
 use App\Traits\Multitenantable;
 use Eloquent;
@@ -78,7 +79,7 @@ use Stancl\Tenancy\Database\Concerns\BelongsToTenant;
  */
 class Sale extends BaseModel implements HasMedia, JsonResourceful
 {
-    use HasFactory, InteractsWithMedia, HasJsonResourcefulData, BelongsToTenant, Multitenantable, InvalidatesProfitCache;
+    use HasFactory, InteractsWithMedia, HasJsonResourcefulData, BelongsToTenant, Multitenantable, InvalidatesProfitCache, HasLifecycleState;
 
     protected $table = 'sales';
 
@@ -233,6 +234,10 @@ class Sale extends BaseModel implements HasMedia, JsonResourceful
             'note' => $this->note,
             'status' => $this->status,
             'payment_status' => $this->payment_status,
+            'lifecycle_state' => $this->lifecycle_state ?? 'posted',
+            'voided_at' => $this->voided_at ?? null,
+            'reversed_at' => $this->reversed_at ?? null,
+            'lifecycle_reason' => $this->lifecycle_reason ?? null,
             'reference_code' => $this->reference_code,
             'sale_items' => Product::canViewProductCost()
                 ? $this->saleItems

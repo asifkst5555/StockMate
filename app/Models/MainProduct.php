@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Contracts\JsonResourceful;
+use App\Traits\Archivable;
 use App\Traits\HasJsonResourcefulData;
 use App\Traits\Multitenantable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -13,7 +14,7 @@ use Stancl\Tenancy\Database\Concerns\BelongsToTenant;
 
 class MainProduct extends Model implements HasMedia, JsonResourceful
 {
-    use HasFactory, HasJsonResourcefulData, InteractsWithMedia, BelongsToTenant, Multitenantable;
+    use HasFactory, HasJsonResourcefulData, InteractsWithMedia, BelongsToTenant, Multitenantable, Archivable;
 
     protected $fillable = [
         'tenant_id',
@@ -21,6 +22,10 @@ class MainProduct extends Model implements HasMedia, JsonResourceful
         'code',
         'product_unit',
         'product_type',
+        'is_active',
+        'archived_at',
+        'archived_by',
+        'archive_reason',
     ];
 
     const JSON_API_TYPE = 'products';
@@ -42,6 +47,8 @@ class MainProduct extends Model implements HasMedia, JsonResourceful
         'code' => 'string',
         'product_unit' => 'string',
         'product_type' => 'integer',
+        'is_active' => 'boolean',
+        'archived_at' => 'datetime',
     ];
 
     public function getIdFilterFields(): array
@@ -69,6 +76,9 @@ class MainProduct extends Model implements HasMedia, JsonResourceful
         $fields = [
             'name' => $this->name,
             'code' => $this->code,
+            'is_active' => $this->is_active ?? true,
+            'archived_at' => $this->archived_at,
+            'archive_reason' => $this->archive_reason ?? null,
             'product_unit' => $this->getProductUnitName($this->product_unit),
             'product_type' => $this->product_type,
             'min_price' => min($prices),

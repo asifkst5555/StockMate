@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Traits\Archivable;
 use App\Traits\HasJsonResourcefulData;
 use App\Traits\Multitenantable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -43,7 +44,7 @@ use Stancl\Tenancy\Database\Concerns\BelongsToTenant;
  */
 class Supplier extends BaseModel
 {
-    use HasFactory, HasJsonResourcefulData, BelongsToTenant, Multitenantable;
+    use HasFactory, HasJsonResourcefulData, BelongsToTenant, Multitenantable, Archivable;
 
     protected $table = 'suppliers';
 
@@ -65,11 +66,17 @@ class Supplier extends BaseModel
         'opening_balance_date',
         'opening_balance_notes',
         'opening_balance_updated_by',
+        'is_active',
+        'archived_at',
+        'archived_by',
+        'archive_reason',
     ];
 
     protected $casts = [
         'opening_balance' => 'double',
         'opening_balance_date' => 'date:Y-m-d',
+        'is_active' => 'boolean',
+        'archived_at' => 'datetime',
     ];
 
     public static function rules(): array
@@ -105,6 +112,9 @@ class Supplier extends BaseModel
             'opening_balance_date' => $this->opening_balance_date?->format('Y-m-d'),
             'opening_balance_notes' => $this->opening_balance_notes,
             'opening_balance_updated_by' => $this->opening_balance_updated_by,
+            'is_active' => $this->is_active ?? true,
+            'archived_at' => $this->archived_at,
+            'archive_reason' => $this->archive_reason ?? null,
             'created_at' => $this->created_at,
         ];
 

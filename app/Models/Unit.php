@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Traits\Archivable;
 use App\Traits\HasJsonResourcefulData;
 use App\Traits\Multitenantable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -32,7 +33,7 @@ use Stancl\Tenancy\Database\Concerns\BelongsToTenant;
  */
 class Unit extends BaseModel
 {
-    use HasFactory, HasJsonResourcefulData, BelongsToTenant, Multitenantable {
+    use HasFactory, HasJsonResourcefulData, BelongsToTenant, Multitenantable, Archivable {
         Multitenantable::booted as protected bootMultitenantable;
     }
 
@@ -45,6 +46,15 @@ class Unit extends BaseModel
         'name',
         'short_name',
         'base_unit',
+        'is_active',
+        'archived_at',
+        'archived_by',
+        'archive_reason',
+    ];
+
+    protected $casts = [
+        'is_active' => 'boolean',
+        'archived_at' => 'datetime',
     ];
 
     protected static array $requestUnitCache = [];
@@ -104,6 +114,8 @@ class Unit extends BaseModel
             'name' => $this->name,
             'short_name' => $this->short_name,
             'base_unit' => $this->base_unit,
+            'is_active' => $this->is_active ?? true,
+            'archived_at' => $this->archived_at,
             'created_at' => $this->created_at,
             'base_unit_name' => $this->getBaseUnitName(),
         ];

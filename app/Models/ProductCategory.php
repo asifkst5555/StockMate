@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Contracts\JsonResourceful;
+use App\Traits\Archivable;
 use App\Traits\HasJsonResourcefulData;
 use App\Traits\Multitenantable;
 use Illuminate\Database\Eloquent\Builder;
@@ -40,7 +41,7 @@ use Stancl\Tenancy\Database\Concerns\BelongsToTenant;
  */
 class ProductCategory extends BaseModel implements HasMedia, JsonResourceful
 {
-    use HasFactory, InteractsWithMedia, HasJsonResourcefulData, BelongsToTenant, Multitenantable;
+    use HasFactory, InteractsWithMedia, HasJsonResourcefulData, BelongsToTenant, Multitenantable, Archivable;
 
     protected $table = 'product_categories';
 
@@ -53,6 +54,15 @@ class ProductCategory extends BaseModel implements HasMedia, JsonResourceful
     protected $fillable = [
         'tenant_id',
         'name',
+        'is_active',
+        'archived_at',
+        'archived_by',
+        'archive_reason',
+    ];
+
+    protected $casts = [
+        'is_active' => 'boolean',
+        'archived_at' => 'datetime',
     ];
 
     public static function rules(): array
@@ -92,6 +102,8 @@ class ProductCategory extends BaseModel implements HasMedia, JsonResourceful
             'name' => $this->name,
             'image' => $this->image_url,
             'products_count' => $this->products()->count(),
+            'is_active' => $this->is_active ?? true,
+            'archived_at' => $this->archived_at,
         ];
 
         return $fields;

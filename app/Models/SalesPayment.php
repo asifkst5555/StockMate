@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Contracts\JsonResourceful;
 use App\Traits\HasJsonResourcefulData;
+use App\Traits\HasLifecycleState;
 use App\Traits\InvalidatesProfitCache;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -41,7 +42,7 @@ use Illuminate\Database\Query\Builder;
  */
 class SalesPayment extends BaseModel implements JsonResourceful
 {
-    use HasFactory, HasJsonResourcefulData, InvalidatesProfitCache;
+    use HasFactory, HasJsonResourcefulData, InvalidatesProfitCache, HasLifecycleState;
 
     protected $table = 'sales_payments';
 
@@ -67,6 +68,12 @@ class SalesPayment extends BaseModel implements JsonResourceful
         'payment_type',
         'amount',
         'received_amount',
+        'entry_type',
+        'reverses_payment_id',
+        'lifecycle_state',
+        'reversed_at',
+        'reversed_by',
+        'lifecycle_reason',
     ];
 
     /**
@@ -91,6 +98,10 @@ class SalesPayment extends BaseModel implements JsonResourceful
             'payment_type' => $this->payment_type,
             'amount' => $this->amount,
             'received_amount' => $this->received_amount,
+            'entry_type' => $this->entry_type ?? 'payment',
+            'reverses_payment_id' => $this->reverses_payment_id ?? null,
+            'lifecycle_state' => $this->lifecycle_state ?? 'posted',
+            'lifecycle_reason' => $this->lifecycle_reason ?? null,
         ];
 
         return $fields;

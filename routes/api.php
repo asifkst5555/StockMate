@@ -4,6 +4,7 @@ use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\API\AuthController;
 use App\Http\Controllers\StoreAPIController;
 use App\Http\Controllers\API\HoldAPIController;
+use App\Http\Controllers\API\LifecycleController;
 use App\Http\Controllers\API\RoleAPIController;
 use App\Http\Controllers\API\SaleAPIController;
 use App\Http\Controllers\API\UniversalDocumentController;
@@ -769,6 +770,19 @@ Route::middleware(['auth:sanctum', 'verified', 'active_user'])->group(function (
         });
 
         Route::get('config', [UserAPIController::class, 'config']);
+
+        // Centralized Global Data Lifecycle & Transaction Correction Engine
+        Route::middleware(['active_role', 'throttle:60,1'])->prefix('lifecycle')->group(function () {
+            Route::get('approvals', [LifecycleController::class, 'approvals']);
+            Route::post('approvals/{approvalRequestId}/approve', [LifecycleController::class, 'approve'])->whereNumber('approvalRequestId');
+            Route::post('approvals/{approvalRequestId}/reject', [LifecycleController::class, 'reject'])->whereNumber('approvalRequestId');
+            Route::get('audit-logs', [LifecycleController::class, 'auditLogs']);
+            Route::get('{entity}/{id}/eligibility', [LifecycleController::class, 'eligibility']);
+            Route::post('{entity}/{id}/archive', [LifecycleController::class, 'archive']);
+            Route::post('{entity}/{id}/restore', [LifecycleController::class, 'restore']);
+            Route::post('{entity}/{id}/void', [LifecycleController::class, 'void']);
+            Route::post('{entity}/{id}/reverse', [LifecycleController::class, 'reverse']);
+        });
 
         // POS Register routes (view_pos_screen allowed on own shift entry/close/details; register-report restricted to sales reports)
         Route::middleware(['permission:view_pos_screen|manage_pos_screen|manage_sale', 'plan_feature:pos_management'])->group(function () {

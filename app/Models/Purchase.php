@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Contracts\JsonResourceful;
 use App\Traits\HasJsonResourcefulData;
+use App\Traits\HasLifecycleState;
 use App\Traits\InvalidatesProfitCache;
 use App\Traits\Multitenantable;
 use Illuminate\Database\Eloquent\Builder;
@@ -71,7 +72,7 @@ use Stancl\Tenancy\Database\Concerns\BelongsToTenant;
  */
 class Purchase extends BaseModel implements HasMedia, JsonResourceful
 {
-    use HasFactory, InteractsWithMedia, HasJsonResourcefulData, BelongsToTenant, Multitenantable, InvalidatesProfitCache;
+    use HasFactory, InteractsWithMedia, HasJsonResourcefulData, BelongsToTenant, Multitenantable, InvalidatesProfitCache, HasLifecycleState;
 
     protected $table = 'purchases';
 
@@ -208,6 +209,10 @@ class Purchase extends BaseModel implements HasMedia, JsonResourceful
             'reference_code' => $this->reference_code,
             'created_at' => $this->created_at,
             'status' => $this->status,
+            'lifecycle_state' => $this->lifecycle_state ?? 'posted',
+            'voided_at' => $this->voided_at ?? null,
+            'reversed_at' => $this->reversed_at ?? null,
+            'lifecycle_reason' => $this->lifecycle_reason ?? null,
             'purchase_items' => $this->purchaseItems,
             'is_return' => $this->is_return,
         ];

@@ -19,6 +19,24 @@ class AppServiceProvider extends ServiceProvider
         if ($this->app->isLocal() && class_exists(\Barryvdh\LaravelIdeHelper\IdeHelperServiceProvider::class)) {
             $this->app->register(\Barryvdh\LaravelIdeHelper\IdeHelperServiceProvider::class);
         }
+
+        $this->app->singleton(\App\Services\Lifecycle\LifecycleOrchestratorService::class, function ($app) {
+            return new \App\Services\Lifecycle\LifecycleOrchestratorService(
+                $app->make(\App\Services\Lifecycle\DependencyInspectorService::class),
+                $app->make(\App\Services\Lifecycle\LifecycleAuditService::class),
+                $app->make(\App\Services\Lifecycle\ApprovalWorkflowService::class),
+                $app->make(\App\Services\PlanFeatureService::class),
+                [
+                    $app->make(\App\Services\Lifecycle\Handlers\CatalogLifecycleHandler::class),
+                    $app->make(\App\Services\Lifecycle\Handlers\PartyLifecycleHandler::class),
+                    $app->make(\App\Services\Lifecycle\Handlers\AccessAndTenantLifecycleHandler::class),
+                    $app->make(\App\Services\Lifecycle\Handlers\InventoryLifecycleHandler::class),
+                    $app->make(\App\Services\Lifecycle\Handlers\SaleLifecycleHandler::class),
+                    $app->make(\App\Services\Lifecycle\Handlers\PurchaseLifecycleHandler::class),
+                    $app->make(\App\Services\Lifecycle\Handlers\FinanceLifecycleHandler::class),
+                ]
+            );
+        });
     }
 
     /**

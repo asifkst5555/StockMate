@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Traits\Archivable;
 use App\Traits\HasJsonResourcefulData;
 use App\Traits\Multitenantable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -49,7 +50,7 @@ use Stancl\Tenancy\Database\Concerns\BelongsToTenant;
  */
 class Customer extends BaseModel
 {
-    use HasFactory, HasJsonResourcefulData, BelongsToTenant, Multitenantable;
+    use HasFactory, HasJsonResourcefulData, BelongsToTenant, Multitenantable, Archivable;
 
     protected $table = 'customers';
 
@@ -64,6 +65,15 @@ class Customer extends BaseModel
         'city',
         'address',
         'dob',
+        'is_active',
+        'archived_at',
+        'archived_by',
+        'archive_reason',
+    ];
+
+    protected $casts = [
+        'is_active' => 'boolean',
+        'archived_at' => 'datetime',
     ];
 
     public static function rules(?int $storeId = null): array
@@ -103,6 +113,9 @@ class Customer extends BaseModel
             'city' => $this->city,
             'address' => $this->address,
             'dob' => $this->dob,
+            'is_active' => $this->is_active ?? true,
+            'archived_at' => $this->archived_at,
+            'archive_reason' => $this->archive_reason ?? null,
             'created_at' => $this->created_at,
         ];
 

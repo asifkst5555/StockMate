@@ -116,10 +116,18 @@ class InventoryCostingService
             return $this->buildMasterFallbackResult($quantity, $masterCost);
         }
 
-        $layers = InventoryCostLayer::withoutGlobalScope('tenant')
+        $layersQuery = InventoryCostLayer::withoutGlobalScope('tenant')
             ->where('warehouse_id', $warehouseId)
             ->where('product_id', $productId)
-            ->where('quantity_remaining', '>', 0)
+            ->where('quantity_remaining', '>', 0);
+
+        if (Schema::hasColumn('inventory_cost_layers', 'status')) {
+            $layersQuery->where(function ($q) {
+                $q->where('status', '!=', 'reversed')->orWhereNull('status');
+            });
+        }
+
+        $layers = $layersQuery
             ->orderByRaw('COALESCE(received_at, created_at) ASC')
             ->orderBy('id')
             ->lockForUpdate()
@@ -459,6 +467,56 @@ class InventoryCostingService
         }
 
         $deleteQuery->delete();
+
+        foreach ($affectedProductIds as $productId) {
+            $this->syncProductMasterCost($productId);
+        }
+    }
+
+    /**
+     * Mark cost layers created by a reversed source transaction as reversed instead of hard-deleting them,
+     * preserving historical batch auditability while zeroing remaining quantity.
+     */
+    public function markSourceLayersReversed(string $sourceType, int $sourceId, ?int $sourceItemId = null): void
+    {
+        if (! $this->hasLayerTable()) {
+            return;
+        }
+
+        if (! Schema::hasColumn('inventory_cost_layers', 'status')) {
+            $this->reverseSourceLayers($sourceType, $sourceId, $sourceItemId);
+
+            return;
+        }
+
+        $query = InventoryCostLayer::withoutGlobalScope('tenant')
+            ->where('source_type', $sourceType)
+            ->where('source_id', $sourceId);
+
+        if ($sourceItemId !== null) {
+            $query->where('source_item_id', $sourceItemId);
+        }
+
+        $layers = $query->lockForUpdate()->get();
+        if ($layers->isEmpty()) {
+            return;
+        }
+
+        $affectedProductIds = $layers->pluck('product_id')->map(fn ($id) => (int) $id)->unique()->all();
+
+        $updateQuery = InventoryCostLayer::withoutGlobalScope('tenant')
+            ->where('source_type', $sourceType)
+            ->where('source_id', $sourceId);
+
+        if ($sourceItemId !== null) {
+            $updateQuery->where('source_item_id', $sourceItemId);
+        }
+
+        $updates = ['quantity_remaining' => 0.0, 'status' => 'reversed'];
+        if (Schema::hasColumn('inventory_cost_layers', 'reversed_at')) {
+            $updates['reversed_at'] = now();
+        }
+        $updateQuery->update($updates);
 
         foreach ($affectedProductIds as $productId) {
             $this->syncProductMasterCost($productId);

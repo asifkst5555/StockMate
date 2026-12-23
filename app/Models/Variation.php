@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Traits\Archivable;
 use App\Traits\HasJsonResourcefulData;
 use App\Traits\Multitenantable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -28,13 +29,22 @@ use Stancl\Tenancy\Database\Concerns\BelongsToTenant;
  */
 class Variation extends BaseModel
 {
-    use HasFactory, HasJsonResourcefulData, BelongsToTenant, Multitenantable;
+    use HasFactory, HasJsonResourcefulData, BelongsToTenant, Multitenantable, Archivable;
 
     const JSON_API_TYPE = 'variations';
 
     protected $fillable = [
         'tenant_id',
         'name',
+        'is_active',
+        'archived_at',
+        'archived_by',
+        'archive_reason',
+    ];
+
+    protected $casts = [
+        'is_active' => 'boolean',
+        'archived_at' => 'datetime',
     ];
 
     public function prepareLinks(): array
@@ -58,6 +68,8 @@ class Variation extends BaseModel
         $fields = [
             'id' => $this->id,
             'name' => $this->name,
+            'is_active' => $this->is_active ?? true,
+            'archived_at' => $this->archived_at,
             'variation_types' => $variation_types ?? [],
         ];
 

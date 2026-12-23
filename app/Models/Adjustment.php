@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Contracts\JsonResourceful;
 use App\Traits\HasJsonResourcefulData;
+use App\Traits\HasLifecycleState;
 use App\Traits\InvalidatesProfitCache;
 use App\Traits\Multitenantable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -48,7 +49,7 @@ use Stancl\Tenancy\Database\Concerns\BelongsToTenant;
  */
 class Adjustment extends BaseModel implements HasMedia, JsonResourceful
 {
-    use HasFactory, InteractsWithMedia, HasJsonResourcefulData, BelongsToTenant, Multitenantable, InvalidatesProfitCache;
+    use HasFactory, InteractsWithMedia, HasJsonResourcefulData, BelongsToTenant, Multitenantable, InvalidatesProfitCache, HasLifecycleState;
 
     protected $table = 'adjustments';
 
@@ -87,6 +88,9 @@ class Adjustment extends BaseModel implements HasMedia, JsonResourceful
             'warehouse_id' => $this->warehouse_id,
             'warehouse_name' => $this->warehouse->name,
             'total_products' => $this->total_products,
+            'lifecycle_state' => $this->lifecycle_state ?? 'posted',
+            'reversed_at' => $this->reversed_at ?? null,
+            'lifecycle_reason' => $this->lifecycle_reason ?? null,
             'created_at' => $this->created_at,
             'adjustment_items' => $this->adjustmentItems,
         ];

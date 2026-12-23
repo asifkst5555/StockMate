@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Contracts\JsonResourceful;
 use App\Traits\HasJsonResourcefulData;
+use App\Traits\HasLifecycleState;
 use App\Traits\Multitenantable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -64,7 +65,7 @@ use Stancl\Tenancy\Database\Concerns\BelongsToTenant;
  */
 class Quotation extends BaseModel implements JsonResourceful
 {
-    use HasFactory, HasJsonResourcefulData, BelongsToTenant, Multitenantable;
+    use HasFactory, HasJsonResourcefulData, BelongsToTenant, Multitenantable, HasLifecycleState;
 
     public const JSON_API_TYPE = 'quotations';
 
@@ -153,6 +154,9 @@ class Quotation extends BaseModel implements JsonResourceful
             'paid_amount' => $this->paid_amount,
             'note' => $this->note,
             'status' => $this->status,
+            'lifecycle_state' => $this->lifecycle_state ?? 'posted',
+            'voided_at' => $this->voided_at ?? null,
+            'lifecycle_reason' => $this->lifecycle_reason ?? null,
             'is_sale_created' => $this->is_sale_created,
             'reference_code' => $this->reference_code,
             'quotation_items' => $this->quotationItems,

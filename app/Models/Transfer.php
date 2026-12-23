@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Contracts\JsonResourceful;
 use App\Traits\HasJsonResourcefulData;
+use App\Traits\HasLifecycleState;
 use App\Traits\InvalidatesProfitCache;
 use App\Traits\Multitenantable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -62,7 +63,7 @@ use Stancl\Tenancy\Database\Concerns\BelongsToTenant;
  */
 class Transfer extends BaseModel implements HasMedia, JsonResourceful
 {
-    use HasFactory, InteractsWithMedia, HasJsonResourcefulData, BelongsToTenant, Multitenantable, InvalidatesProfitCache;
+    use HasFactory, InteractsWithMedia, HasJsonResourcefulData, BelongsToTenant, Multitenantable, InvalidatesProfitCache, HasLifecycleState;
 
     protected $table = 'transfers';
 
@@ -143,6 +144,10 @@ class Transfer extends BaseModel implements HasMedia, JsonResourceful
             'grand_total' => $this->grand_total,
             'note' => $this->note,
             'status' => $this->status,
+            'lifecycle_state' => $this->lifecycle_state ?? 'posted',
+            'voided_at' => $this->voided_at ?? null,
+            'reversed_at' => $this->reversed_at ?? null,
+            'lifecycle_reason' => $this->lifecycle_reason ?? null,
             'reference_code' => $this->reference_code,
             'transfer_items' => $this->transferItems,
             'from_warehouse' => $this->fromWarehouse,

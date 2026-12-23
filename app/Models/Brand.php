@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Contracts\JsonResourceful;
+use App\Traits\Archivable;
 use App\Traits\HasJsonResourcefulData;
 use App\Traits\Multitenantable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -41,7 +42,7 @@ use Stancl\Tenancy\Database\Concerns\BelongsToTenant;
  */
 class Brand extends BaseModel implements HasMedia, JsonResourceful
 {
-    use HasFactory, InteractsWithMedia, HasJsonResourcefulData, BelongsToTenant, Multitenantable;
+    use HasFactory, InteractsWithMedia, HasJsonResourcefulData, BelongsToTenant, Multitenantable, Archivable;
 
     protected $table = 'brands';
 
@@ -51,6 +52,15 @@ class Brand extends BaseModel implements HasMedia, JsonResourceful
         'tenant_id',
         'name',
         'description',
+        'is_active',
+        'archived_at',
+        'archived_by',
+        'archive_reason',
+    ];
+
+    protected $casts = [
+        'is_active' => 'boolean',
+        'archived_at' => 'datetime',
     ];
 
     public const PATH = 'brand_image';
@@ -90,6 +100,8 @@ class Brand extends BaseModel implements HasMedia, JsonResourceful
             'description' => $this->description,
             'image' => $this->image_url,
             'product_count' => $this->products_count,
+            'is_active' => $this->is_active ?? true,
+            'archived_at' => $this->archived_at,
         ];
 
         return $fields;

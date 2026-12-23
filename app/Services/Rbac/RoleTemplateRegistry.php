@@ -99,6 +99,14 @@ class RoleTemplateRegistry
                     'view_warehouse_valuation_reports',
                     'view_customer_supplier_reports',
                     'export_custom_reports',
+                    'archive_products', 'restore_products',
+                    'archive_customers', 'restore_customers',
+                    'archive_suppliers', 'restore_suppliers',
+                    'archive_master_data', 'restore_master_data',
+                    'void_sales', 'reverse_sales',
+                    'void_purchases', 'reverse_purchases',
+                    'reverse_inventory_transactions', 'manage_stock_adjustments',
+                    'reverse_expenses', 'approve_sensitive_operations', 'view_lifecycle_audit',
                 ],
             ],
             self::PRESET_MANAGER => [
@@ -129,6 +137,14 @@ class RoleTemplateRegistry
                     'create_expenses', 'view_expenses',
                     'view_operational_reports',
                     'view_sales_reports',
+                    'archive_products', 'restore_products',
+                    'archive_customers', 'restore_customers',
+                    'archive_suppliers', 'restore_suppliers',
+                    'archive_master_data', 'restore_master_data',
+                    'void_sales', 'reverse_sales',
+                    'void_purchases', 'reverse_purchases',
+                    'reverse_inventory_transactions', 'manage_stock_adjustments',
+                    'reverse_expenses', 'view_lifecycle_audit',
                 ],
             ],
             self::PRESET_POS_OPERATOR => [
@@ -171,6 +187,8 @@ class RoleTemplateRegistry
                     'create_purchase', 'view_purchase',
                     'create_purchase_return', 'view_purchase_return',
                     'view_operational_reports',
+                    'archive_products',
+                    'manage_stock_adjustments',
                 ],
             ],
             self::PRESET_ACCOUNTANT => [
@@ -202,6 +220,8 @@ class RoleTemplateRegistry
                     'view_warehouse_valuation_reports',
                     'view_customer_supplier_reports',
                     'export_custom_reports',
+                    'reverse_expenses',
+                    'view_lifecycle_audit',
                 ],
             ],
         ];
@@ -233,6 +253,17 @@ class RoleTemplateRegistry
      */
     public static function categorizePermission(string $permissionName): string
     {
+        if (
+            str_starts_with($permissionName, 'archive_')
+            || str_starts_with($permissionName, 'restore_')
+            || str_starts_with($permissionName, 'void_')
+            || str_starts_with($permissionName, 'reverse_')
+            || $permissionName === 'approve_sensitive_operations'
+            || $permissionName === 'view_lifecycle_audit'
+            || $permissionName === 'manage_stock_adjustments'
+        ) {
+            return 'Data Lifecycle & Approvals';
+        }
         if (str_contains($permissionName, 'report') || str_starts_with($permissionName, 'export_custom_')) {
             return 'Reports & Analytics';
         }
@@ -293,6 +324,7 @@ class RoleTemplateRegistry
             'Sales, POS & Customers',
             'Expenses & Finance',
             'Reports & Analytics',
+            'Data Lifecycle & Approvals',
             'Administration & Settings',
         ];
 

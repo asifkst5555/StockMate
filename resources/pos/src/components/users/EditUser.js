@@ -28,7 +28,7 @@ const EditUser = (props) => {
         role_id: user.attributes.role?.id
             ? {
                   value: user.attributes.role.id,
-                  label: user.attributes.role.name,
+                  label: user.attributes.role.display_name || user.attributes.role.name,
               }
             : "",
         id: user.id

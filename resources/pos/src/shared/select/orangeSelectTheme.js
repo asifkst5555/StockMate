@@ -68,6 +68,13 @@ export const createOrangeSelectStyles = (customStyles = {}) => ({
         };
         return customStyles.menuList ? customStyles.menuList(base, state) : base;
     },
+    menuPortal: (provided, state) => {
+        const base = {
+            ...provided,
+            zIndex: 1090,
+        };
+        return customStyles.menuPortal ? customStyles.menuPortal(base, state) : base;
+    },
     option: (provided, state) => {
         const base = {
             ...provided,

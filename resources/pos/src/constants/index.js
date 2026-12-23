@@ -858,6 +858,21 @@ export const Permissions = {
     VIEW_QUOTATIONS: "view_quotations",
     EDIT_QUOTATIONS: "edit_quotations",
     DELETE_QUOTATIONS: "delete_quotations",
+    VIEW_DASHBOARD: "view_dashboard",
+    VIEW_POS_SCREEN: "view_pos_screen",
+    EDIT_SETTING: "edit_setting",
+    EDIT_EMAIL_TEMPLATES: "edit_email_templates",
+    EDIT_SMS_TEMPLATES: "edit_sms_templates",
+    EDIT_SMS_APIS: "edit_sms_apis",
+    EDIT_REPORTS: "edit_reports",
+    VIEW_OPERATIONAL_REPORTS: "view_operational_reports",
+    VIEW_SALES_REPORTS: "view_sales_reports",
+    VIEW_PROFIT_LOSS_REPORTS: "view_profit_loss_reports",
+    VIEW_COST_MARGIN_REPORTS: "view_cost_margin_reports",
+    VIEW_STOCK_VALUATION_REPORTS: "view_stock_valuation_reports",
+    VIEW_WAREHOUSE_VALUATION_REPORTS: "view_warehouse_valuation_reports",
+    VIEW_CUSTOMER_SUPPLIER_REPORTS: "view_customer_supplier_reports",
+    EXPORT_CUSTOM_REPORTS: "export_custom_reports",
 };
 
 //POS Screen Constants

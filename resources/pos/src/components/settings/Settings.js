@@ -357,8 +357,7 @@ const Settings = (props) => {
                             {activeStore && (
                                 <button
                                     type="button"
-                                    className="btn text-white fw-semibold"
-                                    style={{ backgroundColor: "#F97316" }}
+                                    className="btn btn-primary fw-semibold"
                                     onClick={() => setShowStoreProfileModal(true)}
                                 >
                                     <FontAwesomeIcon icon={faPenToSquare} className="me-2" />
@@ -449,8 +448,7 @@ const Settings = (props) => {
                             <div className="col-12 pt-2">
                                 <button
                                     disabled={disable}
-                                    className="btn text-white"
-                                    style={{ backgroundColor: "#F97316" }}
+                                    className="btn btn-primary px-4"
                                     type="submit"
                                 >
                                     {getFormattedMessage("globally.save-btn")}

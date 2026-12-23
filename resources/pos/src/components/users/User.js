@@ -47,7 +47,9 @@ const User = (props) => {
                 phone: user.attributes.phone,
                 password: user.attributes.password,
                 confirm_password: user.attributes.confirm_password,
-                role_name: user.attributes.role?.name || null,
+                role_name: user.attributes.role?.display_name || user.attributes.role?.name || null,
+                role_is_preset: Boolean(user.attributes.role?.is_system_preset),
+                role_is_customized: Boolean(user.attributes.role?.is_customized),
                 id: user.id,
                 status: user.attributes.status,
                 stores: user?.attributes?.stores,
@@ -158,7 +160,26 @@ const User = (props) => {
             sortable: false,
             cell: (row) =>
                 row.role_name ? (
-                    <span>{row.role_name}</span>
+                    <div className="d-flex align-items-center gap-2 flex-wrap">
+                        <span className="fw-medium text-dark">{row.role_name}</span>
+                        {row.role_is_preset ? (
+                            <span className="badge bg-light text-secondary border" style={{ fontSize: "10px" }}>
+                                Template
+                            </span>
+                        ) : row.role_is_customized ? (
+                            <span
+                                className="badge"
+                                style={{
+                                    backgroundColor: "#FFF7ED",
+                                    color: "#C2410C",
+                                    border: "1px solid #FED7AA",
+                                    fontSize: "10px",
+                                }}
+                            >
+                                Customized
+                            </span>
+                        ) : null}
+                    </div>
                 ) : (
                     <span className="badge bg-light-warning text-warning">
                         No Role Assigned

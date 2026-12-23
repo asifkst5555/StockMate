@@ -6,6 +6,7 @@ import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faAngleDown, faPlusSquare, faStore } from "@fortawesome/free-solid-svg-icons";
 import { useSelector } from "react-redux";
 import { Permissions, ROLES } from "../../constants";
+import { hasPermissionAccess } from "../../config/asideConfig";
 import { useResponsiveLimit } from "../../utils/useResponsiveLimit";
 import StoreForm from "../store/StoreForm";
 import CreateGlobalStoreModal from "../store/CreateGlobalStoreModal";
@@ -26,6 +27,31 @@ const AsideTopSubMenuItem = (props) => {
         !allConfigData?.is_unlimited_stores &&
         allConfigData?.no_of_stores !== -1 &&
         (stores?.length || 0) >= (allConfigData?.no_of_stores || 0);
+    const canCreateSale =
+        hasPermissionAccess([Permissions.CREATE_SALES, Permissions.MANAGE_SALE], config) &&
+        allConfigData?.entitlements?.pos_management !== false;
+    const canCreatePurchase =
+        hasPermissionAccess([Permissions.CREATE_PURCHASES, Permissions.MANAGE_PURCHASE], config) &&
+        allConfigData?.entitlements?.inventory_management !== false;
+    const canCreateCustomer =
+        hasPermissionAccess([Permissions.CREATE_CUSTOMERS, Permissions.MANAGE_CUSTOMERS], config) &&
+        allConfigData?.entitlements?.pos_management !== false;
+    const canCreateProduct =
+        hasPermissionAccess([Permissions.CREATE_PRODUCTS, Permissions.MANAGE_PRODUCTS], config) &&
+        allConfigData?.entitlements?.inventory_management !== false;
+    const canCreateSupplier =
+        hasPermissionAccess([Permissions.CREATE_SUPPLIERS, Permissions.MANAGE_SUPPLIERS], config) &&
+        allConfigData?.entitlements?.inventory_management !== false;
+    const canCreateExpense =
+        hasPermissionAccess([Permissions.CREATE_EXPENSES, Permissions.MANAGE_EXPENSES], config);
+    const hasAnyQuickCreate =
+        canStoreAdminCreateStore ||
+        canCreateSale ||
+        canCreatePurchase ||
+        canCreateCustomer ||
+        canCreateProduct ||
+        canCreateSupplier ||
+        canCreateExpense;
     const { limit, lessThanLimit } = useResponsiveLimit();        
     const allowedMobilePaths = [
         "/admin/front-cms"
@@ -165,7 +191,7 @@ const AsideTopSubMenuItem = (props) => {
                                 </Dropdown.Item>
                             </Dropdown.Menu>
                         </Dropdown>
-                    ) : (canStoreAdminCreateStore || config?.includes(Permissions.MANAGE_SALE) || config?.includes(Permissions.MANAGE_PURCHASE) || config?.includes(Permissions.MANAGE_CUSTOMERS) || config?.includes(Permissions.MANAGE_PRODUCTS) || config?.includes(Permissions.MANAGE_SUPPLIERS) || config?.includes(Permissions.MANAGE_EXPENSES)) ? (
+                    ) : hasAnyQuickCreate ? (
                         <Dropdown className="d-flex align-items-stretch me-3 report_dropdown">
                             <Dropdown.Toggle
                                 className="hide-arrow bg-transparent border-0 p-0 d-flex align-items-center"
@@ -192,7 +218,7 @@ const AsideTopSubMenuItem = (props) => {
                                         </span>
                                     </Dropdown.Item>
                                 )}
-                                {config?.includes(Permissions.MANAGE_SALE) && (
+                                {canCreateSale && (
                                     <Dropdown.Item className="py-0 fs-4">
                                         <Link
                                             to={"/user/sales/create"}
@@ -209,7 +235,7 @@ const AsideTopSubMenuItem = (props) => {
                                         </Link>
                                     </Dropdown.Item>
                                 )}
-                                {config?.includes(Permissions.MANAGE_PURCHASE) && (
+                                {canCreatePurchase && (
                                     <Dropdown.Item className="py-0 fs-6">
                                         <Link
                                             to={"/user/purchases/create"}
@@ -228,7 +254,7 @@ const AsideTopSubMenuItem = (props) => {
                                         </Link>
                                     </Dropdown.Item>
                                 )}
-                                {config?.includes(Permissions.MANAGE_CUSTOMERS) && (
+                                {canCreateCustomer && (
                                     <Dropdown.Item className="py-0 fs-6">
                                         <Link
                                             to={"/user/customers/create"}
@@ -247,7 +273,7 @@ const AsideTopSubMenuItem = (props) => {
                                         </Link>
                                     </Dropdown.Item>
                                 )}
-                                {config?.includes(Permissions.MANAGE_SUPPLIERS) && (
+                                {canCreateSupplier && (
                                     <Dropdown.Item className="py-0 fs-6">
                                         <Link
                                             to={"/user/suppliers/create"}
@@ -266,7 +292,7 @@ const AsideTopSubMenuItem = (props) => {
                                         </Link>
                                     </Dropdown.Item>
                                 )}
-                                {config?.includes(Permissions.MANAGE_PRODUCTS) && (
+                                {canCreateProduct && (
                                     <Dropdown.Item className="py-0 fs-6">
                                         <Link
                                             to={"/user/products/create"}
@@ -285,7 +311,7 @@ const AsideTopSubMenuItem = (props) => {
                                         </Link>
                                     </Dropdown.Item>
                                 )}
-                                {config?.includes(Permissions.MANAGE_EXPENSES) && (
+                                {canCreateExpense && (
                                     <Dropdown.Item className="py-0 fs-6">
                                         <Link
                                             to={"/user/expenses/create"}

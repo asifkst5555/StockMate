@@ -1,13 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import MasterLayout from '../MasterLayout';
-import HeaderTitle from '../header/HeaderTitle';
 import { getFormattedMessage, placeholderText } from '../../shared/sharedMethod';
 import TabTitle from '../../shared/tab-title/TabTitle';
 import { useDispatch, useSelector } from 'react-redux';
 import { Link, useInRouterContext } from 'react-router-dom';
 import { editPosSetting, fetchPosSetting } from '../../store/action/posSettingAction';
 import { Modal, OverlayTrigger, Tooltip } from 'react-bootstrap';
-import { faQuestionCircle } from '@fortawesome/free-solid-svg-icons';
+import { faQuestionCircle, faSort, faTableColumns } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
     ALLOWED_GRID_COLUMNS,
@@ -326,27 +325,43 @@ const PosSetting = () => {
     return (
         <MasterLayout>
             <TabTitle title={placeholderText('pos.settings.title')} />
-            <HeaderTitle title={getFormattedMessage('pos.settings.title')} />
+            <div className="sm-settings-page">
+                <div className="sm-settings-header">
+                    <div className="sm-settings-header__left">
+                        <div className="sm-settings-header__icon">
+                            <FontAwesomeIcon icon={faTableColumns} />
+                        </div>
+                        <div>
+                            <h1 className="sm-settings-header__title">
+                                {getFormattedMessage('pos.settings.title')}
+                            </h1>
+                            <p className="sm-settings-header__subtitle">
+                                Manage POS warehouse availability, product grid layout, visible card fields, and audio feedback.
+                            </p>
+                        </div>
+                    </div>
+                    <div className="sm-settings-header__actions">
+                        {inRouter ? (
+                            <Link
+                                to="/user/pos-display-order"
+                                className="btn btn-outline-primary btn-sm"
+                            >
+                                <FontAwesomeIcon icon={faSort} className="me-1" />
+                                Manage POS Display Order
+                            </Link>
+                        ) : (
+                            <a
+                                href="/user/pos-display-order"
+                                className="btn btn-outline-primary btn-sm"
+                            >
+                                <FontAwesomeIcon icon={faSort} className="me-1" />
+                                Manage POS Display Order
+                            </a>
+                        )}
+                    </div>
+                </div>
 
-            <div className="d-flex justify-content-end mb-3">
-                {inRouter ? (
-                    <Link
-                        to="/user/pos-display-order"
-                        className="btn btn-outline-primary btn-sm"
-                    >
-                        Manage POS Display Order
-                    </Link>
-                ) : (
-                    <a
-                        href="/user/pos-display-order"
-                        className="btn btn-outline-primary btn-sm"
-                    >
-                        Manage POS Display Order
-                    </a>
-                )}
-            </div>
-
-            <form onSubmit={onEdit} className="pos-settings-page" noValidate>
+                <form onSubmit={onEdit} className="pos-settings-page" noValidate>
                 {saveError && (
                     <div className="alert alert-danger mb-0" role="alert">
                         {saveError}
@@ -719,6 +734,7 @@ const PosSetting = () => {
                     </button>
                 </Modal.Footer>
             </Modal>
+            </div>
         </MasterLayout>
     );
 };

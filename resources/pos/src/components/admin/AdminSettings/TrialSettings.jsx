@@ -224,40 +224,40 @@ const TrialSettings = () => {
     return (
         <MasterLayout>
             <TabTitle title="Trial Settings" />
-            <div className="card">
-                <div className="card-body">
-                    <div className="row">
-                        <div className="w-100 d-md-flex">
-                            <div>
-                                <SettingSidebar />
-                            </div>
-                            <div className="w-100">
-                                <div className="d-flex align-items-center justify-content-between pb-4 border-bottom mb-4">
-                                    <div>
-                                        <h3 className="mb-1 text-dark fw-bold">
-                                            <FontAwesomeIcon icon={faClock} className="text-primary me-2" />
-                                            SaaS Trial Management Settings
-                                        </h3>
-                                        <p className="text-muted fs-7 mb-0">
-                                            Configure global policies for customer self-service trials, administrator manual assignments, duration presets, and anti-abuse enforcement.
-                                        </p>
-                                    </div>
-                                    <div className="d-flex gap-2">
-                                        <Button
-                                            variant="secondary"
-                                            size="sm"
-                                            onClick={handleReset}
-                                            disabled={!isDirty() || saving || loading}
-                                        >
-                                            <FontAwesomeIcon icon={faRotateRight} className="me-1" />
-                                            Reset
-                                        </Button>
-                                        <Button
-                                            variant="primary"
-                                            size="sm"
-                                            onClick={handlePreSubmit}
-                                            disabled={!isDirty() || saving || loading}
-                                        >
+            <div className="sm-settings-page">
+                <div className="sm-settings-card">
+                    <div className="sm-settings-card__body">
+                        <div className="sm-admin-settings-layout">
+                            <SettingSidebar />
+                            <div className="flex-grow-1 min-w-0">
+                                    <div className="d-flex flex-wrap align-items-center justify-content-between gap-3 pb-4 border-bottom mb-4">
+                                        <div>
+                                            <h3 className="mb-1 text-dark fw-bold">
+                                                <FontAwesomeIcon icon={faClock} className="text-primary me-2" />
+                                                SaaS Trial Management Settings
+                                            </h3>
+                                            <p className="text-muted fs-7 mb-0">
+                                                Configure global policies for customer self-service trials, administrator manual assignments, duration presets, and anti-abuse enforcement.
+                                            </p>
+                                        </div>
+                                        <div className="d-flex gap-2 flex-shrink-0">
+                                            <Button
+                                                variant="secondary"
+                                                size="sm"
+                                                className="text-nowrap"
+                                                onClick={handleReset}
+                                                disabled={!isDirty() || saving || loading}
+                                            >
+                                                <FontAwesomeIcon icon={faRotateRight} className="me-1" />
+                                                Reset
+                                            </Button>
+                                            <Button
+                                                variant="primary"
+                                                size="sm"
+                                                className="text-nowrap"
+                                                onClick={handlePreSubmit}
+                                                disabled={!isDirty() || saving || loading}
+                                            >
                                             {saving ? (
                                                 <>
                                                     <Spinner animation="border" size="sm" className="me-1" />

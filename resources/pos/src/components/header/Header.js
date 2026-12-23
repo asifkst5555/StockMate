@@ -181,7 +181,9 @@ const Header = (props) => {
                             <span className="sm-header-time-text">{formatTime(currentTime)}</span>
                         </li>
                         <li className="sm-header-pos-item">
-                            {loginUser?.roles != ROLES.SUPER_ADMIN && newRoutes.map((route) => route.permission).filter(routeName => routeName === 'manage_pos_screen')[0] === 'manage_pos_screen'
+                            {loginUser?.roles != ROLES.SUPER_ADMIN &&
+                            Array.isArray(newRoutes) &&
+                            newRoutes.some((route) => route.to === '/user/pos')
                                 ?
                                 allConfigData?.open_register === true
                                     ?

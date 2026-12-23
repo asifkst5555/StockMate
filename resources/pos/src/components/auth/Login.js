@@ -9,6 +9,7 @@ import {
 } from "../../store/action/authAction";
 import TabTitle from "../../shared/tab-title/TabTitle";
 import { ROLES } from "../../constants";
+import { resolveDefaultWorkspacePath } from "../../config/asideConfig";
 import {
     getFormattedMessage,
     placeholderText,
@@ -49,17 +50,9 @@ const Login = () => {
         dispatch(fetchFrontCms());
         dispatch(fetchLanguages());
         if (token) {
-            if (loginUser?.roles === ROLES.SUPER_ADMIN) {
-                navigate("/admin/dashboard");
-            } else if (loginUser?.has_role === false || allConfigData?.has_role === false) {
-                navigate("/user/access-pending");
-            } else if (Array.isArray(config) && config.includes("manage_dashboard")) {
-                navigate("/user/dashboard");
-            } else if (Array.isArray(config) && config.length > 0) {
-                navigate("/user/access-pending");
-            } else {
-                navigate("/user/access-pending");
-            }
+            navigate(
+                resolveDefaultWorkspacePath(config, allConfigData, loginUser)
+            );
         }
     }, []);
 

@@ -1,5 +1,5 @@
 import React from "react";
-import { placeholderText } from "../../../shared/sharedMethod";
+import { getFormattedMessage, placeholderText } from "../../../shared/sharedMethod";
 import TabTitle from '../../../shared/tab-title/TabTitle';
 import MasterLayout from "../../MasterLayout";
 import SettingSidebar from "./SettingSidebar";
@@ -9,14 +9,24 @@ const Settings = () => {
     return (
         <MasterLayout>
             <TabTitle title={placeholderText("settings.system-settings.title")} />
-            <div className="card">
-                <div className="card-body">
-                    <div className="d-flex flex-column flex-md-row">
-                        <div className="flex-shrink-0 pe-md-3 mb-3 mb-md-0">
-                            <SettingSidebar/>
+            <div className="sm-settings-page">
+                <div className="sm-settings-card">
+                    <div className="sm-settings-card__header">
+                        <div>
+                            <h1 className="sm-settings-header__title">
+                                {getFormattedMessage("settings.system-settings.title") || "Platform Settings"}
+                            </h1>
+                            <p className="sm-settings-header__subtitle">
+                                Manage platform branding, global currencies, country defaults, email security, and cache controls.
+                            </p>
                         </div>
-                        <div className="flex-grow-1">
-                            <SystemSettings />
+                    </div>
+                    <div className="sm-settings-card__body">
+                        <div className="sm-admin-settings-layout">
+                            <SettingSidebar />
+                            <div className="flex-grow-1 min-w-0">
+                                <SystemSettings />
+                            </div>
                         </div>
                     </div>
                 </div>

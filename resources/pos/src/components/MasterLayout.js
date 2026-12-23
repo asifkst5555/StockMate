@@ -10,7 +10,7 @@ import ReportsSecondaryNav from "./navigation/ReportsSecondaryNav";
 import SettingsSecondaryNav from "./navigation/SettingsSecondaryNav";
 import { ROLES, Tokens, Permissions } from "../constants";
 import { getPermission } from "../shared/sharedMethod";
-import { adminMenu, prepareUserMenuRoutes } from "../config/asideConfig";
+import { adminMenu, hasPermissionAccess, prepareUserMenuRoutes } from "../config/asideConfig";
 import { environment } from "../config/environment";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faBars } from "@fortawesome/free-solid-svg-icons";
@@ -43,7 +43,21 @@ const MasterLayout = (props) => {
     const isReportRoute =
         loginUser.roles !== ROLES.SUPER_ADMIN &&
         (location.pathname.startsWith("/user/report") ||
-            location.pathname.includes("/report-"));
+            location.pathname.includes("/report-")) &&
+        hasPermissionAccess(
+            [
+                Permissions.VIEW_OPERATIONAL_REPORTS,
+                Permissions.VIEW_SALES_REPORTS,
+                Permissions.VIEW_PROFIT_LOSS_REPORTS,
+                Permissions.VIEW_COST_MARGIN_REPORTS,
+                Permissions.VIEW_STOCK_VALUATION_REPORTS,
+                Permissions.VIEW_WAREHOUSE_VALUATION_REPORTS,
+                Permissions.VIEW_CUSTOMER_SUPPLIER_REPORTS,
+                Permissions.EXPORT_CUSTOM_REPORTS,
+                Permissions.MANAGE_REPORTS,
+            ],
+            config || allConfigData?.permissions || []
+        );
 
     const canManageSettings =
         loginUser?.roles === ROLES.ADMIN ||
@@ -62,6 +76,16 @@ const MasterLayout = (props) => {
             location.pathname.startsWith("/user/dashboard-preferences") ||
             location.pathname.startsWith("/user/dashboard-customization"));
 
+    const hasLoadedConfig = Boolean(
+        allConfigData &&
+            typeof allConfigData === "object" &&
+            Object.keys(allConfigData).length > 0
+    );
+    const isAccountOwner =
+        hasLoadedConfig &&
+        loginUser?.roles === ROLES.ADMIN &&
+        !allConfigData?.is_sub_user &&
+        allConfigData?.is_account_owner !== false;
 
     useEffect(() => {
         if (!token) {
@@ -74,10 +98,10 @@ const MasterLayout = (props) => {
     }, [location.pathname]);
 
     useEffect(() => {
-        if (token && loginUser?.roles && loginUser.roles !== ROLES.SUPER_ADMIN && !portalSubscription) {
+        if (token && isAccountOwner && !portalSubscription) {
             fetchPortalSubscription();
         }
-    }, [token, loginUser?.roles]);
+    }, [token, isAccountOwner]);
 
     useEffect(() => {
         const onLifecycleSync = (event) => {

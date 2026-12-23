@@ -9,14 +9,14 @@ const AuthSettings = () => {
     return (
         <MasterLayout>
             <TabTitle title={placeholderText("auth-security.title")} />
-            <div className="card">
-                <div className="card-body">
-                    <div className="d-flex flex-column flex-md-row">
-                        <div className="flex-shrink-0 pe-md-3 mb-3 mb-md-0">
+            <div className="sm-settings-page">
+                <div className="sm-settings-card">
+                    <div className="sm-settings-card__body">
+                        <div className="sm-admin-settings-layout">
                             <SettingSidebar />
-                        </div>
-                        <div className="flex-grow-1">
-                            <AuthSecuritySettings />
+                            <div className="flex-grow-1 min-w-0">
+                                <AuthSecuritySettings />
+                            </div>
                         </div>
                     </div>
                 </div>

@@ -20,6 +20,7 @@ import {
 import MasterLayout from "../MasterLayout";
 import TabTitle from "../../shared/tab-title/TabTitle";
 import TopProgressBar from "../../shared/components/loaders/TopProgressBar";
+import ThemedSelect from "../../shared/select/ThemedSelect";
 import { Permissions } from "../../constants";
 import { getPermission } from "../../shared/sharedMethod";
 import {
@@ -162,6 +163,17 @@ const DashboardPreferences = () => {
     const previewRange = useMemo(
         () => resolvePresetDateRange(form.default_date_range, prefsState.serverToday),
         [form.default_date_range, prefsState.serverToday]
+    );
+
+    const warehouseSelectOptions = useMemo(
+        () => [
+            { value: "all", label: "All Warehouses (Permitted)" },
+            ...authorizedWarehouses.map((wh) => ({
+                value: String(wh.id),
+                label: wh.name,
+            })),
+        ],
+        [authorizedWarehouses]
     );
 
     const updateField = (key, value) => {
@@ -373,20 +385,19 @@ const DashboardPreferences = () => {
                                         <Form.Label className="fw-semibold small text-dark mb-1">
                                             Default Warehouse
                                         </Form.Label>
-                                        <Form.Select
-                                            value={form.default_warehouse_id}
-                                            onChange={(e) =>
-                                                updateField("default_warehouse_id", e.target.value)
-                                            }
-                                            data-testid="pref-default-warehouse-select"
-                                        >
-                                            <option value="all">All Warehouses (Permitted)</option>
-                                            {authorizedWarehouses.map((wh) => (
-                                                <option key={wh.id} value={String(wh.id)}>
-                                                    {wh.name}
-                                                </option>
-                                            ))}
-                                        </Form.Select>
+                                        <div data-testid="pref-default-warehouse-select">
+                                            <ThemedSelect
+                                                inputId="prefDefaultWarehouse"
+                                                ariaLabel="Default Warehouse"
+                                                value={String(form.default_warehouse_id || "all")}
+                                                options={warehouseSelectOptions}
+                                                isSearchable={warehouseSelectOptions.length > 6}
+                                                placeholder="Select default warehouse"
+                                                onChange={(val) =>
+                                                    updateField("default_warehouse_id", val || "all")
+                                                }
+                                            />
+                                        </div>
                                         <Form.Text className="text-muted">
                                             Scoped to warehouses you are authorized to access in this store.
                                         </Form.Text>
@@ -436,22 +447,22 @@ const DashboardPreferences = () => {
                                         <Form.Label className="fw-semibold small text-dark mb-1">
                                             Auto-Refresh Interval
                                         </Form.Label>
-                                        <Form.Select
-                                            value={form.auto_refresh_interval}
-                                            onChange={(e) =>
-                                                updateField(
-                                                    "auto_refresh_interval",
-                                                    Number(e.target.value)
-                                                )
-                                            }
-                                            data-testid="pref-auto-refresh-select"
-                                        >
-                                            {REFRESH_OPTIONS.map((opt) => (
-                                                <option key={opt.value} value={opt.value}>
-                                                    {opt.label}
-                                                </option>
-                                            ))}
-                                        </Form.Select>
+                                        <div data-testid="pref-auto-refresh-select">
+                                            <ThemedSelect
+                                                inputId="prefAutoRefresh"
+                                                ariaLabel="Auto-Refresh Interval"
+                                                value={Number(form.auto_refresh_interval)}
+                                                options={REFRESH_OPTIONS}
+                                                isSearchable={false}
+                                                placeholder="Select refresh interval"
+                                                onChange={(val) =>
+                                                    updateField(
+                                                        "auto_refresh_interval",
+                                                        Number(val ?? 0)
+                                                    )
+                                                }
+                                            />
+                                        </div>
                                         <Form.Text className="text-muted">
                                             Disabled by default. Pauses in background tabs and prevents overlapping requests.
                                         </Form.Text>

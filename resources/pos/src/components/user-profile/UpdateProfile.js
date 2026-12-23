@@ -3,6 +3,8 @@ import Form from "react-bootstrap/Form";
 import { useDispatch, useSelector } from "react-redux";
 import { Link, useNavigate } from "react-router-dom";
 import * as EmailValidator from "email-validator";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import { faFloppyDisk, faUserGear } from "@fortawesome/free-solid-svg-icons";
 import ImagePicker from "../../shared/image-picker/ImagePicker";
 import {
     updateProfile,
@@ -19,6 +21,7 @@ import {
 import user from "../../assets/images/avatar.png";
 import TopProgressBar from "../../shared/components/loaders/TopProgressBar";
 import PhoneInput from "react-phone-input-2";
+import "react-phone-input-2/lib/style.css";
 import PhoneNumber from "libphonenumber-js";
 import { ROLES } from "../../constants";
 
@@ -213,10 +216,26 @@ const UpdateProfile = () => {
         <MasterLayout>
             <TopProgressBar />
             <TabTitle title={placeholderText("update-profile.title")} />
-            <div className="card">
-                <div className="card-body">
-                    <Form>
-                        <div className="row">
+            <div className="sm-settings-page">
+                <div className="sm-settings-header">
+                    <div className="sm-settings-header__left">
+                        <div className="sm-settings-header__icon">
+                            <FontAwesomeIcon icon={faUserGear} />
+                        </div>
+                        <div>
+                            <h1 className="sm-settings-header__title">
+                                {getFormattedMessage("update-profile.title")}
+                            </h1>
+                            <p className="sm-settings-header__subtitle">
+                                Manage your personal account details, contact number, and profile avatar.
+                            </p>
+                        </div>
+                    </div>
+                </div>
+                <div className="sm-settings-card">
+                    <Form onSubmit={onEdit}>
+                        <div className="sm-settings-card__body">
+                            <div className="row g-3">
                             <div className="col-12">
                                 <div className="mb-4">
                                     <ImagePicker
@@ -320,8 +339,9 @@ const UpdateProfile = () => {
                                 <PhoneInput
                                     country={
                                         frontSetting.value
-                                            ?.default_country_code ?? "in"
+                                            ?.default_country_code || "bd"
                                     }
+                                    specialLabel=""
                                     placeholder={placeholderText(
                                         "globally.input.phone-number.placeholder.label"
                                     )}
@@ -349,32 +369,34 @@ const UpdateProfile = () => {
                                     {errors["phone"] ? errors["phone"] : null}
                                 </span>
                             </div>
-                            <div className="d-flex mt-5">
-                                {userProfile ? (
-                                    <button
-                                        type="submit"
-                                        onClick={(event) => onEdit(event)}
-                                        className="btn btn-primary me-3"
-                                        disabled={disabled}
-                                    >
-                                        {isSaving
-                                            ? "Saving..."
-                                            : placeholderText(
-                                                  "globally.save-btn"
-                                              )}
-                                    </button>
-                                ) : null}
-                                <Link
-                                    to={
-                                        isAdmin
-                                            ? "/admin/dashboard"
-                                            : "/user/dashboard"
-                                    }
-                                    className="btn btn-secondary me-3"
-                                >
-                                    {getFormattedMessage("globally.cancel-btn")}
-                                </Link>
                             </div>
+                        </div>
+                        <div className="sm-settings-card__footer justify-content-between">
+                            <Link
+                                to={
+                                    isAdmin
+                                        ? "/admin/dashboard"
+                                        : "/user/dashboard"
+                                }
+                                className="btn btn-outline-secondary"
+                            >
+                                {getFormattedMessage("globally.cancel-btn")}
+                            </Link>
+                            {userProfile ? (
+                                <button
+                                    type="submit"
+                                    onClick={(event) => onEdit(event)}
+                                    className="btn btn-primary px-4"
+                                    disabled={disabled}
+                                >
+                                    <FontAwesomeIcon icon={faFloppyDisk} className="me-2" />
+                                    {isSaving
+                                        ? "Saving..."
+                                        : placeholderText(
+                                              "globally.save-btn"
+                                          )}
+                                </button>
+                            ) : null}
                         </div>
                     </Form>
                 </div>

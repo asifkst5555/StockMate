@@ -54,7 +54,7 @@ export const userMenu = [
         fontIcon: <FontAwesomeIcon icon={faPieChart} />,
         to: "/user/dashboard",
         class: "d-flex",
-        permission: Permissions.MANAGE_DASHBOARD,
+        permission: [Permissions.VIEW_DASHBOARD, Permissions.MANAGE_DASHBOARD],
         items: [
             {
                 title: getFormattedMessage("dashboard.title"),
@@ -86,7 +86,7 @@ export const userMenu = [
         to: "/user/products",
         class: "d-flex",
         is_submenu: "true",
-        permission: Permissions.MANAGE_PRODUCTS,
+        permission: "",
         subPath: {
             productsSubPath: "/user/products",
             categoriesSubPath: "/user/product-categories",
@@ -103,7 +103,14 @@ export const userMenu = [
                 name: "products",
                 class: "d-flex",
                 fontIcon: <FontAwesomeIcon icon={faBoxes} />,
-                permission: Permissions.MANAGE_PRODUCTS,
+                planFeature: "inventory_management",
+                permission: [
+                    Permissions.VIEW_PRODUCTS,
+                    Permissions.CREATE_PRODUCTS,
+                    Permissions.EDIT_PRODUCTS,
+                    Permissions.DELETE_PRODUCTS,
+                    Permissions.MANAGE_PRODUCTS,
+                ],
             },
             {
                 title: "product.categories.title",
@@ -111,7 +118,14 @@ export const userMenu = [
                 fontIcon: <FontAwesomeIcon icon={faBoxOpen} />,
                 to: "/user/product-categories",
                 class: "d-flex",
-                permission: Permissions.MANAGE_PRODUCT_CATEGORIES,
+                planFeature: "inventory_management",
+                permission: [
+                    Permissions.VIEW_PRODUCT_CATEGORIES,
+                    Permissions.CREATE_PRODUCT_CATEGORIES,
+                    Permissions.EDIT_PRODUCT_CATEGORIES,
+                    Permissions.DELETE_PRODUCT_CATEGORIES,
+                    Permissions.MANAGE_PRODUCT_CATEGORIES,
+                ],
             },
             {
                 title: "variations.title",
@@ -119,7 +133,14 @@ export const userMenu = [
                 fontIcon: <FontAwesomeIcon icon={faLayerGroup} />,
                 to: "/user/variations",
                 class: "d-flex",
-                permission: Permissions.MANAGE_VARIATIONS,
+                planFeature: "inventory_management",
+                permission: [
+                    Permissions.VIEW_VARIATIONS,
+                    Permissions.CREATE_VARIATIONS,
+                    Permissions.EDIT_VARIATIONS,
+                    Permissions.DELETE_VARIATIONS,
+                    Permissions.MANAGE_VARIATIONS,
+                ],
             },
 
             {
@@ -129,7 +150,14 @@ export const userMenu = [
                 to: "/user/brands",
                 path: "/user/create-brand",
                 class: "d-flex",
-                permission: Permissions.MANAGE_BRANDS,
+                planFeature: "inventory_management",
+                permission: [
+                    Permissions.VIEW_BRANDS,
+                    Permissions.CREATE_BRANDS,
+                    Permissions.EDIT_BRANDS,
+                    Permissions.DELETE_BRANDS,
+                    Permissions.MANAGE_BRANDS,
+                ],
             },
             {
                 title: "units.title",
@@ -137,7 +165,14 @@ export const userMenu = [
                 fontIcon: <FontAwesomeIcon icon={faQuoteRight} />,
                 to: "/user/units",
                 class: "d-flex",
-                permission: Permissions.MANAGE_UNITS,
+                planFeature: "inventory_management",
+                permission: [
+                    Permissions.VIEW_UNITS,
+                    Permissions.CREATE_UNITS,
+                    Permissions.EDIT_UNITS,
+                    Permissions.DELETE_UNITS,
+                    Permissions.MANAGE_UNITS,
+                ],
             },
             {
                 title: "base-units.title",
@@ -145,7 +180,14 @@ export const userMenu = [
                 fontIcon: <FontAwesomeIcon icon={faRulerHorizontal} />,
                 to: "/user/base-units",
                 class: "d-flex",
-                permission: Permissions.MANAGE_UNITS,
+                planFeature: "inventory_management",
+                permission: [
+                    Permissions.VIEW_UNITS,
+                    Permissions.CREATE_UNITS,
+                    Permissions.EDIT_UNITS,
+                    Permissions.DELETE_UNITS,
+                    Permissions.MANAGE_UNITS,
+                ],
             },
             {
                 title: "print.barcode.title",
@@ -153,7 +195,12 @@ export const userMenu = [
                 fontIcon: <FontAwesomeIcon icon={faPrint} />,
                 to: "/user/print/barcode",
                 class: "d-flex",
-                permission: Permissions.MANAGE_PRODUCTS,
+                planFeature: "inventory_management",
+                permission: [
+                    Permissions.CREATE_PRODUCTS,
+                    Permissions.EDIT_PRODUCTS,
+                    Permissions.MANAGE_PRODUCTS,
+                ],
             },
         ],
     },
@@ -163,7 +210,14 @@ export const userMenu = [
         fontIcon: <FontAwesomeIcon icon={faMapLocation} />,
         to: "/user/adjustments",
         class: "d-flex",
-        permission: Permissions.MANAGE_ADJUSTMENTS,
+        planFeature: "adjustments",
+        permission: [
+            Permissions.VIEW_ADJUSTMENTS,
+            Permissions.CREATE_ADJUSTMENTS,
+            Permissions.EDIT_ADJUSTMENTS,
+            Permissions.DELETE_ADJUSTMENTS,
+            Permissions.MANAGE_ADJUSTMENTS,
+        ],
         items: [
             {
                 title: getFormattedMessage("adjustments.title"),
@@ -177,7 +231,14 @@ export const userMenu = [
         fontIcon: <FontAwesomeIcon icon={faBasketShopping} />,
         to: "/user/quotations",
         class: "d-flex",
-        permission: Permissions.MANAGE_QUOTATION,
+        planFeature: "pos_management",
+        permission: [
+            Permissions.VIEW_QUOTATIONS,
+            Permissions.CREATE_QUOTATIONS,
+            Permissions.EDIT_QUOTATIONS,
+            Permissions.DELETE_QUOTATIONS,
+            Permissions.MANAGE_QUOTATION,
+        ],
         items: [
             {
                 title: getFormattedMessage("quotations.title"),
@@ -192,7 +253,7 @@ export const userMenu = [
         to: "/user/purchases",
         class: "d-flex",
         is_submenu: "true",
-        permission: Permissions.MANAGE_PURCHASE,
+        permission: "",
         subPath: {
             purchasesSubPath: "/user/purchases",
             purchaseReturnSubPath: "/user/purchase-return",
@@ -204,7 +265,14 @@ export const userMenu = [
                 fontIcon: <FontAwesomeIcon icon={faReceipt} />,
                 to: "/user/purchases",
                 class: "d-flex",
-                permission: Permissions.MANAGE_PURCHASE,
+                planFeature: "inventory_management",
+                permission: [
+                    Permissions.VIEW_PURCHASES,
+                    Permissions.CREATE_PURCHASES,
+                    Permissions.EDIT_PURCHASES,
+                    Permissions.DELETE_PURCHASES,
+                    Permissions.MANAGE_PURCHASE,
+                ],
             },
             {
                 title: "purchases.return.title",
@@ -212,7 +280,14 @@ export const userMenu = [
                 fontIcon: <FontAwesomeIcon icon={faArrowLeft} />,
                 to: "/user/purchase-return",
                 class: "d-flex",
-                permission: Permissions.MANAGE_PURCHASE_RETURN,
+                planFeature: "inventory_management",
+                permission: [
+                    Permissions.VIEW_PURCHASE_RETURN,
+                    Permissions.CREATE_PURCHASE_RETURN,
+                    Permissions.EDIT_PURCHASE_RETURN,
+                    Permissions.DELETE_PURCHASE_RETURN,
+                    Permissions.MANAGE_PURCHASE_RETURN,
+                ],
             },
         ],
     },
@@ -223,7 +298,7 @@ export const userMenu = [
         to: "/user/sales",
         class: "d-flex",
         is_submenu: "true",
-        permission: Permissions.MANAGE_SALE,
+        permission: "",
         subPath: {
             salesSubPath: "/user/sales",
             salesReturnSubPath: "/user/sale-return",
@@ -235,7 +310,14 @@ export const userMenu = [
                 fontIcon: <FontAwesomeIcon icon={faCartShopping} />,
                 to: "/user/sales",
                 class: "d-flex",
-                permission: Permissions.MANAGE_SALE,
+                planFeature: "pos_management",
+                permission: [
+                    Permissions.VIEW_SALES,
+                    Permissions.CREATE_SALES,
+                    Permissions.EDIT_SALES,
+                    Permissions.DELETE_SALES,
+                    Permissions.MANAGE_SALE,
+                ],
             },
             {
                 title: "sales-return.title",
@@ -243,7 +325,14 @@ export const userMenu = [
                 fontIcon: <FontAwesomeIcon icon={faArrowRight} />,
                 to: "/user/sale-return",
                 class: "d-flex",
-                permission: Permissions.MANAGE_SALE_RETURN,
+                planFeature: "pos_management",
+                permission: [
+                    Permissions.VIEW_SALE_RETURN,
+                    Permissions.CREATE_SALE_RETURN,
+                    Permissions.EDIT_SALE_RETURN,
+                    Permissions.DELETE_SALE_RETURN,
+                    Permissions.MANAGE_SALE_RETURN,
+                ],
             },
         ],
     },
@@ -253,7 +342,14 @@ export const userMenu = [
         fontIcon: <FontAwesomeIcon icon={faMapLocation} />,
         to: "/user/transfers",
         class: "d-flex",
-        permission: Permissions.MANAGE_TRANSFERS,
+        planFeature: "inventory_management",
+        permission: [
+            Permissions.VIEW_TRANSFERS,
+            Permissions.CREATE_TRANSFERS,
+            Permissions.EDIT_TRANSFERS,
+            Permissions.DELETE_TRANSFERS,
+            Permissions.MANAGE_TRANSFERS,
+        ],
         items: [
             {
                 title: getFormattedMessage("transfers.title"),
@@ -268,7 +364,7 @@ export const userMenu = [
         to: "/user/expenses",
         class: "d-flex",
         is_submenu: "true",
-        permission: Permissions.MANAGE_EXPENSES,
+        permission: "",
         subPath: {
             expensesSubPath: "/user/expenses",
             expenseCategoriesSubPath: "/user/expense-categories",
@@ -280,14 +376,26 @@ export const userMenu = [
                 fontIcon: <FontAwesomeIcon icon={faMoneyBills} />,
                 to: "/user/expenses",
                 class: "d-flex",
-                permission: Permissions.MANAGE_EXPENSES,
+                permission: [
+                    Permissions.VIEW_EXPENSES,
+                    Permissions.CREATE_EXPENSES,
+                    Permissions.EDIT_EXPENSES,
+                    Permissions.DELETE_EXPENSES,
+                    Permissions.MANAGE_EXPENSES,
+                ],
             },
             {
                 title: "expense.categories.title",
                 name: "expense categories",
                 fontIcon: <FontAwesomeIcon icon={faMoneyCheckDollar} />,
                 class: "d-flex",
-                permission: Permissions.MANAGE_EXPENSES_CATEGORIES,
+                permission: [
+                    Permissions.VIEW_EXPENSE_CATEGORIES,
+                    Permissions.CREATE_EXPENSE_CATEGORIES,
+                    Permissions.EDIT_EXPENSE_CATEGORIES,
+                    Permissions.DELETE_EXPENSE_CATEGORIES,
+                    Permissions.MANAGE_EXPENSES_CATEGORIES,
+                ],
                 to: "/user/expense-categories",
             },
         ],
@@ -304,10 +412,7 @@ export const userMenu = [
             userSubPath: "/user/users",
             suppliareSubPath: "/user/suppliers",
         },
-        permission:
-            Permissions.MANAGE_SUPPLIERS ||
-            Permissions.MANAGE_CUSTOMERS ||
-            Permissions.MANAGE_USER,
+        permission: "",
         subMenu: [
             {
                 title: "suppliers.title",
@@ -315,7 +420,14 @@ export const userMenu = [
                 fontIcon: <FontAwesomeIcon icon={faTruck} />,
                 to: "/user/suppliers",
                 class: "d-flex",
-                permission: Permissions.MANAGE_SUPPLIERS,
+                planFeature: "inventory_management",
+                permission: [
+                    Permissions.VIEW_SUPPLIERS,
+                    Permissions.CREATE_SUPPLIERS,
+                    Permissions.EDIT_SUPPLIERS,
+                    Permissions.DELETE_SUPPLIERS,
+                    Permissions.MANAGE_SUPPLIERS,
+                ],
             },
             {
                 title: "customers.title",
@@ -323,7 +435,14 @@ export const userMenu = [
                 fontIcon: <FontAwesomeIcon icon={faUserGroup} />,
                 to: "/user/customers",
                 class: "d-flex",
-                permission: Permissions.MANAGE_CUSTOMERS,
+                planFeature: "pos_management",
+                permission: [
+                    Permissions.VIEW_CUSTOMERS,
+                    Permissions.CREATE_CUSTOMERS,
+                    Permissions.EDIT_CUSTOMERS,
+                    Permissions.DELETE_CUSTOMERS,
+                    Permissions.MANAGE_CUSTOMERS,
+                ],
             },
             {
                 title: "users.title",
@@ -331,7 +450,13 @@ export const userMenu = [
                 fontIcon: <FontAwesomeIcon icon={faUser} />,
                 to: "/user/users",
                 class: "d-flex",
-                permission: Permissions.MANAGE_USER,
+                permission: [
+                    Permissions.VIEW_USERS,
+                    Permissions.CREATE_USERS,
+                    Permissions.EDIT_USERS,
+                    Permissions.DELETE_USERS,
+                    Permissions.MANAGE_USER,
+                ],
             },
         ],
     },
@@ -341,7 +466,14 @@ export const userMenu = [
         fontIcon: <FontAwesomeIcon icon={faShieldHalved} />,
         to: "/user/roles",
         class: "d-flex",
-        permission: Permissions.MANAGE_ROLES,
+        planFeature: "roles_permission",
+        permission: [
+            Permissions.VIEW_ROLES,
+            Permissions.CREATE_ROLES,
+            Permissions.EDIT_ROLES,
+            Permissions.DELETE_ROLES,
+            Permissions.MANAGE_ROLES,
+        ],
         items: [
             {
                 title: getFormattedMessage("roles.title"),
@@ -355,7 +487,14 @@ export const userMenu = [
         fontIcon: <FontAwesomeIcon icon={faHome} />,
         to: "/user/warehouses",
         class: "d-flex",
-        permission: Permissions.MANAGE_WAREHOUSES,
+        planFeature: "inventory_management",
+        permission: [
+            Permissions.VIEW_WAREHOUSES,
+            Permissions.CREATE_WAREHOUSES,
+            Permissions.EDIT_WAREHOUSES,
+            Permissions.DELETE_WAREHOUSES,
+            Permissions.MANAGE_WAREHOUSES,
+        ],
         items: [
             {
                 title: getFormattedMessage("warehouse.title"),
@@ -370,7 +509,7 @@ export const userMenu = [
         to: "/user/report/report-warehouse",
         class: "d-flex",
         is_submenu: "true",
-        permission: Permissions.MANAGE_REPORTS,
+        permission: "",
         subPath: {
             warehouseReportSubPath: "/user/report/report-warehouse",
             saleReportSubPath: "/user/report/report-sale",
@@ -384,7 +523,11 @@ export const userMenu = [
                 name: "warehouse reports",
                 class: "d-flex",
                 fontIcon: <FontAwesomeIcon icon={faWarehouse} />,
-                permission: Permissions.MANAGE_REPORTS,
+                planFeature: "reports",
+                permission: [
+                    Permissions.VIEW_OPERATIONAL_REPORTS,
+                    Permissions.MANAGE_REPORTS,
+                ],
             },
             {
                 title: "sale.reports.title",
@@ -392,7 +535,11 @@ export const userMenu = [
                 name: "sale reports",
                 class: "d-flex",
                 fontIcon: <FontAwesomeIcon icon={faReceipt} />,
-                permission: Permissions.MANAGE_REPORTS,
+                planFeature: "reports",
+                permission: [
+                    Permissions.VIEW_SALES_REPORTS,
+                    Permissions.MANAGE_REPORTS,
+                ],
             },
             {
                 title: "stock.reports.title",
@@ -400,7 +547,11 @@ export const userMenu = [
                 name: "stock reports",
                 class: "d-flex",
                 fontIcon: <FontAwesomeIcon icon={faBoxes} />,
-                permission: Permissions.MANAGE_REPORTS,
+                planFeature: "reports",
+                permission: [
+                    Permissions.VIEW_OPERATIONAL_REPORTS,
+                    Permissions.MANAGE_REPORTS,
+                ],
             },
             {
                 title: "purchase.reports.title",
@@ -408,7 +559,12 @@ export const userMenu = [
                 name: "purchase reports",
                 class: "d-flex",
                 fontIcon: <FontAwesomeIcon icon={faTruck} />,
-                permission: Permissions.MANAGE_REPORTS,
+                planFeature: "reports",
+                permission: [
+                    Permissions.VIEW_COST_MARGIN_REPORTS,
+                    Permissions.MANAGE_PURCHASE,
+                    Permissions.MANAGE_REPORTS,
+                ],
             },
             {
                 title: "Custom Report Builder",
@@ -416,7 +572,11 @@ export const userMenu = [
                 name: "custom report builder",
                 class: "d-flex",
                 fontIcon: <FontAwesomeIcon icon={faTableColumns} />,
-                permission: Permissions.MANAGE_REPORTS,
+                planFeature: "reports",
+                permission: [
+                    Permissions.EXPORT_CUSTOM_REPORTS,
+                    Permissions.MANAGE_REPORTS,
+                ],
             },
             {
                 title: "Custom Data Export",
@@ -424,7 +584,11 @@ export const userMenu = [
                 name: "custom data export",
                 class: "d-flex",
                 fontIcon: <FontAwesomeIcon icon={faFile} />,
-                permission: Permissions.MANAGE_REPORTS,
+                planFeature: "reports",
+                permission: [
+                    Permissions.EXPORT_CUSTOM_REPORTS,
+                    Permissions.MANAGE_REPORTS,
+                ],
             },
             {
                 title: "Import Wizard",
@@ -432,7 +596,27 @@ export const userMenu = [
                 name: "import wizard",
                 class: "d-flex",
                 fontIcon: <FontAwesomeIcon icon={faSliders} />,
-                permission: Permissions.MANAGE_REPORTS,
+                permission: [
+                    Permissions.CREATE_PRODUCTS,
+                    Permissions.MANAGE_PRODUCTS,
+                    Permissions.MANAGE_PRODUCT_CATEGORIES,
+                    Permissions.MANAGE_BRANDS,
+                    Permissions.MANAGE_UNITS,
+                    Permissions.MANAGE_CUSTOMERS,
+                    Permissions.CREATE_SUPPLIERS,
+                    Permissions.MANAGE_SUPPLIERS,
+                    Permissions.CREATE_WAREHOUSES,
+                    Permissions.MANAGE_WAREHOUSES,
+                    Permissions.MANAGE_ADJUSTMENTS,
+                    Permissions.MANAGE_TRANSFERS,
+                    Permissions.CREATE_PURCHASES,
+                    Permissions.MANAGE_PURCHASE,
+                    Permissions.MANAGE_PURCHASE_RETURN,
+                    Permissions.MANAGE_SALE,
+                    Permissions.MANAGE_SALE_RETURN,
+                    Permissions.MANAGE_EXPENSES,
+                    Permissions.MANAGE_REPORTS,
+                ],
             },
         ],
     },
@@ -443,7 +627,7 @@ export const userMenu = [
         to: "/user/email-templates",
         class: "d-flex",
         is_submenu: "true",
-        permission: Permissions.MANAGE_EMAIL_TEMPLATES,
+        permission: "",
         subPath: {
             emailTemplateSubPath: "/user/email-templates",
             smsTemplateSubPath: "/user/sms-templates",
@@ -456,7 +640,11 @@ export const userMenu = [
                 fontIcon: <FontAwesomeIcon icon={faEnvelope} />,
                 to: "/user/email-templates",
                 class: "d-flex",
-                permission: Permissions.MANAGE_EMAIL_TEMPLATES,
+                planFeature: "emails_support",
+                permission: [
+                    Permissions.EDIT_EMAIL_TEMPLATES,
+                    Permissions.MANAGE_EMAIL_TEMPLATES,
+                ],
             },
             {
                 title: "sms-template.title",
@@ -464,7 +652,11 @@ export const userMenu = [
                 fontIcon: <FontAwesomeIcon icon={faSms} />,
                 to: "/user/sms-templates",
                 class: "d-flex",
-                permission: Permissions.MANAGE_SMS_TEMPLATES,
+                planFeature: "sms_support",
+                permission: [
+                    Permissions.EDIT_SMS_TEMPLATES,
+                    Permissions.MANAGE_SMS_TEMPLATES,
+                ],
             },
             {
                 title: "sms-api.title",
@@ -472,7 +664,11 @@ export const userMenu = [
                 fontIcon: <FontAwesomeIcon icon={faCube} />,
                 to: "/user/sms-api",
                 class: "d-flex",
-                permission: Permissions.MANAGE_SMS_API,
+                planFeature: "sms_support",
+                permission: [
+                    Permissions.EDIT_SMS_APIS,
+                    Permissions.MANAGE_SMS_API,
+                ],
             },
         ],
     },
@@ -481,7 +677,8 @@ export const userMenu = [
         class: "d-none",
         name: "pos",
         title: "header.pos.title",
-        permission: Permissions.MANAGE_POS_SCREEN,
+        planFeature: "pos_management",
+        permission: [Permissions.VIEW_POS_SCREEN, Permissions.MANAGE_POS_SCREEN],
     },
     {
         title: "Auth Settings",
@@ -524,7 +721,7 @@ export const userMenu = [
         to: "/user/settings",
         class: "d-flex",
         is_submenu: "true",
-        permission: Permissions.MANAGE_SETTING,
+        permission: "",
         subPath: {
             settingsSubPath: "/user/settings",
             prefixesSubPath: "/user/prefixes",
@@ -600,6 +797,7 @@ export const userMenu = [
                 name: "pos settings",
                 class: "d-flex",
                 fontIcon: <FontAwesomeIcon icon={faTableColumns} />,
+                planFeature: "pos_management",
                 permission: Permissions.MANAGE_SETTING,
             },
             {
@@ -608,6 +806,7 @@ export const userMenu = [
                 name: "pos display order",
                 class: "d-flex",
                 fontIcon: <FontAwesomeIcon icon={faSort} />,
+                planFeature: "pos_management",
                 permission: Permissions.MANAGE_SETTING,
             },
             {
@@ -616,6 +815,7 @@ export const userMenu = [
                 name: "backup restore",
                 class: "d-flex",
                 fontIcon: <FontAwesomeIcon icon={faShieldHalved} />,
+                accountOwnerOnly: true,
                 permission: Permissions.MANAGE_SETTING,
             },
         ],
@@ -626,6 +826,7 @@ export const userMenu = [
         fontIcon: <FontAwesomeIcon icon={faStore} />,
         to: "/user/store",
         class: "d-flex",
+        adminOnly: true,
         permission: "",
         items: [
             {
@@ -640,6 +841,7 @@ export const userMenu = [
         fontIcon: <FontAwesomeIcon icon={faMoneyCheck} />,
         to: "/user/payment-methods",
         class: "d-flex",
+        adminOnly: true,
         permission: '',
         items: [
             {
@@ -650,11 +852,12 @@ export const userMenu = [
     },
     {
         title: "dual.screen.settings.title",
-        name: "store",
+        name: "dual-screen-settings",
         fontIcon: <FontAwesomeIcon icon={faDisplay} />,
         to: "/user/dual-screen-settings",
         class: "d-flex",
-        permission: Permissions.MANAGE_POS_SCREEN,
+        planFeature: "pos_management",
+        permission: Permissions.MANAGE_SETTING,
         items: [
             {
                 title: getFormattedMessage("dual.screen.settings.title"),
@@ -669,6 +872,7 @@ export const userMenu = [
         fontIcon: <FontAwesomeIcon icon={faMoneyBill1Wave} />,
         to: "/user/manage-subscription/portal",
         class: "d-flex",
+        accountOwnerOnly: true,
         permission: "",
         items: [
             {
@@ -1046,6 +1250,33 @@ export const adminMenu = [
  * - role permission gating via permissions array
  * - Super Admin exemption
  */
+export const hasPermissionAccess = (
+    requiredPermission,
+    userPermissions = []
+) => {
+    if (!requiredPermission || requiredPermission === "") {
+        return true;
+    }
+
+    const normalizedUserPermissions = Array.isArray(userPermissions)
+        ? userPermissions.filter((perm) => typeof perm === "string" && perm.length > 0)
+        : [];
+
+    if (Array.isArray(requiredPermission)) {
+        const validRequired = requiredPermission.filter(
+            (perm) => typeof perm === "string" && perm.length > 0
+        );
+        if (validRequired.length === 0) {
+            return true;
+        }
+        return validRequired.some((perm) =>
+            normalizedUserPermissions.includes(perm)
+        );
+    }
+
+    return normalizedUserPermissions.includes(requiredPermission);
+};
+
 export const isMenuEntryAllowed = (
     entry,
     permissions = [],
@@ -1060,7 +1291,21 @@ export const isMenuEntryAllowed = (
         loginUser?.roles === ROLES.SUPER_ADMIN ||
         allConfigData?.is_super_admin === true;
 
+    const isAccountOwner =
+        !isSuperAdmin &&
+        loginUser?.roles === ROLES.ADMIN &&
+        !allConfigData?.is_sub_user &&
+        allConfigData?.is_account_owner !== false;
+
     if (entry.superAdminOnly && !isSuperAdmin) {
+        return false;
+    }
+
+    if (entry.accountOwnerOnly && !isSuperAdmin && !isAccountOwner) {
+        return false;
+    }
+
+    if (entry.adminOnly && !isSuperAdmin && loginUser?.roles !== ROLES.ADMIN) {
         return false;
     }
 
@@ -1074,10 +1319,23 @@ export const isMenuEntryAllowed = (
         }
     }
 
-    if (entry.permission && entry.permission !== "") {
-        if (!Array.isArray(permissions) || permissions.indexOf(entry.permission) === -1) {
+    if (entry.planFeature && !isSuperAdmin) {
+        if (allConfigData?.is_expired) {
             return false;
         }
+        const entitlements = allConfigData?.entitlements;
+        if (
+            entitlements &&
+            typeof entitlements === "object" &&
+            Object.prototype.hasOwnProperty.call(entitlements, entry.planFeature) &&
+            entitlements[entry.planFeature] !== true
+        ) {
+            return false;
+        }
+    }
+
+    if (!hasPermissionAccess(entry.permission, permissions)) {
+        return false;
     }
 
     return true;
@@ -1104,7 +1362,91 @@ export const prepareUserMenuRoutes = (
             return;
         }
 
+        if (route.subMenu && subRoutes.length > 0 && subRoutes[0]?.to) {
+            filterRoutes.push({ ...route, to: subRoutes[0].to, newRoute: subRoutes });
+            return;
+        }
+
         filterRoutes.push(subRoutes ? { ...route, newRoute: subRoutes } : route);
     });
     return filterRoutes;
+};
+
+export const resolveDefaultWorkspacePath = (
+    permissions = [],
+    allConfigData = {},
+    loginUser = {}
+) => {
+    if (
+        loginUser?.roles === ROLES.SUPER_ADMIN ||
+        allConfigData?.is_super_admin === true
+    ) {
+        return "/admin/dashboard";
+    }
+
+    const hasValidRole =
+        loginUser?.has_role !== false && allConfigData?.has_role !== false;
+    const normalizedPermissions = Array.isArray(permissions)
+        ? permissions.filter((p) => typeof p === "string" && p.length > 0)
+        : [];
+
+    if (!hasValidRole || normalizedPermissions.length === 0) {
+        return "/user/access-pending";
+    }
+
+    const allowedMenus = prepareUserMenuRoutes(
+        normalizedPermissions,
+        allConfigData,
+        loginUser
+    );
+    const menuPaths = [];
+    allowedMenus.forEach((item) => {
+        if (Array.isArray(item.newRoute) && item.newRoute.length > 0) {
+            item.newRoute.forEach((sub) => {
+                if (sub?.to) menuPaths.push(sub.to);
+            });
+        } else if (item?.to && item.to !== "/user/notifications") {
+            menuPaths.push(item.to);
+        }
+    });
+
+    if (
+        hasPermissionAccess(
+            [Permissions.VIEW_DASHBOARD, Permissions.MANAGE_DASHBOARD],
+            normalizedPermissions
+        )
+    ) {
+        return "/user/dashboard";
+    }
+
+    if (
+        menuPaths.includes("/user/pos") &&
+        menuPaths.filter((p) => p !== "/user/dashboard").length === 1
+    ) {
+        return "/user/pos";
+    }
+
+    if (
+        menuPaths.includes("/user/sales") &&
+        hasPermissionAccess(
+            [
+                Permissions.VIEW_SALES,
+                Permissions.CREATE_SALES,
+                Permissions.MANAGE_SALE,
+            ],
+            normalizedPermissions
+        )
+    ) {
+        return "/user/sales";
+    }
+
+    if (menuPaths.includes("/user/pos")) {
+        return "/user/pos";
+    }
+
+    if (menuPaths.length > 0) {
+        return menuPaths[0];
+    }
+
+    return "/user/access-pending";
 };

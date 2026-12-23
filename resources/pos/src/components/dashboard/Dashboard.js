@@ -269,10 +269,14 @@ const Dashboard = () => {
                         />
                     )}
                     {visibleWidgets.recent_sales !== false &&
-                        getPermission(
+                        (getPermission(
                             allConfigData?.permissions,
                             Permissions.MANAGE_SALE
-                        ) && (
+                        ) ||
+                            getPermission(
+                                allConfigData?.permissions,
+                                Permissions.VIEW_SALES
+                            )) && (
                             <RecentSale
                                 frontSetting={frontSetting}
                                 dateRange={selectDate}

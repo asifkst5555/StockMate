@@ -14,31 +14,31 @@ const SettingSidebar = () => {
          !location.pathname.includes("/mail-settings"));
 
     return (
-        <div className="me-5">
-            <ul className="d-flex nav mb-5 pb-1 overflow-auto flex-nowrap text-nowrap flex-column setting-tab">
+        <div className="sm-admin-settings-sidebar">
+            <ul className="d-flex nav pb-1 overflow-auto flex-nowrap text-nowrap flex-md-column setting-tab">
                 <li className="nav-item d-flex align-items-center">
-                    <Link className={`nav-link w-100 d-block ${isGeneralActive ? 'active' : ''}`} to="/admin/settings">
-                        <FontAwesomeIcon icon={faGears} className="text-gray-600" /> {getFormattedMessage("general.label")}
+                    <Link className={`nav-link w-100 ${isGeneralActive ? 'active' : ''}`} to="/admin/settings">
+                        <FontAwesomeIcon icon={faGears} /> {getFormattedMessage("general.label")}
                     </Link>
                 </li>
                 <li className="nav-item d-flex align-items-center">
-                    <Link className={`nav-link w-100 d-block ${location.pathname.includes("/trial-settings") ? 'active' : ''}`} to="/admin/trial-settings">
-                        <FontAwesomeIcon icon={faClock} className="text-gray-600" /> Trial Settings
+                    <Link className={`nav-link w-100 ${location.pathname.includes("/trial-settings") ? 'active' : ''}`} to="/admin/trial-settings">
+                        <FontAwesomeIcon icon={faClock} /> Trial Settings
                     </Link>
                 </li>
                 <li className="nav-item d-flex align-items-center">
-                    <Link className={`nav-link w-100 d-block ${location.pathname.includes("/auth-settings") ? 'active' : ''}`} to="/admin/auth-settings">
-                        <FontAwesomeIcon icon={faShieldHalved} className="text-gray-600" /> {getFormattedMessage("auth-security.title")}
+                    <Link className={`nav-link w-100 ${location.pathname.includes("/auth-settings") ? 'active' : ''}`} to="/admin/auth-settings">
+                        <FontAwesomeIcon icon={faShieldHalved} /> {getFormattedMessage("auth-security.title")}
                     </Link>
                 </li>
                 <li className="nav-item d-flex align-items-center">
-                    <Link className={`nav-link w-100 d-block ${location.pathname.includes("/payment-settings") ? 'active' : ''}`} to="/admin/payment-settings">
-                        <FontAwesomeIcon icon={faMoneyBill1Wave} className="text-gray-600" /> {getFormattedMessage("payment-settings.title")}
+                    <Link className={`nav-link w-100 ${location.pathname.includes("/payment-settings") ? 'active' : ''}`} to="/admin/payment-settings">
+                        <FontAwesomeIcon icon={faMoneyBill1Wave} /> {getFormattedMessage("payment-settings.title")}
                     </Link>
                 </li>
                 <li className="nav-item d-flex align-items-center">
-                    <Link className={`nav-link w-100 d-block ${location.pathname.includes("/mail-settings") ? 'active' : ''}`} to="/admin/mail-settings">
-                        <FontAwesomeIcon icon={faEnvelope} className="text-gray-600" /> {getFormattedMessage("mail-settings.title")}
+                    <Link className={`nav-link w-100 ${location.pathname.includes("/mail-settings") ? 'active' : ''}`} to="/admin/mail-settings">
+                        <FontAwesomeIcon icon={faEnvelope} /> {getFormattedMessage("mail-settings.title")}
                     </Link>
                 </li>
             </ul>

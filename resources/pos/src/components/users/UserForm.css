@@ -1,0 +1,345 @@
+/* StockMate SaaS User Create / Edit Form Styles */
+
+.sm-user-form-shell {
+    max-width: 100%;
+    overflow-x: hidden;
+}
+
+.sm-user-card {
+    background-color: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+}
+
+.sm-user-card__header {
+    padding: 1.125rem 1.375rem;
+    border-bottom: 1px solid #f1f5f9;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+}
+
+.sm-user-card__title-group {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.75rem;
+    min-width: 0;
+}
+
+.sm-user-card__icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    background-color: #fff7ed;
+    border: 1px solid #fed7aa;
+    color: #ea580c;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    font-size: 0.95rem;
+}
+
+.sm-user-card__title {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 700;
+    color: #0f172a;
+    line-height: 1.35;
+}
+
+.sm-user-card__subtitle {
+    margin: 0.15rem 0 0;
+    font-size: 0.8125rem;
+    color: #64748b;
+    line-height: 1.4;
+}
+
+.sm-user-card__body {
+    padding: 1.25rem 1.375rem;
+}
+
+.sm-user-section-label {
+    font-size: 0.84rem;
+    font-weight: 600;
+    color: #1e293b;
+    margin-bottom: 0.4rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+}
+
+/* Store Checkboxes Grid */
+.sm-store-select-all-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.35rem 0.7rem;
+    border-radius: 8px;
+    border: 1px solid #e2e8f0;
+    background-color: #f8fafc;
+    color: #334155;
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.sm-store-select-all-btn:hover {
+    border-color: #fdba74;
+    background-color: #fff7ed;
+    color: #c2410c;
+}
+
+.sm-store-option-card {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    padding: 0.6rem 0.75rem;
+    border-radius: 10px;
+    border: 1px solid #e2e8f0;
+    background-color: #ffffff;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+    min-height: 44px;
+    width: 100%;
+    margin-bottom: 0;
+}
+
+.sm-store-option-card:hover {
+    border-color: #fdba74;
+    background-color: #fffbf7;
+}
+
+.sm-store-option-card.is-selected {
+    border-color: #f97316;
+    background-color: #fff7ed;
+    box-shadow: 0 0 0 1px rgba(249, 115, 22, 0.18);
+}
+
+.sm-store-option-card__name {
+    font-size: 0.84rem;
+    font-weight: 500;
+    color: #0f172a;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* Role Dropdown Badges */
+.sm-role-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.18rem 0.55rem;
+    border-radius: 999px;
+    font-size: 0.7rem;
+    font-weight: 600;
+    line-height: 1.3;
+    white-space: nowrap;
+}
+
+.sm-role-badge--preset {
+    background-color: #eef2ff;
+    color: #1e3a8a;
+    border: 1px solid #c7d2fe;
+}
+
+.sm-role-badge--custom {
+    background-color: #fff7ed;
+    color: #c2410c;
+    border: 1px solid #fed7aa;
+}
+
+.sm-role-summary-box {
+    background-color: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 1rem;
+}
+
+.sm-role-perm-group {
+    background-color: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 0.65rem 0.75rem;
+    height: 100%;
+}
+
+/* Inputs & Phone Field */
+.sm-user-form-shell .form-control {
+    min-height: 42px;
+    border-radius: 10px;
+    border-color: #d1d5db;
+    font-size: 0.9rem;
+    color: #0f172a;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.sm-user-form-shell .form-control:hover:not(:disabled) {
+    border-color: #9ca3af;
+}
+
+.sm-user-form-shell .form-control:focus {
+    border-color: #f97316;
+    box-shadow: 0 0 0 0.2rem rgba(249, 115, 22, 0.2);
+}
+
+.sm-user-form-shell .phone-input-container {
+    width: 100%;
+    position: relative;
+}
+
+.sm-user-form-shell .phone-input-container .form-control {
+    width: 100% !important;
+    height: 42px !important;
+    min-height: 42px !important;
+    border-radius: 10px !important;
+    border-color: #d1d5db !important;
+    padding-left: 46px !important;
+    padding-right: 0.75rem !important;
+    font-size: 0.9rem !important;
+    line-height: 1.5 !important;
+}
+
+.sm-user-form-shell .phone-input-container .form-control:focus {
+    border-color: #f97316 !important;
+    box-shadow: 0 0 0 0.2rem rgba(249, 115, 22, 0.2) !important;
+}
+
+.sm-user-form-shell .phone-input-container .flag-dropdown {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    border-radius: 10px 0 0 10px !important;
+    border-color: #d1d5db !important;
+    background-color: #f8fafc !important;
+}
+
+.sm-user-form-shell .phone-input-container .selected-flag {
+    width: 38px;
+    padding: 0 0 0 8px;
+    border-radius: 10px 0 0 10px;
+    display: flex;
+    align-items: center;
+}
+
+.sm-user-form-shell .phone-input-container .selected-flag .arrow {
+    left: 20px;
+}
+
+.sm-user-form-shell .phone-input-container .country-list {
+    z-index: 1060;
+    border-radius: 10px;
+    max-width: calc(100vw - 2rem);
+}
+
+.sm-user-form-shell .phone-input-container .flag-dropdown.open,
+.sm-user-form-shell .phone-input-container .selected-flag:hover,
+.sm-user-form-shell .phone-input-container .selected-flag:focus {
+    background-color: #fff7ed !important;
+    border-radius: 10px 0 0 10px !important;
+}
+
+.sm-user-form-shell .sm-password-input-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+
+.sm-user-form-shell .sm-password-input-wrap .form-control {
+    padding-right: 2.75rem;
+}
+
+.sm-user-form-shell .sm-password-toggle {
+    position: absolute;
+    right: 0.65rem;
+    top: 50%;
+    transform: translateY(-50%);
+    border: none;
+    background: transparent;
+    color: #64748b;
+    padding: 0.25rem 0.35rem;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.sm-user-form-shell .sm-password-toggle:hover {
+    color: #ea580c;
+}
+
+/* Profile Photo Card */
+.sm-user-photo-uploader .image-dropzone {
+    padding: 1rem !important;
+    border-radius: 12px !important;
+}
+
+.sm-user-photo-uploader .image-dropzone__thumb {
+    width: 72px;
+    height: 72px;
+}
+
+.sm-user-readiness-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.sm-user-readiness-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.5rem 0;
+    border-bottom: 1px dashed #e2e8f0;
+    font-size: 0.82rem;
+}
+
+.sm-user-readiness-item:last-child {
+    border-bottom: none;
+    padding-bottom: 0;
+}
+
+/* Footer Action Bar */
+.sm-user-action-bar {
+    background-color: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    padding: 1rem 1.375rem;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+}
+
+.sm-user-action-bar__buttons {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin-left: auto;
+}
+
+@media (max-width: 575.98px) {
+    .sm-user-card__header,
+    .sm-user-card__body,
+    .sm-user-action-bar {
+        padding: 1rem;
+    }
+
+    .sm-user-action-bar__buttons {
+        width: 100%;
+        flex-direction: column-reverse;
+        margin-left: 0;
+    }
+
+    .sm-user-action-bar__buttons .btn {
+        width: 100%;
+    }
+}

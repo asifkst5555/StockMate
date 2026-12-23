@@ -1,5 +1,5 @@
 import React from "react";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { Provider } from "react-redux";
 import { MemoryRouter } from "react-router-dom";
@@ -539,7 +539,9 @@ describe("Dashboard Date Presets, DateRangePicker, Preferences & Auto-Refresh", 
         });
 
         fireEvent.click(screen.getByTestId("pref-date-option-this_month"));
-        fireEvent.change(screen.getByTestId("pref-auto-refresh-select"), { target: { value: "60" } });
+        const refreshSelectWrap = screen.getByTestId("pref-auto-refresh-select");
+        fireEvent.keyDown(within(refreshSelectWrap).getByRole("combobox"), { key: "ArrowDown" });
+        fireEvent.click(screen.getByText("Every 1 Minute"));
         fireEvent.click(screen.getByTestId("pref-layout-compact"));
         fireEvent.click(screen.getByTestId("pref-save-btn"));
 

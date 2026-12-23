@@ -21,6 +21,8 @@ import {
     useSelectedWarehouse,
     triggerReportRefresh,
 } from "../../utils/useSelectedWarehouse";
+import { Permissions } from "../../constants";
+import { hasPermissionAccess, isMenuEntryAllowed } from "../../config/asideConfig";
 import "./ModuleSecondaryNav.css";
 
 const reportNavItems = [
@@ -28,38 +30,59 @@ const reportNavItems = [
         title: "Warehouse Reports",
         to: "/user/report/report-warehouse",
         icon: faChartColumn,
+        planFeature: "reports",
+        permission: [Permissions.VIEW_OPERATIONAL_REPORTS, Permissions.MANAGE_REPORTS],
     },
     {
         title: "Sale Reports",
         to: "/user/report/report-sale",
         icon: faReceipt,
+        planFeature: "reports",
+        permission: [Permissions.VIEW_SALES_REPORTS, Permissions.MANAGE_REPORTS],
     },
     {
         title: "Stock Reports",
         to: "/user/report/report-stock",
         icon: faBoxes,
+        planFeature: "reports",
+        permission: [Permissions.VIEW_OPERATIONAL_REPORTS, Permissions.MANAGE_REPORTS],
     },
     {
         title: "Purchase Reports",
         to: "/user/report/report-purchase",
         icon: faTruck,
+        planFeature: "reports",
+        permission: [Permissions.VIEW_COST_MARGIN_REPORTS, Permissions.MANAGE_PURCHASE, Permissions.MANAGE_REPORTS],
     },
 ];
 
 const ReportsSecondaryNav = () => {
     const dispatch = useDispatch();
     const location = useLocation();
-    const { warehouses } = useSelector((state) => state);
+    const { warehouses, config, allConfigData, loginUser } = useSelector((state) => state);
     const { selectedWarehouseId, updateWarehouse } = useSelectedWarehouse();
     const [isRefreshing, setIsRefreshing] = useState(false);
     const [selectedDateRange, setSelectedDateRange] = useState("This Month");
     const [showDateDropdown, setShowDateDropdown] = useState(false);
+    const permissions = Array.isArray(config) ? config : allConfigData?.permissions || [];
+    const allowedReportNavItems = reportNavItems.filter((item) =>
+        isMenuEntryAllowed(item, permissions, allConfigData, loginUser)
+    );
+    const canFetchWarehouses = hasPermissionAccess(
+        [
+            Permissions.VIEW_WAREHOUSES,
+            Permissions.MANAGE_WAREHOUSES,
+            Permissions.VIEW_OPERATIONAL_REPORTS,
+            Permissions.MANAGE_REPORTS,
+        ],
+        permissions
+    );
 
     useEffect(() => {
-        if (!warehouses || warehouses.length === 0) {
+        if (canFetchWarehouses && (!warehouses || warehouses.length === 0)) {
             dispatch(fetchAllWarehouses());
         }
-    }, [dispatch]);
+    }, [dispatch, canFetchWarehouses]);
 
     const handleWarehouseChange = (e) => {
         const newWarehouseId = e.target.value;
@@ -164,9 +187,9 @@ const ReportsSecondaryNav = () => {
                     </div>
                 </div>
 
-                {/* CENTER: 4 Reports Navigation Links */}
+                {/* CENTER: Reports Navigation Links */}
                 <div className="sm-secondary-nav-center">
-                    {reportNavItems.map((item) => {
+                    {allowedReportNavItems.map((item) => {
                         const isActive = location.pathname === item.to || location.pathname.startsWith(item.to);
                         return (
                             <Link

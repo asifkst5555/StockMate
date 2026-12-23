@@ -14,6 +14,8 @@ const ImagePicker = (props) => {
         outputProfile = 'square',
         previewShape = 'square',
         disabled = false,
+        className = '',
+        helperText,
     } = props;
 
     const titleText = imageTitle ? imageTitle : getFormattedMessage('globally.input.change-logo.tooltip');
@@ -43,7 +45,7 @@ const ImagePicker = (props) => {
     };
 
     return (
-        <div className='col-12'>
+        <div className={`col-12 ${className}`.trim()}>
             <label className='form-label mb-2'>
                 {titleText}:{required && <span className='required' />}
             </label>
@@ -55,6 +57,7 @@ const ImagePicker = (props) => {
                 initialImage={imagePreviewUrl || user || ''}
                 onCropComplete={handleCropComplete}
                 disabled={disabled}
+                {...(helperText ? { helperText } : {})}
             />
         </div>
     );

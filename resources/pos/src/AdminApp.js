@@ -6,6 +6,7 @@ import { route } from "./routes";
 import TopProgressBar from "./shared/components/loaders/TopProgressBar";
 import ChunkErrorBoundary from "./shared/components/ChunkErrorBoundary";
 import { useSelector } from "react-redux";
+import { isMenuEntryAllowed } from "./config/asideConfig";
 import SubscriptionAccountGuard from "./components/subscription-portal/SubscriptionAccountGuard";
 import PendingRoleAssignmentPage from "./components/auth/PendingRoleAssignmentPage";
 
@@ -34,29 +35,28 @@ function AdminApp(props) {
 
     const prepareRoutes = (config) => {
         const permissions = Array.isArray(config) ? config : [];
-        let filterRoutes = [];
-        route.forEach((route) => {
-            if (loginUser.roles !== ROLES.ADMIN && route.path === "store") return;
-            if (loginUser.roles !== ROLES.ADMIN && route.path === "payment-methods") return;
-            if (route.superAdminOnly && loginUser?.roles !== ROLES.SUPER_ADMIN) return;
-            if (route.featureKey && loginUser?.roles !== ROLES.SUPER_ADMIN) {
-                if (allConfigData?.is_expired || allConfigData?.entitlements?.[route.featureKey] !== true) {
-                    return;
-                }
-            }
+        const filterRoutes = [];
+        route.forEach((routeItem) => {
             if (
                 allConfigData?.is_sub_user &&
-                (route.path.includes("manage-subscription") || route.path.includes("compare-plan"))
-            ) return;
-            if (
-                (permissions && permissions.indexOf(route.permission) !== -1) ||
-                route.permission === ""
+                (routeItem.path.includes("manage-subscription") ||
+                    routeItem.path.includes("compare-plan"))
             ) {
-                filterRoutes.push(route);
+                return;
+            }
+            if (isMenuEntryAllowed(routeItem, permissions, allConfigData, loginUser)) {
+                filterRoutes.push(routeItem);
             }
         });
         return filterRoutes;
     };
+
+    const hasExplicitPermission = (routeItem) =>
+        Boolean(
+            routeItem &&
+                ((Array.isArray(routeItem.permission) && routeItem.permission.length > 0) ||
+                    (typeof routeItem.permission === "string" && routeItem.permission !== ""))
+        );
 
     if (token !== null && !configLoaded && (!Array.isArray(config) || config.length === 0)) {
         return <TopProgressBar isLoading={true} />;
@@ -71,13 +71,17 @@ function AdminApp(props) {
     }
 
     const routes = config && prepareRoutes(config);
-    const hasExecutableRoutes = Array.isArray(routes) && routes.some((r) => r.permission !== "");
+    const hasExecutableRoutes = Array.isArray(routes) && routes.some((r) => hasExplicitPermission(r));
 
     if (configLoaded && (!routes || routes.length === 0 || !hasExecutableRoutes)) {
         return <PendingRoleAssignmentPage mode={hasValidRole ? "no_permissions" : "pending_role"} />;
     }
 
-    const firstAllowedRoute = routes.find((r) => r.permission !== "" && !r.path.includes(":"));
+    const firstAllowedRoute =
+        routes.find((r) => r.path === "dashboard" && hasExplicitPermission(r)) ||
+        routes.find((r) => r.path === "pos" && hasExplicitPermission(r)) ||
+        routes.find((r) => r.path === "sales" && hasExplicitPermission(r)) ||
+        routes.find((r) => hasExplicitPermission(r) && !r.path.includes(":"));
     const fallbackAllowedPath = firstAllowedRoute ? `/user/${firstAllowedRoute.path}` : null;
 
     return (

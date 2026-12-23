@@ -1,13 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { connect } from 'react-redux';
 import { Form } from 'react-bootstrap-v5';
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { faQuoteRight, faFloppyDisk } from '@fortawesome/free-solid-svg-icons';
 import MasterLayout from '../MasterLayout';
 import TabTitle from '../../shared/tab-title/TabTitle';
 import { fetchSetting, editSetting } from '../../store/action/settingAction';
 import { fetchCurrencies } from '../../store/action/currencyAction';
 import { fetchAllWarehouses } from '../../store/action/warehouseAction';
 import { getFormattedMessage, placeholderText } from '../../shared/sharedMethod';
-import HeaderTitle from "../header/HeaderTitle";
 import TopProgressBar from "../../shared/components/loaders/TopProgressBar";
 import Spinner from "../../shared/components/loaders/Spinner";
 
@@ -107,90 +108,120 @@ const Prefixes = ( props ) => {
         <MasterLayout>
             <TopProgressBar />
             <TabTitle title={placeholderText( "prefix.title" )} />
-            <HeaderTitle title={getFormattedMessage( "prefix.title" )} />
-            {isLoading ?
-                <Spinner /> :
-                <>
-                    <div className='card'>
-                        <div className='card-body'>
-                            <Form>
-                                <div className='row'>
-                                    <div className='col-lg-6 mb-3'>
-                                        <label className='form-label'>
-                                            {getFormattedMessage( "purchases.title" )}:</label>
-                                        <span className='required' />
-                                        <Form.Control type='text' className="form-control"
-                                            placeholder={placeholderText( "settings.prefixes-settings.input.purchases.placeholder.label" )}
-                                            name='purchases'
-                                            onChange={onChangeInput} value={prefixesValue.purchases} />
-                                        <span className='text-danger d-block fw-400 fs-small mt-2'>
-                                            {errors[ 'purchases' ] ? errors[ 'purchases' ] : null}
-                                        </span>
-                                    </div>
-                                    <div className='col-lg-6 mb-3'>
-                                        <label className='form-label'>
-                                            {getFormattedMessage( "purchases.return.title" )}:
-                                        </label>
-                                        <span className='required' />
-                                        <input type='text' className="form-control"
-                                            placeholder={placeholderText( "settings.prefixes-settings.input.purchases-return.placeholder.label" )}
-                                            name='purchasesReturn'
-                                            onChange={( e ) => onChangeInput( e )}
-                                            value={prefixesValue.purchasesReturn} />
-                                        <span className='text-danger d-block fw-400 fs-small mt-2'>
-                                            {errors[ 'purchasesReturn' ] ? errors[ 'purchasesReturn' ] : null}
-                                        </span>
-                                    </div>
-                                    <div className='col-lg-6 mb-3'>
-                                        <label className='form-label'>
-                                            {getFormattedMessage( "sales.title" )}:</label>
-                                        <span className='required' />
-                                        <Form.Control type='text' className="form-control"
-                                            placeholder={placeholderText( "settings.prefixes-settings.input.sales.placeholder.label" )}
-                                            name='sales'
-                                            onChange={( e ) => onChangeInput( e )} value={prefixesValue.sales} />
-                                        <span className='text-danger d-block fw-400 fs-small mt-2'>
-                                            {errors[ 'sales' ] ? errors[ 'sales' ] : null}
-                                        </span>
-                                    </div>
-                                    <div className='col-lg-6 mb-3'>
-                                        <label className='form-label'>
-                                            {getFormattedMessage( "sales-return.title" )}:
-                                        </label>
-                                        <span className='required' />
-                                        <input type='text' className="form-control"
-                                            placeholder={placeholderText( "settings.prefixes-settings.input.salse-return.placeholder.label" )}
-                                            name='salesReturn'
-                                            onChange={( e ) => onChangeInput( e )} value={prefixesValue.salesReturn} />
-                                        <span className='text-danger d-block fw-400 fs-small mt-2'>
-                                            {errors[ 'salesReturn' ] ? errors[ 'salesReturn' ] : null}
-                                        </span>
-                                    </div>
-                                    <div className='col-lg-6 mb-3'>
-                                        <label className='form-label'>
-                                            {getFormattedMessage( "expense.title" )}:
-                                        </label>
-                                        <span className='required' />
-                                        <input type='text' className="form-control"
-                                            placeholder={placeholderText( "settings.prefixes-settings.input.expense.placeholder.label" )}
-                                            name='expense'
-                                            onChange={( e ) => onChangeInput( e )} value={prefixesValue.expense} />
-                                        <span className='text-danger d-block fw-400 fs-small mt-2'>
-                                            {errors[ 'expense' ] ? errors[ 'expense' ] : null}
-                                        </span>
-                                    </div>
-                                    <div>
-                                        <button disabled={disable} className='btn btn-primary'
-                                            onClick={( event ) => onEdit( event )}>
-                                            {getFormattedMessage( "globally.save-btn" )}
-                                        </button>
-                                    </div>
-                                </div>
-                            </Form>
+            <div className="sm-settings-page">
+                <div className="sm-settings-header">
+                    <div className="sm-settings-header__left">
+                        <div className="sm-settings-header__icon">
+                            <FontAwesomeIcon icon={faQuoteRight} />
+                        </div>
+                        <div>
+                            <h1 className="sm-settings-header__title">
+                                {getFormattedMessage( "prefix.title" )}
+                            </h1>
+                            <p className="sm-settings-header__subtitle">
+                                Standardize automatic document code prefixes for purchases, sales, returns, and expenses.
+                            </p>
                         </div>
                     </div>
-                </>
-            }
+                </div>
+                {isLoading ? (
+                    <Spinner />
+                ) : (
+                    <div className="sm-settings-card">
+                        <div className="sm-settings-card__header">
+                            <div>
+                                <h2 className="sm-settings-card__title">Document Reference Prefixes</h2>
+                                <p className="sm-settings-card__subtitle">
+                                    Applied automatically when generating new transaction reference numbers.
+                                </p>
+                            </div>
+                        </div>
+                        <Form onSubmit={onEdit}>
+                            <div className="sm-settings-card__body">
+                                <div className="row g-3">
+                                    <div className="col-lg-6">
+                                        <label className="form-label">
+                                            {getFormattedMessage( "purchases.title" )}:<span className="required" />
+                                        </label>
+                                        <Form.Control type="text" className="form-control"
+                                            placeholder={placeholderText( "settings.prefixes-settings.input.purchases.placeholder.label" )}
+                                            name="purchases"
+                                            onChange={onChangeInput} value={prefixesValue.purchases} />
+                                        {errors[ 'purchases' ] ? (
+                                            <span className="text-danger d-block fw-400 fs-small mt-2">
+                                                {errors[ 'purchases' ]}
+                                            </span>
+                                        ) : null}
+                                    </div>
+                                    <div className="col-lg-6">
+                                        <label className="form-label">
+                                            {getFormattedMessage( "purchases.return.title" )}:<span className="required" />
+                                        </label>
+                                        <input type="text" className="form-control"
+                                            placeholder={placeholderText( "settings.prefixes-settings.input.purchases-return.placeholder.label" )}
+                                            name="purchasesReturn"
+                                            onChange={( e ) => onChangeInput( e )}
+                                            value={prefixesValue.purchasesReturn} />
+                                        {errors[ 'purchasesReturn' ] ? (
+                                            <span className="text-danger d-block fw-400 fs-small mt-2">
+                                                {errors[ 'purchasesReturn' ]}
+                                            </span>
+                                        ) : null}
+                                    </div>
+                                    <div className="col-lg-6">
+                                        <label className="form-label">
+                                            {getFormattedMessage( "sales.title" )}:<span className="required" />
+                                        </label>
+                                        <Form.Control type="text" className="form-control"
+                                            placeholder={placeholderText( "settings.prefixes-settings.input.sales.placeholder.label" )}
+                                            name="sales"
+                                            onChange={( e ) => onChangeInput( e )} value={prefixesValue.sales} />
+                                        {errors[ 'sales' ] ? (
+                                            <span className="text-danger d-block fw-400 fs-small mt-2">
+                                                {errors[ 'sales' ]}
+                                            </span>
+                                        ) : null}
+                                    </div>
+                                    <div className="col-lg-6">
+                                        <label className="form-label">
+                                            {getFormattedMessage( "sales-return.title" )}:<span className="required" />
+                                        </label>
+                                        <input type="text" className="form-control"
+                                            placeholder={placeholderText( "settings.prefixes-settings.input.salse-return.placeholder.label" )}
+                                            name="salesReturn"
+                                            onChange={( e ) => onChangeInput( e )} value={prefixesValue.salesReturn} />
+                                        {errors[ 'salesReturn' ] ? (
+                                            <span className="text-danger d-block fw-400 fs-small mt-2">
+                                                {errors[ 'salesReturn' ]}
+                                            </span>
+                                        ) : null}
+                                    </div>
+                                    <div className="col-lg-6">
+                                        <label className="form-label">
+                                            {getFormattedMessage( "expense.title" )}:<span className="required" />
+                                        </label>
+                                        <input type="text" className="form-control"
+                                            placeholder={placeholderText( "settings.prefixes-settings.input.expense.placeholder.label" )}
+                                            name="expense"
+                                            onChange={( e ) => onChangeInput( e )} value={prefixesValue.expense} />
+                                        {errors[ 'expense' ] ? (
+                                            <span className="text-danger d-block fw-400 fs-small mt-2">
+                                                {errors[ 'expense' ]}
+                                            </span>
+                                        ) : null}
+                                    </div>
+                                </div>
+                            </div>
+                            <div className="sm-settings-card__footer">
+                                <button disabled={disable} className="btn btn-primary px-4" type="submit">
+                                    <FontAwesomeIcon icon={faFloppyDisk} className="me-2" />
+                                    {getFormattedMessage( "globally.save-btn" )}
+                                </button>
+                            </div>
+                        </Form>
+                    </div>
+                )}
+            </div>
         </MasterLayout>
     )
 }

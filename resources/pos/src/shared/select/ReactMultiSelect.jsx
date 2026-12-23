@@ -10,8 +10,16 @@ const animatedComponents = makeAnimated();
 const customStyles = createOrangeSelectStyles({
     control: (provided) => ({
         ...provided,
-        overflow: "auto",
-        height: "35px",
+        minHeight: "40px",
+        height: "auto",
+        paddingTop: "2px",
+        paddingBottom: "2px",
+    }),
+    valueContainer: (provided) => ({
+        ...provided,
+        padding: "2px 8px",
+        gap: "4px",
+        flexWrap: "wrap",
     }),
 });
 
@@ -24,21 +32,31 @@ const ReactMultiSelect = ({
     onChange,
     errors = "",
     option,
+    isDisabled = false,
+    menuPortal = true,
 }) => {
     return (
         <Form.Group className="form-group w-100" controlId="formBasic">
             {title ? <Form.Label>{title} :</Form.Label> : ""}
             {isRequired ? "" : <span className="required" />}
             <Select
+                className="sm-themed-select sm-multi-select"
+                classNamePrefix="sm-select"
                 placeholder={placeholder}
                 components={animatedComponents}
                 isMulti
+                isDisabled={isDisabled}
                 value={value}
                 defaultValue={defaultValue}
                 onChange={onChange}
                 options={option}
                 theme={orangeSelectTheme}
                 styles={customStyles}
+                menuPlacement="auto"
+                menuPosition={menuPortal ? "fixed" : "absolute"}
+                menuPortalTarget={
+                    menuPortal && typeof document !== "undefined" ? document.body : undefined
+                }
                 noOptionsMessage={() => getFormattedMessage("no-option.label")}
             />
             {errors ? (

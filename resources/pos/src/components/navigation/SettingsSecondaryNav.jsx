@@ -11,6 +11,9 @@ import {
     faSliders,
     faSort,
 } from "@fortawesome/free-solid-svg-icons";
+import { useSelector } from "react-redux";
+import { Permissions } from "../../constants";
+import { isMenuEntryAllowed } from "../../config/asideConfig";
 import "./ModuleSecondaryNav.css";
 
 const settingsNavItems = [
@@ -18,51 +21,68 @@ const settingsNavItems = [
         title: "Settings",
         to: "/user/settings",
         icon: faGear,
+        permission: Permissions.MANAGE_SETTING,
     },
     {
         title: "Prefixes",
         to: "/user/prefixes",
         icon: faQuoteRight,
+        permission: Permissions.MANAGE_SETTING,
     },
     {
         title: "Receipt Settings",
         to: "/user/receipt-settings",
         icon: faPrint,
+        permission: Permissions.MANAGE_SETTING,
     },
     {
         title: "Taxes",
         to: "/user/taxes",
         icon: faPercent,
+        permission: Permissions.MANAGE_SETTING,
     },
     {
         title: "POS settings",
         to: "/user/pos-settings",
         icon: faTableColumns,
+        planFeature: "pos_management",
+        permission: Permissions.MANAGE_SETTING,
     },
     {
         title: "POS Display Order",
         to: "/user/pos-display-order",
         icon: faSort,
+        planFeature: "pos_management",
+        permission: Permissions.MANAGE_SETTING,
     },
     {
         title: "Backup & Restore",
         to: "/user/backup-restore",
         icon: faShieldHalved,
+        accountOwnerOnly: true,
+        permission: Permissions.MANAGE_SETTING,
     },
     {
         title: "Dashboard Preferences",
         to: "/user/dashboard-preferences",
         icon: faSliders,
+        permission: Permissions.MANAGE_SETTING,
     },
     {
         title: "Dashboard Customization",
         to: "/user/dashboard-customization",
         icon: faSliders,
+        permission: Permissions.MANAGE_SETTING,
     },
 ];
 
 const SettingsSecondaryNav = () => {
     const location = useLocation();
+    const { config, allConfigData, loginUser } = useSelector((state) => state);
+    const permissions = Array.isArray(config) ? config : allConfigData?.permissions || [];
+    const allowedSettingsItems = settingsNavItems.filter((item) =>
+        isMenuEntryAllowed(item, permissions, allConfigData, loginUser)
+    );
 
     return (
         <div className="sm-secondary-nav-container">
@@ -78,9 +98,9 @@ const SettingsSecondaryNav = () => {
                     </div>
                 </div>
 
-                {/* CENTER: 6 Settings Navigation Links */}
+                {/* CENTER: Settings Navigation Links */}
                 <div className="sm-secondary-nav-center">
-                    {settingsNavItems.map((item) => {
+                    {allowedSettingsItems.map((item) => {
                         const isActive =
                             location.pathname === item.to ||
                             (item.to === "/user/settings"

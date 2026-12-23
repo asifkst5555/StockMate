@@ -1,5 +1,5 @@
 import apiConfig from "../../config/apiConfig";
-import { apiBaseURL, storeActionType, toastType } from "../../constants";
+import { apiBaseURL, ROLES, storeActionType, toastType } from "../../constants";
 import { getFormattedMessage } from "../../shared/sharedMethod";
 import { fetchFrontSetting } from "./frontSettingAction";
 import { fetchConfig } from "./configAction";
@@ -133,7 +133,7 @@ export const deleteStore = (storeId) => async (dispatch) => {
 };
 
 export const changeStore =
-    (storeId, store, setSelectedStore, navigate) => async (dispatch) => {
+    (storeId, store, setSelectedStore, navigate) => async (dispatch, getState) => {
         try {
             const response = await apiConfig.post(
                 apiBaseURL.CHANGE_STORES + "/" + storeId,
@@ -154,8 +154,17 @@ export const changeStore =
             dispatch(fetchFrontSetting());
             dispatch(fetchConfig());
             dispatch(clearQuotaExceededAlert());
-            dispatch(fetchPortalSubscription());
-            dispatch(fetchPortalUsage());
+            const currentState = typeof getState === "function" ? getState() : {};
+            const loginUser = currentState?.loginUser;
+            const allConfigData = currentState?.allConfigData;
+            const isAccountOwner =
+                loginUser?.roles === ROLES.ADMIN &&
+                !allConfigData?.is_sub_user &&
+                allConfigData?.is_account_owner !== false;
+            if (isAccountOwner) {
+                dispatch(fetchPortalSubscription());
+                dispatch(fetchPortalUsage());
+            }
             dispatch(fetchDashboardPreferences());
             return { ok: true, data: response?.data };
         } catch (error) {

@@ -129,15 +129,23 @@ const MailSettings = (props) => {
         <MasterLayout>
             <TopProgressBar />
             <TabTitle title={placeholderText("mail-settings.title")} />
-            <>
-                <div className='card'>
-                    <div className='card-body'>
-                        <div className="w-100 d-md-flex">
-                            <div>
-                                <SettingSidebar />
-                            </div>
-                            <Form>
-                                <div className='row'>
+            <div className="sm-settings-page">
+                <div className="sm-settings-card">
+                    <div className="sm-settings-card__header">
+                        <div>
+                            <h1 className="sm-settings-header__title">
+                                {getFormattedMessage("mail-settings.title")}
+                            </h1>
+                            <p className="sm-settings-header__subtitle">
+                                Configure outbound SMTP credentials, encryption mode, and sender identity for system emails.
+                            </p>
+                        </div>
+                    </div>
+                    <div className="sm-settings-card__body">
+                        <div className="sm-admin-settings-layout">
+                            <SettingSidebar />
+                            <Form className="flex-grow-1 min-w-0">
+                                <div className='row g-3'>
                                     <div className='col-lg-6 mb-3'>
                                         <label className='form-label'>
                                             {getFormattedMessage("setting.mail-mailer.lable")}:
@@ -229,13 +237,13 @@ const MailSettings = (props) => {
                                             {errors['mail_encryption'] ? errors['mail_encryption'] : null}
                                         </span>
                                     </div>
-                                    <div>
-                                        <button disabled={disable} className='btn btn-primary'
+                                    <div className="col-12 d-flex flex-wrap gap-2 pt-2">
+                                        <button disabled={disable} className='btn btn-primary px-4'
                                             onClick={(event) => onEdit(event)}>
                                             {getFormattedMessage("globally.save-btn")}
                                         </button>
 
-                                        <button disabled={isTestEmailDisabled} className='ms-2 btn btn-primary' type="button"
+                                        <button disabled={isTestEmailDisabled} className='btn btn-outline-primary px-4' type="button"
                                             onClick={(event) => sendTestEmailButton(event)}>
                                             {getFormattedMessage("send.test.email.title")}
                                         </button>
@@ -245,7 +253,7 @@ const MailSettings = (props) => {
                         </div>
                     </div>
                 </div>
-            </>
+            </div>
         </MasterLayout>
     )
 }

@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from "react";
 import { Form } from "react-bootstrap-v5";
 import { connect } from "react-redux";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import { faPrint, faFloppyDisk } from "@fortawesome/free-solid-svg-icons";
 import Spinner from "../../shared/components/loaders/Spinner";
 import TopProgressBar from "../../shared/components/loaders/TopProgressBar";
 import {
@@ -10,7 +12,6 @@ import {
 import TabTitle from "../../shared/tab-title/TabTitle";
 import { editReceiptSettings } from "../../store/action/receiptSettingsAction";
 import { fetchSetting } from "../../store/action/settingAction";
-import HeaderTitle from "../header/HeaderTitle";
 import MasterLayout from "../MasterLayout";
 
 const ReceiptSettings = (props) => {
@@ -92,228 +93,136 @@ const ReceiptSettings = (props) => {
         }
     };
 
+    const storePartyToggles = [
+        { name: "show_logo_in_receipt", labelKey: "settings.system-settings.select.logo.placeholder.label" },
+        { name: "show_phone", labelKey: "receipt-settings.show-phone.label" },
+        { name: "show_email", labelKey: "receipt-settings.show-email.label" },
+        { name: "show_address", labelKey: "receipt-settings.show-address.label" },
+        { name: "show_customer", labelKey: "receipt-settings.show-customer.label" },
+    ];
+
+    const lineItemToggles = [
+        { name: "show_product_code", labelKey: "receipt-settings.show-product-code.label" },
+        { name: "show_barcode_in_receipt", labelKey: "receipt-settings.show-barcode.label" },
+        { name: "show_tax", labelKey: "show.tax.title" },
+        { name: "show_tax_discount_shipping", labelKey: "receipt-settings.show-discount-shipping.label" },
+    ];
+
+    const renderToggleCard = ({ name, labelKey }) => {
+        const checked = Boolean(formValues[name]);
+        return (
+            <div
+                key={name}
+                className={`sm-settings-toggle-card ${checked ? "is-enabled" : ""}`}
+            >
+                <label htmlFor={`receipt-toggle-${name}`} className="sm-settings-toggle-card__label">
+                    {getFormattedMessage(labelKey)}
+                </label>
+                <div className="form-check form-switch m-0">
+                    <input
+                        id={`receipt-toggle-${name}`}
+                        className="form-check-input cursor-pointer"
+                        type="checkbox"
+                        name={name}
+                        checked={checked}
+                        onChange={handleInputChange}
+                    />
+                </div>
+            </div>
+        );
+    };
+
     return (
         <MasterLayout>
             <TopProgressBar />
             <TabTitle title={placeholderText("receipt-settings.title")} />
-            <HeaderTitle
-                title={getFormattedMessage("receipt-settings.title")}
-            />
-            {isLoading ? (
-                <Spinner />
-            ) : (
-                <div className="card">
-                    <div className="card-body">
-                        <Form onSubmit={onEdit}>
-                            <div className="row">
-                                <div className="col-lg-4 mb-3">
-                                    <div className="form-check form-switch">
-                                        <input
-                                            className="form-check-input"
-                                            type="checkbox"
-                                            name="show_note"
-                                            checked={formValues.show_note}
-                                            onChange={handleInputChange}
-                                        />
-                                        <label className="form-check-label">
-                                            {getFormattedMessage(
-                                                "receipt-settings.show-note.label"
-                                            )}
-                                        </label>
-                                    </div>
+            <div className="sm-settings-page">
+                <div className="sm-settings-header">
+                    <div className="sm-settings-header__left">
+                        <div className="sm-settings-header__icon">
+                            <FontAwesomeIcon icon={faPrint} />
+                        </div>
+                        <div>
+                            <h1 className="sm-settings-header__title">
+                                {getFormattedMessage("receipt-settings.title")}
+                            </h1>
+                            <p className="sm-settings-header__subtitle">
+                                Control store branding, customer details, pricing breakdown, and footer notes on printed receipts.
+                            </p>
+                        </div>
+                    </div>
+                </div>
+                {isLoading ? (
+                    <Spinner />
+                ) : (
+                    <Form onSubmit={onEdit} className="sm-settings-card">
+                        <div className="sm-settings-card__header">
+                            <div>
+                                <h2 className="sm-settings-card__title">Store &amp; Customer Visibility</h2>
+                                <p className="sm-settings-card__subtitle">
+                                    Header identity and party contact fields included on sales receipts.
+                                </p>
+                            </div>
+                        </div>
+                        <div className="sm-settings-card__body">
+                            <div className="sm-settings-toggle-grid mb-4">
+                                {storePartyToggles.map(renderToggleCard)}
+                            </div>
+
+                            <div className="pt-3 border-top mb-4">
+                                <h3 className="sm-settings-card__title mb-1">Items, Tax &amp; Barcode Details</h3>
+                                <p className="sm-settings-card__subtitle mb-3">
+                                    Product identifiers and financial summary lines shown per sale.
+                                </p>
+                                <div className="sm-settings-toggle-grid">
+                                    {lineItemToggles.map(renderToggleCard)}
                                 </div>
-                                <div className="col-lg-4 mb-3">
-                                    <div className="form-check form-switch">
-                                        <input
-                                            className="form-check-input"
-                                            type="checkbox"
-                                            name="show_phone"
-                                            checked={formValues.show_phone}
-                                            onChange={handleInputChange}
-                                        />
-                                        <label className="form-check-label">
-                                            {getFormattedMessage(
-                                                "receipt-settings.show-phone.label"
-                                            )}
-                                        </label>
-                                    </div>
-                                </div>
-                                <div className="col-lg-4 mb-3">
-                                    <div className="form-check form-switch">
-                                        <input
-                                            className="form-check-input"
-                                            type="checkbox"
-                                            name="show_customer"
-                                            checked={formValues.show_customer}
-                                            onChange={handleInputChange}
-                                        />
-                                        <label className="form-check-label">
-                                            {getFormattedMessage(
-                                                "receipt-settings.show-customer.label"
-                                            )}
-                                        </label>
-                                    </div>
-                                </div>
-                                <div className="col-lg-4 mb-3">
-                                    <div className="form-check form-switch">
-                                        <input
-                                            className="form-check-input"
-                                            type="checkbox"
-                                            name="show_address"
-                                            checked={formValues.show_address}
-                                            onChange={handleInputChange}
-                                        />
-                                        <label className="form-check-label">
-                                            {getFormattedMessage(
-                                                "receipt-settings.show-address.label"
-                                            )}
-                                        </label>
-                                    </div>
-                                </div>
-                                <div className="col-lg-4 mb-3">
-                                    <div className="form-check form-switch">
-                                        <input
-                                            className="form-check-input"
-                                            type="checkbox"
-                                            name="show_email"
-                                            checked={formValues.show_email}
-                                            onChange={handleInputChange}
-                                        />
-                                        <label className="form-check-label">
-                                            {getFormattedMessage(
-                                                "receipt-settings.show-email.label"
-                                            )}
-                                        </label>
-                                    </div>
-                                </div>
-                                <div className="col-lg-4 mb-3">
-                                    <div className="form-check form-switch">
-                                        <input
-                                            className="form-check-input"
-                                            type="checkbox"
-                                            name="show_tax_discount_shipping"
-                                            checked={
-                                                formValues.show_tax_discount_shipping
-                                            }
-                                            onChange={handleInputChange}
-                                        />
-                                        <label className="form-check-label">
-                                            {getFormattedMessage(
-                                                "receipt-settings.show-discount-shipping.label"
-                                            )}
-                                        </label>
-                                    </div>
-                                </div>
-                                <div className="col-lg-4 mb-3">
-                                    <div className="form-check form-switch">
-                                        <input
-                                            className="form-check-input"
-                                            type="checkbox"
-                                            name="show_barcode_in_receipt"
-                                            checked={
-                                                formValues.show_barcode_in_receipt
-                                            }
-                                            onChange={handleInputChange}
-                                        />
-                                        <label className="form-check-label">
-                                            {getFormattedMessage(
-                                                "receipt-settings.show-barcode.label"
-                                            )}
-                                        </label>
-                                    </div>
-                                </div>
-                                <div className="col-lg-4 mb-3">
-                                    <div className="form-check form-switch">
-                                        <input
-                                            type="checkbox"
-                                            name="show_logo_in_receipt"
-                                            checked={
-                                                formValues.show_logo_in_receipt
-                                            }
-                                            onChange={handleInputChange}
-                                            className="form-check-input cursor-pointer"
-                                        />
-                                        <label className="form-check-label">
-                                            {getFormattedMessage(
-                                                "settings.system-settings.select.logo.placeholder.label"
-                                            )}
-                                        </label>
-                                    </div>
-                                </div>
-                                <div className="col-lg-4 mb-3">
-                                    <div className="form-check form-switch">
-                                        <input
-                                            type="checkbox"
-                                            name="show_product_code"
-                                            checked={
-                                                formValues.show_product_code
-                                            }
-                                            onChange={handleInputChange}
-                                            className="form-check-input cursor-pointer"
-                                        />
-                                        <label className="form-check-label">
-                                            {getFormattedMessage(
-                                                "receipt-settings.show-product-code.label"
-                                            )}
-                                        </label>
-                                    </div>
-                                </div>
-                                <div className="col-lg-4 mb-3">
-                                    <div className="form-check form-switch">
-                                        <input
-                                            type="checkbox"
-                                            name="show_tax"
-                                            checked={
-                                                formValues.show_tax
-                                            }
-                                            onChange={handleInputChange}
-                                            className="form-check-input cursor-pointer"
-                                        />
-                                        <label className="form-check-label">
-                                            {getFormattedMessage(
-                                                "show.tax.title"
-                                            )}
-                                        </label>
-                                    </div>
+                            </div>
+
+                            <div className="pt-3 border-top">
+                                <h3 className="sm-settings-card__title mb-2">Receipt Footer Note</h3>
+                                <div className="sm-settings-toggle-grid mb-3">
+                                    {renderToggleCard({
+                                        name: "show_note",
+                                        labelKey: "receipt-settings.show-note.label",
+                                    })}
                                 </div>
                                 {formValues.show_note && (
-                                    <div className="col-lg-12 mb-3">
+                                    <div>
                                         <label className="form-label">
-                                            {getFormattedMessage(
-                                                "globally.input.note.label"
-                                            )}
-                                            :<span className="required" />
+                                            {getFormattedMessage("globally.input.note.label")}:<span className="required" />
                                         </label>
                                         <textarea
                                             className="form-control"
-                                            rows={2}
-                                            placeholder={placeholderText(
-                                                "globally.input.note.label"
-                                            )}
+                                            rows={3}
+                                            placeholder={placeholderText("globally.input.note.label")}
                                             name="notes"
                                             value={formValues.notes}
                                             onChange={handleInputChange}
                                         />
-                                        <span className="text-danger d-block fw-400 fs-small mt-2">
-                                            {error ? error : ""}
-                                        </span>
+                                        {error ? (
+                                            <span className="text-danger d-block fw-400 fs-small mt-2">
+                                                {error}
+                                            </span>
+                                        ) : null}
                                     </div>
                                 )}
                             </div>
+                        </div>
 
-                            <div>
-                                <button
-                                    disabled={disable}
-                                    className="btn btn-primary"
-                                    type="submit"
-                                >
-                                    {getFormattedMessage("globally.save-btn")}
-                                </button>
-                            </div>
-                        </Form>
-                    </div>
-                </div>
-            )}
+                        <div className="sm-settings-card__footer">
+                            <button
+                                disabled={disable}
+                                className="btn btn-primary px-4"
+                                type="submit"
+                            >
+                                <FontAwesomeIcon icon={faFloppyDisk} className="me-2" />
+                                {getFormattedMessage("globally.save-btn")}
+                            </button>
+                        </div>
+                    </Form>
+                )}
+            </div>
         </MasterLayout>
     );
 };

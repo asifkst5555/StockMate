@@ -151,6 +151,35 @@ export const deleteRole = (rolesId) => async (dispatch) => {
         });
 };
 
+export const cloneRole = (roleId, payload = {}, navigate) => async (dispatch) => {
+    try {
+        const response = await apiConfig.post(
+            `${apiBaseURL.ROLES}/${roleId}/clone`,
+            payload
+        );
+        const cloned = response?.data?.data;
+        dispatch({
+            type: rolesActionType.ADD_ROLES,
+            payload: cloned,
+        });
+        dispatch(
+            addToast({
+                text: "Role template cloned to custom role successfully.",
+            })
+        );
+        dispatch(addInToTotalRecord(1));
+        if (typeof navigate === "function" && cloned?.id) {
+            navigate(`/user/roles/edit/${cloned.id}`);
+        }
+        return { ok: true, data: cloned };
+    } catch (error) {
+        const message =
+            error?.response?.data?.message || "Unable to clone role.";
+        dispatch(addToast({ text: message, type: toastType.ERROR }));
+        return { ok: false, message };
+    }
+};
+
 export const fetchAllRoles = () => async (dispatch) => {
     apiConfig
         .get(`roles?page[size]=0`)

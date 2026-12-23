@@ -303,14 +303,22 @@ const PaymentSettings = () => {
     return (
         <MasterLayout>
             <TabTitle title={placeholderText("payment-settings.title")} />
-            <div className="card">
-                <div className="card-body payment_settings">
-                    <div className="row">
-                        <div className="w-100 d-md-flex">
-                            <div>
-                                <SettingSidebar />
-                            </div>
-                            <div className="w-100">
+            <div className="sm-settings-page">
+                <div className="sm-settings-card payment_settings">
+                    <div className="sm-settings-card__header">
+                        <div>
+                            <h1 className="sm-settings-header__title">
+                                {getFormattedMessage("payment-settings.title")}
+                            </h1>
+                            <p className="sm-settings-header__subtitle">
+                                Enable and configure SaaS billing gateways and manual payment instructions.
+                            </p>
+                        </div>
+                    </div>
+                    <div className="sm-settings-card__body">
+                        <div className="sm-admin-settings-layout">
+                            <SettingSidebar />
+                            <div className="flex-grow-1 min-w-0">
                                 <Form onSubmit={handleSubmit}>
                                     {/* PayPal Section */}
                                     <Form.Group

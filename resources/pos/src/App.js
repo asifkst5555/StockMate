@@ -5,7 +5,8 @@ import "./assets/css/freshmart-premium.css";
 import "./assets/css/stockmate-orange-ui.css";
 import { useDispatch, useSelector } from "react-redux";
 import { IntlProvider } from "react-intl";
-import { permissionMappings, ROLES, settingsKey, Tokens } from "./constants";
+import { ROLES, settingsKey, Tokens } from "./constants";
+import { resolveDefaultWorkspacePath } from "./config/asideConfig";
 import Toasts from "./shared/toast/Toasts";
 import { InteractionProvider } from "./shared/interaction/InteractionProvider";
 import { fetchFrontSetting } from "./store/action/frontSettingAction";
@@ -51,40 +52,11 @@ function App() {
         }
     };
 
-    const [mappedRoutes, setMappedRoutes] = useState([]);
     const [redirectTo, setRedirectTo] = useState("/user/access-pending");
 
     useEffect(() => {
-        setMappedRoutes(Array.isArray(config) ? config.map(mapPermissionToRoute) : []);
-    }, [config]);
-
-    useEffect(() => {
-        if (allConfigData?.has_role === false) {
-            setRedirectTo("/user/access-pending");
-            return;
-        }
-        if (mappedRoutes && mappedRoutes.length > 0) {
-            if (config.includes("manage_dashboard")) {
-                setRedirectTo("/user/dashboard");
-            } else if (config.includes("manage_sale")) {
-                setRedirectTo("/user/sales");
-            } else if (mappedRoutes.length === 1 && config.includes("manage_pos_screen")) {
-                setRedirectTo("/user/pos");
-            } else {
-                const currentPath = window.location.pathname;
-                const targetPath = mappedRoutes[0];
-                if (currentPath === `#${targetPath}` && mappedRoutes[1]) {
-                    setRedirectTo(mappedRoutes[1]);
-                } else if (targetPath) {
-                    setRedirectTo(targetPath);
-                } else {
-                    setRedirectTo("/user/access-pending");
-                }
-            }
-        } else {
-            setRedirectTo("/user/access-pending");
-        }
-    }, [mappedRoutes, allConfigData?.has_role]);
+        setRedirectTo(resolveDefaultWorkspacePath(config, allConfigData, loginUser));
+    }, [config, allConfigData, loginUser]);
 
     useEffect(() => {
         if (updateLanguage?.iso_code === updatedLanguage && languageData) {

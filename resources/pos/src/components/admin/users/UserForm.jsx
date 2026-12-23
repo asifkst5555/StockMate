@@ -1,11 +1,15 @@
 import { faEye, faEyeSlash } from "@fortawesome/free-solid-svg-icons";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import * as EmailValidator from "email-validator";
-import PhoneNumber from 'libphonenumber-js';
 import React, { useEffect, useState } from "react";
 import Form from "react-bootstrap/Form";
 import PhoneInput from "react-phone-input-2";
 import 'react-phone-input-2/lib/style.css';
+import {
+    normalizePhoneInput,
+    resolveDefaultPhoneCountry,
+    validatePhoneInput,
+} from "../../../shared/utils/phoneUtils";
 import { connect, useDispatch } from "react-redux";
 import { useNavigate } from "react-router-dom";
 import user from "../../../assets/images/avatar.png";
@@ -40,11 +44,14 @@ const UserForm = (props) => {
         fetchPlans();
     }, [])
 
+    const defaultPhoneCountry = resolveDefaultPhoneCountry(frontSetting);
+
     const [userValue, setUserValue] = useState({
         first_name: singleUser ? singleUser[0].first_name : "",
         last_name: singleUser ? singleUser[0].last_name : "",
         email: singleUser ? singleUser[0].email : "",
         phone: singleUser ? singleUser[0].phone : "",
+        store_name: "",
         password: "",
         confirm_password: "",
         image: singleUser ? singleUser[0].image : "",
@@ -65,7 +72,8 @@ const UserForm = (props) => {
         confirm: false,
     });
 
-    const [isValidPhone, setIsValidPhone] = useState(false);
+    const [isValidPhone, setIsValidPhone] = useState(Boolean(isEdit && singleUser?.[0]?.phone));
+    const [phoneCountry, setPhoneCountry] = useState(null);
     const [selectStore, setSelectStore] = useState([]);
     const [changePlan, setChangePlan] = useState();
 
@@ -130,7 +138,7 @@ const UserForm = (props) => {
             errorss["phone"] = getFormattedMessage(
                 "globally.input.phone-number.validate.label"
             );
-        } else if (isValidPhone === false) {
+        } else if (isValidPhone === false && !validatePhoneInput(userValue["phone"], phoneCountry)) {
             errorss["phone"] = getFormattedMessage(
                 "user.input.valid.phone-number.validate.label"
             );
@@ -164,17 +172,23 @@ const UserForm = (props) => {
     };
 
     const validatePhoneNumber = (phoneNumber, country) => {
-        const number = PhoneNumber('+' + phoneNumber, country?.countryCode);
-        if (number?.isValid()) {
-            return setIsValidPhone(true);
-        } else {
-            return setIsValidPhone(false);
-        }
+        const normalized = normalizePhoneInput(phoneNumber, country);
+        const valid = validatePhoneInput(normalized, country);
+        setIsValidPhone(valid);
+        return valid;
     };
 
     const onChangeInput = (e, country) => {
         if (e.target.name === 'phone') {
-            validatePhoneNumber(e.target.value, country)
+            const normalized = normalizePhoneInput(e.target.value, country);
+            setPhoneCountry(country || null);
+            validatePhoneNumber(normalized, country);
+            setUserValue((inputs) => ({
+                ...inputs,
+                phone: normalized,
+            }));
+            setErrors("");
+            return;
         }
 
         setUserValue((inputs) => ({
@@ -188,7 +202,7 @@ const UserForm = (props) => {
         e.preventDefault();
         if (e.target.files.length > 0) {
             const file = e.target.files[0];
-            if (file.type === "image/jpeg" || file.type === "image/png" || file.type === "image/svg+xml") {
+            if (["image/jpeg", "image/png", "image/webp", "image/svg+xml"].includes(file.type)) {
                 setSelectImg(file);
                 const fileReader = new FileReader();
                 fileReader.onloadend = () => {
@@ -205,7 +219,10 @@ const UserForm = (props) => {
         formData.append("first_name", data.first_name);
         formData.append("last_name", data.last_name);
         formData.append("email", data.email);
-        formData.append("phone", data.phone);
+        formData.append("phone", normalizePhoneInput(data.phone, phoneCountry) || data.phone);
+        if (!isEdit && data.store_name && String(data.store_name).trim() !== "") {
+            formData.append("store_name", String(data.store_name).trim());
+        }
         if (data.stores) {
             formData.append("stores", data.stores);
         }
@@ -375,8 +392,9 @@ const UserForm = (props) => {
                             <span className="required" />
 
                             <PhoneInput
-                                country={frontSetting.value?.default_country_code ?? "in"}
-                                placeholder={placeholderText("globally.input.phone-number.placeholder.label")}
+                                country={defaultPhoneCountry}
+                                specialLabel=""
+                                placeholder="+880 1712-345678"
                                 autocompleteSearch
                                 value={userValue.phone}
                                 onChange={(phone, country) => onChangeInput({ target: { name: "phone", value: phone } }, country)}
@@ -392,6 +410,21 @@ const UserForm = (props) => {
                                 {errors["phone"] ? errors["phone"] : null}
                             </span>
                         </div>
+                        {!isEdit && (
+                            <div className="col-md-6 mb-3">
+                                <label className="form-label">
+                                    {getFormattedMessage("store.name.title") || "Store Name"}:
+                                </label>
+                                <input
+                                    type="text"
+                                    name="store_name"
+                                    className="form-control"
+                                    placeholder="Initial Store Name (optional)"
+                                    onChange={(e) => onChangeInput(e)}
+                                    value={userValue.store_name}
+                                />
+                            </div>
+                        )}
                         {isEdit ? (
                             ""
                         ) : (

@@ -1,7 +1,8 @@
 import axios from "axios";
 import apiConfig from "../../config/apiConfig";
 import { environment } from "../../config/environment";
-import { authActionType, Tokens, toastType, apiBaseURL, ROLES, permissionMappings, configActionType, portalActionType, dashboardPreferencesActionType } from "../../constants";
+import { authActionType, Tokens, toastType, apiBaseURL, ROLES, configActionType, portalActionType, dashboardPreferencesActionType } from "../../constants";
+import { resolveDefaultWorkspacePath } from "../../config/asideConfig";
 import { addToast } from "./toastAction";
 import { fetchFrontSetting } from "./frontSettingAction";
 import { setLanguage } from "./changeLanguageAction";
@@ -11,16 +12,6 @@ import { fetchConfig } from "./configAction";
 import { fetchDashboardPreferences } from "./dashboardPreferencesAction";
 import Cookies from 'js-cookie';
 import { bumpBurstGuardAuthEpoch } from "../../config/requestBurstGuard";
-
-const mapPermissionToRoute = (permission) => {
-    const permissionKey = permission.toLowerCase();
-    if (permissionMappings.hasOwnProperty(permissionKey)) {
-        return permissionMappings[permissionKey];
-    } else {
-        const entity = permissionKey.split("_").slice(1).join("-");
-        return `/user/${entity}`;
-    }
-};
 
 const completeLogin = async (response, dispatch, navigate) => {
     bumpBurstGuardAuthEpoch();
@@ -71,27 +62,24 @@ const completeLogin = async (response, dispatch, navigate) => {
         ? response.data.data.permissions
         : [];
     const hasRole = Boolean(response.data.data.roles) && response.data.data.has_role !== false;
-    const mappedRoutes = userPermissions.map(mapPermissionToRoute);
     if (response.data.data.roles == ROLES.SUPER_ADMIN) {
         navigate("/admin/dashboard");
     } else if (!hasRole || userPermissions.length === 0) {
         navigate("/user/access-pending");
         dispatch(fetchConfig());
     } else {
-        if (mappedRoutes && mappedRoutes.length > 0) {
-            if (userPermissions.includes("manage_dashboard")) {
-                navigate("/user/dashboard");
-            } else if (
-                mappedRoutes.length === 1 &&
-                userPermissions.includes("manage_pos_screen")
-            ) {
-                navigate("/user/pos");
-            } else {
-                navigate(mappedRoutes[0]);
+        const targetPath = resolveDefaultWorkspacePath(
+            userPermissions,
+            {
+                has_role: hasRole,
+                is_sub_user: response.data.data.roles !== ROLES.ADMIN,
+            },
+            {
+                roles: response.data.data.roles,
+                has_role: hasRole,
             }
-        } else {
-            navigate("/user/access-pending");
-        }
+        );
+        navigate(targetPath);
         dispatch(fetchConfig());
     }
     dispatch(fetchFrontSetting());

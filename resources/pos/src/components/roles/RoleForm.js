@@ -1,40 +1,64 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Form } from 'react-bootstrap-v5';
 import { connect } from 'react-redux';
 import { Link, useNavigate } from 'react-router-dom';
-import { editRole } from '../../store/action/roleAction';
+import { editRole, cloneRole } from '../../store/action/roleAction';
 import { getFormattedMessage, placeholderText } from "../../shared/sharedMethod";
 import { Table } from 'react-bootstrap';
 
+const EMPTY_ARRAY = [];
+
 const RoleForm = (props) => {
-    const { addRolesData, singleRole, editRole, permissionsArray, id } = props;
+    const {
+        addRolesData,
+        singleRole,
+        editRole,
+        cloneRole,
+        permissionsArray,
+        id,
+        extraPermissions = EMPTY_ARRAY,
+        initialSelectedExtraIds = EMPTY_ARRAY,
+        assignedUsersCount = 0,
+        isReadOnly = false,
+        isSystemPreset = false,
+        canClone = false,
+    } = props;
     const navigate = useNavigate();
     const [rolesValue, setRolesValue] = useState({
         name: '',
         permissions: []
     });
-    const [saveButtonEnable, setSaveButtonEnable] = useState([]);
-    const [allChecked, setAllChecked] = useState(false);
+    const [selectedExtraIds, setSelectedExtraIds] = useState([]);
     const [errors, setErrors] = useState({ name: '', permissions: '' });
+
+    const extraSyncKey = (initialSelectedExtraIds || []).map(Number).sort((a, b) => a - b).join(',');
 
     useEffect(() => {
         setRolesValue({
             name: singleRole?.name || '',
             permissions: singleRole?.permissions ? singleRole.permissions : permissionsArray
         });
-    }, [singleRole]);
+        setSelectedExtraIds((initialSelectedExtraIds || []).map(Number));
+    }, [singleRole, extraSyncKey]);
 
-    useEffect(() => {
+    const saveButtonEnable = useMemo(() => {
         const selectedIds = rolesValue.permissions.flatMap(p =>
             p.attributes.child_permissions.filter(cp => cp.selected).map(cp => cp.id)
         );
-        setSaveButtonEnable(selectedIds);
-        setAllChecked(
+        return Array.from(new Set([...selectedIds, ...selectedExtraIds]));
+    }, [rolesValue.permissions, selectedExtraIds]);
+
+    const allChecked = useMemo(() => {
+        const crudAllChecked =
+            rolesValue.permissions.length > 0 &&
             rolesValue.permissions.every(p =>
                 p.attributes.child_permissions.every(cp => cp.selected)
-            )
-        );
-    }, [rolesValue]);
+            );
+        const extraAllChecked =
+            extraPermissions.length === 0 ||
+            extraPermissions.every((ep) => selectedExtraIds.includes(Number(ep.id)));
+        return crudAllChecked && extraAllChecked;
+    }, [rolesValue.permissions, selectedExtraIds, extraPermissions]);
 
     const handleValidation = () => {
         const errors = {};
@@ -58,12 +82,18 @@ const RoleForm = (props) => {
     };
 
     const onChangeInput = (e) => {
+        if (isReadOnly) return;
         setRolesValue({ ...rolesValue, [e.target.name]: e.target.value });
         setErrors({});
     };
 
     const handleChanged = (e, permission = null, child = null) => {
+        if (isReadOnly) return;
         const checked = e.target.checked;
+        if (e.target.name === 'all_check' && extraPermissions.length > 0) {
+            setSelectedExtraIds(checked ? extraPermissions.map((ep) => Number(ep.id)) : []);
+        }
+
         const updatedPermissions = rolesValue.permissions.map(p => {
             if (e.target.name === 'all_check') {
                 return {
@@ -131,22 +161,32 @@ const RoleForm = (props) => {
         setRolesValue(prev => ({ ...prev, permissions: updatedPermissions }));
     };
 
+    const toggleExtraPermission = (permId, checked) => {
+        if (isReadOnly) return;
+        const numId = Number(permId);
+        setSelectedExtraIds((prev) =>
+            checked ? Array.from(new Set([...prev, numId])) : prev.filter((x) => x !== numId)
+        );
+    };
+
+    const collectFlatPermissionIds = () => {
+        const matrixIds = rolesValue.permissions.flatMap((p) =>
+            p.attributes.child_permissions
+                .filter((cp) => cp.selected)
+                .map((cp) => Number(cp.id))
+        );
+        return Array.from(new Set([...matrixIds, ...selectedExtraIds.map(Number)])).filter(
+            (itemId) => Number.isInteger(itemId) && itemId > 0
+        );
+    };
+
     const onSubmit = (e) => {
         e.preventDefault();
+        if (isReadOnly) return;
         if (handleValidation()) {
-            const flatPermissionIds = Array.from(
-                new Set(
-                    rolesValue.permissions.flatMap((p) =>
-                        p.attributes.child_permissions
-                            .filter((cp) => cp.selected)
-                            .map((cp) => Number(cp.id))
-                    )
-                )
-            ).filter((id) => Number.isInteger(id) && id > 0);
-
             const payload = {
                 ...rolesValue,
-                permissions: flatPermissionIds
+                permissions: collectFlatPermissionIds(),
             };
 
             addRolesData(payload);
@@ -155,20 +195,11 @@ const RoleForm = (props) => {
 
     const onEdit = (e) => {
         e.preventDefault();
+        if (isReadOnly) return;
         if (handleValidation()) {
-            const flatPermissionIds = Array.from(
-                new Set(
-                    rolesValue.permissions.flatMap((permission) =>
-                        permission.attributes.child_permissions
-                            .filter((cp) => cp.selected)
-                            .map((cp) => Number(cp.id))
-                    )
-                )
-            ).filter((id) => Number.isInteger(id) && id > 0);
-
             const payload = {
                 ...rolesValue,
-                permissions: flatPermissionIds
+                permissions: collectFlatPermissionIds(),
             };
             editRole(id, payload, navigate);
         }
@@ -178,6 +209,36 @@ const RoleForm = (props) => {
         <div className='container-fluid pt-10'>
             <div className='card custom-card p-5 bg-white'>
                 <Form className='m-4'>
+                    {isSystemPreset && (
+                        <div
+                            className='alert alert-info d-flex align-items-center justify-content-between flex-wrap gap-2 mb-4'
+                            data-testid='role-system-template-banner'
+                        >
+                            <div>
+                                <strong>System Role Template (Read-Only):</strong> Predefined Store templates are protected from direct modification.
+                            </div>
+                            {canClone && id && (
+                                <button
+                                    type='button'
+                                    className='btn btn-sm btn-primary'
+                                    onClick={() => cloneRole(id, {}, navigate)}
+                                >
+                                    Clone to Custom Role
+                                </button>
+                            )}
+                        </div>
+                    )}
+
+                    {!isReadOnly && singleRole && assignedUsersCount > 0 && (
+                        <div
+                            className='alert alert-warning mb-4'
+                            data-testid='role-assigned-users-warning'
+                        >
+                            <strong>Assigned Users Impact ({assignedUsersCount}):</strong>{' '}
+                            {assignedUsersCount} {assignedUsersCount === 1 ? 'user currently uses' : 'users currently use'} this role. Saving permission updates will immediately change their effective permissions and require re-authentication.
+                        </div>
+                    )}
+
                     <div className='row'>
                         <div className='col-md-12'>
                             <Form.Group className='mb-5 form-group'>
@@ -190,7 +251,8 @@ const RoleForm = (props) => {
                                     name='name'
                                     placeholder={placeholderText("globally.input.name.placeholder.label")}
                                     className='form-control-solid'
-                                    autoFocus={true}
+                                    autoFocus={!isReadOnly}
+                                    disabled={isReadOnly}
                                     onChange={onChangeInput}
                                     value={rolesValue.name}
                                 />
@@ -223,22 +285,49 @@ const RoleForm = (props) => {
                                         {saveButtonEnable.length} selected
                                     </span>
                                 </div>
-                                <div className='d-flex flex-wrap'>
-                                    <label className='form-check form-check-custom form-check-solid form-check-inline d-flex align-items-center my-1 cursor-pointer custom-label'>
-                                        <input
-                                            type='checkbox'
-                                            checked={allChecked}
-                                            name='all_check'
-                                            onChange={handleChanged}
-                                            className='me-2 form-check-input cursor-pointer'
-                                        />
-                                        <div className='control__indicator' />
-                                        <span className='fw-semibold text-dark'>
-                                            {getFormattedMessage("role.select.all-permission.label")}
-                                        </span>
-                                    </label>
-                                </div>
+                                {!isReadOnly && (
+                                    <div className='d-flex flex-wrap'>
+                                        <label className='form-check form-check-custom form-check-solid form-check-inline d-flex align-items-center my-1 cursor-pointer custom-label'>
+                                            <input
+                                                type='checkbox'
+                                                checked={allChecked}
+                                                name='all_check'
+                                                onChange={handleChanged}
+                                                className='me-2 form-check-input cursor-pointer'
+                                            />
+                                            <div className='control__indicator' />
+                                            <span className='fw-semibold text-dark'>
+                                                {getFormattedMessage("role.select.all-permission.label")}
+                                            </span>
+                                        </label>
+                                    </div>
+                                )}
                             </div>
+
+                            {extraPermissions.length > 0 && (
+                                <div className='mb-4 p-3 rounded border bg-light'>
+                                    <div className='fw-semibold text-dark mb-2'>
+                                        Granular Reports &amp; Export Permissions
+                                    </div>
+                                    <div className='d-flex flex-wrap gap-3'>
+                                        {extraPermissions.map((ep) => (
+                                            <label
+                                                key={ep.id}
+                                                className='form-check d-flex align-items-center gap-2 mb-0 cursor-pointer'
+                                            >
+                                                <input
+                                                    type='checkbox'
+                                                    disabled={isReadOnly}
+                                                    checked={selectedExtraIds.includes(Number(ep.id))}
+                                                    onChange={(e) => toggleExtraPermission(ep.id, e.target.checked)}
+                                                    className='form-check-input mt-0 cursor-pointer'
+                                                />
+                                                <span className='small text-dark'>{ep.display_name || ep.name}</span>
+                                            </label>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
 
                             <Table responsive hover className='align-middle sm-role-matrix-table mb-2'>
                                 <thead>
@@ -273,7 +362,6 @@ const RoleForm = (props) => {
                                             (childPermissionsMap.update && childPermissionsMap.update.selected) ||
                                             (childPermissionsMap.delete && childPermissionsMap.delete.selected);
 
-                                        // Check if all permissions for this row are selected
                                         const allPermissionsSelected = Object.values(childPermissionsMap)
                                             .every(permission => permission && permission.selected);
 
@@ -285,6 +373,7 @@ const RoleForm = (props) => {
                                                     <input
                                                         type="checkbox"
                                                         name={`select_all_${permission.id}`}
+                                                        disabled={isReadOnly}
                                                         checked={allPermissionsSelected}
                                                         onChange={(e) => handleChanged(e, permission)}
                                                         className="form-check-input cursor-pointer"
@@ -295,8 +384,8 @@ const RoleForm = (props) => {
                                                     {childPermissionsMap.view ? (
                                                         <input
                                                             type="checkbox"
+                                                            disabled={isReadOnly || hasCreateOrEditSelected}
                                                             checked={childPermissionsMap.view.selected || false}
-                                                            disabled={hasCreateOrEditSelected}
                                                             onChange={(e) =>
                                                                 handleChanged(e, permission, childPermissionsMap.view)
                                                             }
@@ -309,6 +398,7 @@ const RoleForm = (props) => {
                                                     {childPermissionsMap.create ? (
                                                         <input
                                                             type="checkbox"
+                                                            disabled={isReadOnly}
                                                             checked={childPermissionsMap.create.selected || false}
                                                             onChange={(e) =>
                                                                 handleChanged(e, permission, childPermissionsMap.create)
@@ -322,6 +412,7 @@ const RoleForm = (props) => {
                                                     {childPermissionsMap.update ? (
                                                         <input
                                                             type="checkbox"
+                                                            disabled={isReadOnly}
                                                             checked={childPermissionsMap.update.selected || false}
                                                             onChange={(e) =>
                                                                 handleChanged(e, permission, childPermissionsMap.update)
@@ -333,14 +424,22 @@ const RoleForm = (props) => {
 
                                                 <td className='text-center'>
                                                     {childPermissionsMap.delete ? (
-                                                        <input
-                                                            type="checkbox"
-                                                            checked={childPermissionsMap.delete.selected || false}
-                                                            onChange={(e) =>
-                                                                handleChanged(e, permission, childPermissionsMap.delete)
-                                                            }
-                                                            className="form-check-input cursor-pointer"
-                                                        />
+                                                        <div className='d-inline-flex flex-column align-items-center'>
+                                                            <input
+                                                                type="checkbox"
+                                                                disabled={isReadOnly}
+                                                                checked={childPermissionsMap.delete.selected || false}
+                                                                onChange={(e) =>
+                                                                    handleChanged(e, permission, childPermissionsMap.delete)
+                                                                }
+                                                                className="form-check-input cursor-pointer"
+                                                            />
+                                                            {childPermissionsMap.delete.name === 'delete_products' && (
+                                                                <span className='text-danger' style={{ fontSize: '10px', fontWeight: 600 }}>
+                                                                    Admin Only
+                                                                </span>
+                                                            )}
+                                                        </div>
                                                     ) : null}
                                                 </td>
                                             </tr>
@@ -352,28 +451,30 @@ const RoleForm = (props) => {
                         </Form.Group>
 
                         <div className='d-flex mt-5'>
-                            {singleRole ? (
-                                <div onClick={onEdit}>
-                                    <input
-                                        className='btn btn-primary me-3'
-                                        type='submit'
-                                        value={placeholderText("globally.save-btn")}
-                                    />
-                                </div>
-                            ) : (
-                                <div onClick={onSubmit}>
-                                    <input
-                                        className='btn btn-primary me-3'
-                                        type='submit'
-                                        value={placeholderText("globally.save-btn")}
-                                    />
-                                </div>
+                            {!isReadOnly && (
+                                singleRole ? (
+                                    <div onClick={onEdit}>
+                                        <input
+                                            className='btn btn-primary me-3'
+                                            type='submit'
+                                            value={placeholderText("globally.save-btn")}
+                                        />
+                                    </div>
+                                ) : (
+                                    <div onClick={onSubmit}>
+                                        <input
+                                            className='btn btn-primary me-3'
+                                            type='submit'
+                                            value={placeholderText("globally.save-btn")}
+                                        />
+                                    </div>
+                                )
                             )}
                             <Link
                                 to='/user/roles'
                                 className='btn btn-light border text-dark me-3'
                             >
-                                {getFormattedMessage("globally.cancel-btn")}
+                                {isReadOnly ? "Back to Roles" : getFormattedMessage("globally.cancel-btn")}
                             </Link>
                         </div>
                     </div>
@@ -383,4 +484,4 @@ const RoleForm = (props) => {
     );
 };
 
-export default connect(null, { editRole })(RoleForm);
+export default connect(null, { editRole, cloneRole })(RoleForm);

@@ -4,7 +4,8 @@ import { connect } from "react-redux";
 import MasterLayout from "../MasterLayout";
 import TabTitle from "../../shared/tab-title/TabTitle";
 import ReactDataTable from "../../shared/table/ReactDataTable";
-import DeleteSaleAdjustMents from "./DeleteSaleAdjustMents";
+import LifecycleActionModal from "../../shared/lifecycle/LifecycleActionModal";
+import LifecycleStatusBadge from "../../shared/lifecycle/LifecycleStatusBadge";
 import {
     getFormattedDate,
     getFormattedMessage,
@@ -84,6 +85,8 @@ const Adjustments = (props) => {
             warehouse_name: item.attributes.warehouse_name,
             id: item.id,
             currency: currencySymbol,
+            lifecycle_state: item.attributes.lifecycle_state || "posted",
+            lifecycle_reason: item.attributes.lifecycle_reason || null,
         }));
 
     const columns = [
@@ -136,6 +139,11 @@ const Adjustments = (props) => {
             },
         },
         {
+            name: "Lifecycle",
+            sortable: false,
+            cell: (row) => <LifecycleStatusBadge record={row} mode="transaction" />,
+        },
+        {
             name: getFormattedMessage("react-data-table.action.column.label"),
             right: true,
             ignoreRowClick: true,
@@ -185,6 +193,8 @@ const Adjustments = (props) => {
                 isWarehouseType={true}
                 warehouseOptions={newArray}
                 warehouses={safeWarehouses}
+                isLifecycleFilter
+                lifecycleMode="transaction"
                 isCallFetchDataApi={isCallFetchDataApi}
             />
             <div className="d-flex justify-content-end mt-3">
@@ -215,10 +225,14 @@ const Adjustments = (props) => {
                     }}
                 />
             </div>
-            <DeleteSaleAdjustMents
-                onClickDeleteModel={onClickDeleteModel}
-                deleteModel={deleteModel}
-                onDelete={isDelete}
+            <LifecycleActionModal
+                show={Boolean(deleteModel && isDelete?.id)}
+                onHide={() => onClickDeleteModel(null)}
+                entityType="adjustment"
+                entityLabel={getFormattedMessage("adjustments.title") || "Adjustment"}
+                record={isDelete}
+                deleteUrl={isDelete?.id ? `/adjustments/${isDelete.id}` : null}
+                mode="transaction"
             />
             <AdjustMentDetail
                 onClickDetailsModel={onClickDetailsModel}

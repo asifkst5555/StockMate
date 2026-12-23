@@ -33,6 +33,7 @@ const DashboardPreferences = lazy(() => import(/* webpackChunkName: "settings-ad
 const FormFieldSetting = lazy(() => import(/* webpackChunkName: "settings-admin" */ "./components/formFieldSetting/FormFieldSetting"));
 const PosDisplayOrder = lazy(() => import(/* webpackChunkName: "settings-admin" */ "./components/settings/PosDisplayOrder"));
 const StoreBackup = lazy(() => import(/* webpackChunkName: "store-backup" */ "./components/store_backup/StoreBackup"));
+const LifecycleAuditViewer = lazy(() => import(/* webpackChunkName: "lifecycle-governance" */ "./shared/lifecycle/LifecycleAuditViewer"));
 const ExpenseCategory = lazy(() => import(/* webpackChunkName: "expenses" */ "./components/expense-category/ExpenseCategory"));
 const Expenses = lazy(() => import(/* webpackChunkName: "expenses" */ "./components/expense/Expenses"));
 const CreateExpense = lazy(() => import(/* webpackChunkName: "expenses" */ "./components/expense/CreateExpense"));
@@ -818,6 +819,15 @@ export const route = [
         ele: <EditTransfer />,
         planFeature: "inventory_management",
         permission: [Permissions.EDIT_TRANSFERS, Permissions.MANAGE_TRANSFERS],
+    },
+    {
+        path: "lifecycle-governance",
+        ele: <LifecycleAuditViewer />,
+        permission: [
+            Permissions.VIEW_LIFECYCLE_AUDIT,
+            Permissions.APPROVE_SENSITIVE_OPERATIONS,
+            Permissions.MANAGE_SETTING,
+        ],
     },
     {
         path: "email-templates",

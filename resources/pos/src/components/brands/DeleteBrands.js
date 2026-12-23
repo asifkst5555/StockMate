@@ -1,24 +1,17 @@
-import React from 'react';
-import {connect} from 'react-redux';
-import {deleteBrand} from '../../store/action/brandsAction';
-import DeleteModel from '../../shared/action-buttons/DeleteModel';
-import {getFormattedMessage} from '../../shared/sharedMethod';
+import React from "react";
+import LifecycleActionModal from "../../shared/lifecycle/LifecycleActionModal";
+import { getFormattedMessage } from "../../shared/sharedMethod";
 
-const DeleteBrands = (props) => {
-    const {deleteBrand, onDelete, deleteModel, onClickDeleteModel} = props;
+const DeleteBrands = ({ onDelete, deleteModel, onClickDeleteModel }) => (
+    <LifecycleActionModal
+        show={Boolean(deleteModel && onDelete?.id)}
+        onHide={() => onClickDeleteModel(false)}
+        entityType="brand"
+        entityLabel={getFormattedMessage("brand.title") || "Brand"}
+        record={onDelete}
+        deleteUrl={onDelete?.id ? `/brands/${onDelete.id}` : null}
+        mode="master"
+    />
+);
 
-    const deleteClick = () => {
-        deleteBrand(onDelete.id);
-        onClickDeleteModel(false);
-    };
-
-    return (
-        <div>
-            {deleteModel && <DeleteModel onClickDeleteModel={onClickDeleteModel} deleteModel={deleteModel}
-                                         deleteClick={deleteClick} title='Delete Brand'
-                                         name={getFormattedMessage('brand.title')}/>}
-        </div>
-    )
-};
-
-export default connect(null, {deleteBrand})(DeleteBrands);
+export default DeleteBrands;

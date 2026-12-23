@@ -314,7 +314,9 @@ class FifoLifecycleAndCacheIntegrityTest extends TestCase
                 ['purchase_return_item_id' => $itemAId, 'product_id' => $pA->id, 'product_cost' => 100.0, 'tax_type' => PurchaseReturn::EXCLUSIVE, 'tax_value' => 0, 'discount_type' => PurchaseReturn::FIXED, 'discount_value' => 0, 'purchase_unit' => $this->unitA->id, 'quantity' => 1.5],
             ],
         ], $pr->id);
-        $this->deleteJson("/api/purchases-return/{$pr->id}")->assertStatus(200);
+        // Hard delete blocked (422); compensating lifecycle reversal restores full 10.5
+        $this->deleteJson("/api/purchases-return/{$pr->id}")->assertStatus(422);
+        $this->postJson("/api/lifecycle/purchase_return/{$pr->id}/reverse", ['reason' => 'Reverse return in FIFO test'])->assertStatus(200);
         $this->assertEquals(10.5, $this->stockQty($this->whA1, $pA));
         $this->assertEquals(10.5, $this->layerQty($this->whA1, $pA));
     }
@@ -394,8 +396,9 @@ class FifoLifecycleAndCacheIntegrityTest extends TestCase
         $this->assertEquals(950.0, (float) $pnl['product_cost']);
         $this->assertEquals(950.0, (float) $pnl['gross_profit']);
 
-        // Delete return => layers back to 5.0, P&L GP back to 1100
-        $this->deleteJson("/api/sales-return/{$sr->id}")->assertStatus(200);
+        // Hard delete blocked (422); lifecycle reversal restores layers back to 5.0 and P&L GP back to 1100
+        $this->deleteJson("/api/sales-return/{$sr->id}")->assertStatus(422);
+        $this->postJson("/api/lifecycle/sale_return/{$sr->id}/reverse", ['reason' => 'Reverse sale return in FIFO test'])->assertStatus(200);
         $this->assertEquals(5.0, $this->layerQty($this->whA1, $pA));
         $pnlAfterDel = $this->getJson('/api/profit-loss-report?start_date=2026-12-01&end_date=2026-12-05')
             ->assertStatus(200)
@@ -546,7 +549,8 @@ class FifoLifecycleAndCacheIntegrityTest extends TestCase
             ->assertStatus(200)->json('data');
         $this->assertEquals(60.0, (float) $withExp['all_net_profit']);
 
-        $this->deleteJson("/api/expenses/{$exp->id}")->assertStatus(200);
+        $this->deleteJson("/api/expenses/{$exp->id}")->assertStatus(422);
+        $this->postJson("/api/lifecycle/expense/{$exp->id}/reverse", ['reason' => 'Reverse expense for P&L test'])->assertStatus(200);
         $afterExpDel = $this->getJson('/api/all-sales-purchases-count?start_date=2026-12-01&end_date=2026-12-10')
             ->assertStatus(200)->json('data');
         $this->assertEquals(100.0, (float) $afterExpDel['all_net_profit']);
@@ -742,16 +746,17 @@ class FifoLifecycleAndCacheIntegrityTest extends TestCase
         $this->assertEqualsWithDelta(75.0, (float) InventoryCostLayer::where('warehouse_id', $this->whA1->id)->where('product_id', $product->id)->selectRaw('COALESCE(SUM(quantity_remaining * unit_cost), 0) as val')->value('val'), 0.01);
         $this->assertEquals(0, InventoryCostLayer::where('source_type', 'adjustment_out_batch')->where('source_id', $adj->id)->where('product_id', $product->id)->count());
 
-        // Delete remaining subtraction adjustment => restores productB back to 5 @ $4.00 ($20.00), clears snapshots, invalidates cache
+        // Hard delete blocked (422); lifecycle reversal restores productB back to 5 @ $4.00 ($20.00), clears snapshots, invalidates cache
         $verBeforeDel = ProfitCalculationService::getCacheVersion($this->tenantA);
-        $this->deleteJson("/api/adjustments/{$adj->id}")->assertStatus(200);
+        $this->deleteJson("/api/adjustments/{$adj->id}")->assertStatus(422);
+        $this->postJson("/api/lifecycle/adjustment/{$adj->id}/reverse", ['reason' => 'Reverse adjustment in FIFO test'])->assertStatus(200);
         $this->assertGreaterThan($verBeforeDel, ProfitCalculationService::getCacheVersion($this->tenantA));
         $this->assertEqualsWithDelta(5.0, (float) ManageStock::whereWarehouseId($this->whA1->id)->whereProductId($productB->id)->value('quantity'), 0.0001);
         $this->assertEqualsWithDelta(20.0, (float) InventoryCostLayer::where('warehouse_id', $this->whA1->id)->where('product_id', $productB->id)->selectRaw('COALESCE(SUM(quantity_remaining * unit_cost), 0) as val')->value('val'), 0.01);
         $this->assertEquals(0, InventoryCostLayer::where('source_type', 'adjustment_out_batch')->where('source_id', $adj->id)->count());
 
-        // Repeated delete returns 404 without creating duplicate reversal movements
-        $this->deleteJson("/api/adjustments/{$adj->id}")->assertStatus(404);
+        // Repeated reversal returns 422 without creating duplicate reversal movements
+        $this->postJson("/api/lifecycle/adjustment/{$adj->id}/reverse", ['reason' => 'Duplicate retry'])->assertStatus(422);
         // WH2 remained isolated throughout
         $this->assertEqualsWithDelta(3.0, (float) ManageStock::whereWarehouseId($this->whA2->id)->whereProductId($product->id)->value('quantity'), 0.0001);
     }
@@ -772,7 +777,8 @@ class FifoLifecycleAndCacheIntegrityTest extends TestCase
         ]);
         $this->receivePurchase($pClean, 6.0, 8.0, '2026-12-03', $this->whA1);
 
-        $this->deleteJson("/api/adjustments/{$adjClean->id}")->assertStatus(200);
+        $this->deleteJson("/api/adjustments/{$adjClean->id}")->assertStatus(422);
+        $this->postJson("/api/lifecycle/adjustment/{$adjClean->id}/reverse", ['reason' => 'Reverse unconsumed adjustment addition'])->assertStatus(200);
         $this->assertEqualsWithDelta(6.0, (float) ManageStock::whereWarehouseId($this->whA1->id)->whereProductId($pClean->id)->value('quantity'), 0.0001);
         $this->assertEqualsWithDelta(6.0, (float) InventoryCostLayer::where('warehouse_id', $this->whA1->id)->where('product_id', $pClean->id)->sum('quantity_remaining'), 0.0001);
         $this->assertEqualsWithDelta(48.0, (float) InventoryCostLayer::where('warehouse_id', $this->whA1->id)->where('product_id', $pClean->id)->selectRaw('COALESCE(SUM(quantity_remaining * unit_cost), 0) as val')->value('val'), 0.01);

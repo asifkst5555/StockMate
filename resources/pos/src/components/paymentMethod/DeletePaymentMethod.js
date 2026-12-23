@@ -1,24 +1,17 @@
-import React from 'react'
-import { useDispatch } from 'react-redux';
-import DeleteModel from '../../shared/action-buttons/DeleteModel';
-import { getFormattedMessage } from '../../shared/sharedMethod';
-import { deletePaymentMethod } from '../../store/action/paymentMethodAction';
+import React from "react";
+import LifecycleActionModal from "../../shared/lifecycle/LifecycleActionModal";
+import { getFormattedMessage } from "../../shared/sharedMethod";
 
-const DeletePaymentMethod = (props) => {
-    const { deleteModel, onClickDeleteModel, onDelete } = props;
-    const dispatch = useDispatch();
+const DeletePaymentMethod = ({ onDelete, deleteModel, onClickDeleteModel }) => (
+    <LifecycleActionModal
+        show={Boolean(deleteModel && onDelete?.id)}
+        onHide={() => onClickDeleteModel(false)}
+        entityType="payment_method"
+        entityLabel={getFormattedMessage("payment.methods.title") || "Payment Method"}
+        record={onDelete}
+        deleteUrl={onDelete?.id ? `/payment-methods/${onDelete.id}` : null}
+        mode="master"
+    />
+);
 
-    const deleteClick = () => {
-        dispatch(deletePaymentMethod(onDelete.id));
-        onClickDeleteModel(false);
-    };
-
-    return (
-        <div>
-            {deleteModel && <DeleteModel onClickDeleteModel={onClickDeleteModel} deleteModel={deleteModel}
-                deleteClick={deleteClick} name={getFormattedMessage('payment.method.title')} />}
-        </div>
-    )
-}
-
-export default DeletePaymentMethod
+export default DeletePaymentMethod;

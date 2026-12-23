@@ -8,6 +8,7 @@ import ReactDataTable from "../../shared/table/ReactDataTable";
 import DeleteMainProduct from "./DeleteMainProduct";
 import TabTitle from "../../shared/tab-title/TabTitle";
 import ProductImageLightBox from "./ProductImageLightBox";
+import LifecycleStatusBadge from "../../shared/lifecycle/LifecycleStatusBadge";
 import user from "../../assets/images/brand_logo.png";
 import {
     getFormattedDate,
@@ -201,6 +202,9 @@ const Product = (props) => {
                 sub_products: product?.attributes?.products || [],
                 id: product.id,
                 currency: currencySymbol,
+                is_active: product?.attributes?.is_active ?? true,
+                archived_at: product?.attributes?.archived_at ?? null,
+                archive_reason: product?.attributes?.archive_reason ?? null,
             };
         });
 
@@ -260,6 +264,14 @@ const Product = (props) => {
             className: "product-name",
             sortField: "name",
             sortable: true,
+            cell: (row) => (
+                <div className="d-flex align-items-center gap-2 flex-wrap">
+                    <span>{row.name}</span>
+                    {row.is_active === false && (
+                        <LifecycleStatusBadge record={row} mode="master" />
+                    )}
+                </div>
+            ),
         },
         {
             name: getFormattedMessage("globally.code.label"),
@@ -473,6 +485,8 @@ const Product = (props) => {
                 productCategoryFilterTitle={getFormattedMessage(
                     "product-category.title"
                 )}
+                isLifecycleFilter
+                lifecycleMode="master"
                 callAPIAfterImport={callAPIAfterImport}
                 isCallFetchDataApi={isCallFetchDataApi}
             />

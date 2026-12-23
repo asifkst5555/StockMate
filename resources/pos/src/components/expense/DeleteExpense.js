@@ -1,24 +1,17 @@
-import React from 'react';
-import {connect} from 'react-redux';
-import DeleteModel from '../../shared/action-buttons/DeleteModel';
-import {deleteExpense} from '../../store/action/expenseAction';
-import {getFormattedMessage} from '../../shared/sharedMethod';
+import React from "react";
+import LifecycleActionModal from "../../shared/lifecycle/LifecycleActionModal";
+import { getFormattedMessage } from "../../shared/sharedMethod";
 
-const DeleteExpense = (props) => {
-    const {deleteExpense, onDelete, deleteModel, onClickDeleteModel} = props;
+const DeleteExpense = ({ onDelete, deleteModel, onClickDeleteModel }) => (
+    <LifecycleActionModal
+        show={Boolean(deleteModel && onDelete?.id)}
+        onHide={() => onClickDeleteModel(false)}
+        entityType="expense"
+        entityLabel={getFormattedMessage("expense.title") || "Expense"}
+        record={onDelete}
+        deleteUrl={onDelete?.id ? `/expenses/${onDelete.id}` : null}
+        mode="transaction"
+    />
+);
 
-    const deleteClick = () => {
-        deleteExpense(onDelete.id);
-        onClickDeleteModel(false);
-    };
-
-    return (
-        <div>
-            {deleteModel && <DeleteModel onClickDeleteModel={onClickDeleteModel} deleteModel={deleteModel}
-                                         deleteClick={deleteClick}
-                                         name={getFormattedMessage('expense.title')}/>}
-        </div>
-    );
-};
-
-export default connect(null, {deleteExpense})(DeleteExpense);
+export default DeleteExpense;

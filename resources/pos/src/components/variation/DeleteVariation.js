@@ -1,24 +1,17 @@
-import React from 'react';
-import { useDispatch} from 'react-redux';
-import DeleteModel from '../../shared/action-buttons/DeleteModel';
-import {getFormattedMessage} from '../../shared/sharedMethod';
-import { deleteVariation } from '../../store/action/variationAction';
+import React from "react";
+import LifecycleActionModal from "../../shared/lifecycle/LifecycleActionModal";
+import { getFormattedMessage } from "../../shared/sharedMethod";
 
-const DeleteVariation = (props) => {
-    const {onDelete, deleteModel, onClickDeleteModel} = props;
-    const dispatch = useDispatch();
-    const onClickDelete = () => {
-        dispatch(deleteVariation(onDelete.id));
-        onClickDeleteModel(false);
-    };
-
-    return (
-        <div>
-            {deleteModel && <DeleteModel onClickDeleteModel={onClickDeleteModel} deleteModel={deleteModel}
-                                         deleteClick={onClickDelete} name={getFormattedMessage('variation.title')}/>
-            }
-        </div>
-    )
-};
+const DeleteVariation = ({ onDelete, deleteModel, onClickDeleteModel }) => (
+    <LifecycleActionModal
+        show={Boolean(deleteModel && onDelete?.id)}
+        onHide={() => onClickDeleteModel(false)}
+        entityType="variation"
+        entityLabel={getFormattedMessage("variation.title") || "Variation"}
+        record={onDelete}
+        deleteUrl={onDelete?.id ? `/variations/${onDelete.id}` : null}
+        mode="master"
+    />
+);
 
 export default DeleteVariation;

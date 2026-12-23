@@ -1,23 +1,17 @@
-import React from 'react';
-import {connect} from 'react-redux';
-import {deleteUnit} from '../../store/action/unitsAction';
-import DeleteModel from '../../shared/action-buttons/DeleteModel';
-import {getFormattedMessage} from '../../shared/sharedMethod';
+import React from "react";
+import LifecycleActionModal from "../../shared/lifecycle/LifecycleActionModal";
+import { getFormattedMessage } from "../../shared/sharedMethod";
 
-const DeleteUnits = (props) => {
-    const {deleteUnit, onDelete, deleteModel, onClickDeleteModel} = props;
+const DeleteUnits = ({ onDelete, deleteModel, onClickDeleteModel }) => (
+    <LifecycleActionModal
+        show={Boolean(deleteModel && onDelete?.id)}
+        onHide={() => onClickDeleteModel(false)}
+        entityType="unit"
+        entityLabel={getFormattedMessage("unit.title") || "Unit"}
+        record={onDelete}
+        deleteUrl={onDelete?.id ? `/units/${onDelete.id}` : null}
+        mode="master"
+    />
+);
 
-    const deleteClick = () => {
-        deleteUnit(onDelete.id);
-        onClickDeleteModel(false);
-    };
-
-    return (
-        <div>
-            {deleteModel && <DeleteModel onClickDeleteModel={onClickDeleteModel} deleteModel={deleteModel}
-                                         deleteClick={deleteClick} name={getFormattedMessage('unit.title')}/>}
-        </div>
-    )
-};
-
-export default connect(null, {deleteUnit})(DeleteUnits);
+export default DeleteUnits;

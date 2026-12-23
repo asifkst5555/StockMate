@@ -1,23 +1,17 @@
-import React from 'react';
-import {connect} from 'react-redux';
-import {deleteUser} from '../../store/action/userAction';
-import DeleteModel from '../../shared/action-buttons/DeleteModel';
-import {getFormattedMessage} from '../../shared/sharedMethod';
+import React from "react";
+import LifecycleActionModal from "../../shared/lifecycle/LifecycleActionModal";
+import { getFormattedMessage } from "../../shared/sharedMethod";
 
-const DeleteUser = (props) => {
-    const {deleteUser, onDelete, deleteModel, onClickDeleteModel} = props;
+const DeleteUser = ({ onDelete, deleteModel, onClickDeleteModel }) => (
+    <LifecycleActionModal
+        show={Boolean(deleteModel && onDelete?.id)}
+        onHide={() => onClickDeleteModel(false)}
+        entityType="user"
+        entityLabel={getFormattedMessage("users.table.user.column.title") || "User"}
+        record={onDelete}
+        deleteUrl={onDelete?.id ? `/users/${onDelete.id}` : null}
+        mode="master"
+    />
+);
 
-    const deleteClick = () => {
-        deleteUser(onDelete.id);
-        onClickDeleteModel(false);
-    };
-
-    return (
-        <div>
-            {deleteModel && <DeleteModel onClickDeleteModel={onClickDeleteModel} deleteModel={deleteModel}
-                                         deleteClick={deleteClick} name={getFormattedMessage('users.table.user.column.title')}/>}
-        </div>
-    )
-};
-
-export default connect(null, {deleteUser})(DeleteUser);
+export default DeleteUser;

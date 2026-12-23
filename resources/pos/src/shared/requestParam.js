@@ -80,6 +80,12 @@ export default (
         }
         url += "status=" + filters.status;
     }
+    if (filters.lifecycle_filter !== undefined && filters.lifecycle_filter !== null && filters.lifecycle_filter !== '') {
+        if (baseUrl.indexOf("?") > 0 || (url.includes("?") && url.length > 1)) {
+            url += "&";
+        }
+        url += "lifecycle_filter=" + encodeURIComponent(filters.lifecycle_filter);
+    }
     if (filters.payment_status !== undefined && filters.payment_status !== null && filters.payment_status !== '') {
         if (baseUrl.indexOf("?") > 0 || (url.includes("?") && url.length > 1)) {
             url += "&";

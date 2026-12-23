@@ -13,8 +13,9 @@ import {
 } from "../../shared/sharedMethod";
 import { getFormattedMessage } from "../../shared/sharedMethod";
 import ActionButton from "../../shared/action-buttons/ActionButton";
-import DeleteTransfer from "./DeleteTransfer";
+import LifecycleActionModal from "../../shared/lifecycle/LifecycleActionModal";
 import TransferDetails from "./TransferDetails";
+import LifecycleStatusBadge from "../../shared/lifecycle/LifecycleStatusBadge";
 import { Permissions } from "../../constants";
 import { useNavigate } from "react-router";
 
@@ -76,6 +77,8 @@ const Transfers = (props) => {
                 status: tansfer.attributes.status,
                 id: tansfer.id,
                 currency: currencySymbol,
+                lifecycle_state: tansfer.attributes.lifecycle_state || "posted",
+                lifecycle_reason: tansfer.attributes.lifecycle_reason || null,
             };
         });
 
@@ -175,6 +178,11 @@ const Transfers = (props) => {
             },
         },
         {
+            name: "Lifecycle",
+            sortable: false,
+            cell: (row) => <LifecycleStatusBadge record={row} mode="transaction" />,
+        },
+        {
             name: getFormattedMessage("react-data-table.action.column.label"),
             right: true,
             ignoreRowClick: true,
@@ -212,12 +220,18 @@ const Transfers = (props) => {
                 )}
                 isShowFilterField
                 isTransferStatus
+                isLifecycleFilter
+                lifecycleMode="transaction"
                 isCallFetchDataApi={isCallFetchDataApi}
             />
-            <DeleteTransfer
-                onClickDeleteModel={onClickDeleteModel}
-                deleteModel={deleteModel}
-                onDelete={isDelete}
+            <LifecycleActionModal
+                show={Boolean(deleteModel && isDelete?.id)}
+                onHide={() => onClickDeleteModel(null)}
+                entityType="transfer"
+                entityLabel={getFormattedMessage("transfer.title") || "Transfer"}
+                record={isDelete}
+                deleteUrl={isDelete?.id ? `/transfers/${isDelete.id}` : null}
+                mode="transaction"
             />
             {lgShow && (
                 <TransferDetails

@@ -6,6 +6,7 @@ import TabTitle from "../../shared/tab-title/TabTitle";
 import ReactDataTable from "../../shared/table/ReactDataTable";
 import { fetchSales } from "../../store/action/salesAction";
 import DeleteQuotation from "./DeleteQuotation";
+import LifecycleStatusBadge from "../../shared/lifecycle/LifecycleStatusBadge";
 import {
     currencySymbolHandling,
     getFormattedDate,
@@ -93,6 +94,8 @@ const Quotations = (props) => {
                 : (0.0).toFixed(2),
             id: quotation.id,
             currency: currencySymbol,
+            lifecycle_state: quotation.attributes.lifecycle_state || "posted",
+            lifecycle_reason: quotation.attributes.lifecycle_reason || null,
         }));
 
     const columns = [
@@ -146,6 +149,11 @@ const Quotations = (props) => {
                     ))
                 );
             },
+        },
+        {
+            name: "Lifecycle",
+            sortable: false,
+            cell: (row) => <LifecycleStatusBadge record={row} mode="transaction" />,
         },
         {
             name: getFormattedMessage("globally.detail.grand.total"),
@@ -221,6 +229,8 @@ const Quotations = (props) => {
                 isLoading={isLoading}
                 isShowFilterField
                 isStatus
+                isLifecycleFilter
+                lifecycleMode="transaction"
                 isCallFetchDataApi={isCallFetchDataApi}
             />
             <DeleteQuotation

@@ -21,6 +21,7 @@ import TopProgressBar from "../../shared/components/loaders/TopProgressBar";
 import { useNavigate } from "react-router";
 import { Permissions } from "../../constants";
 import { fetchPaymentMethods } from "../../store/action/paymentMethodAction";
+import LifecycleStatusBadge from "../../shared/lifecycle/LifecycleStatusBadge";
 
 const Product = (props) => {
     const {
@@ -152,21 +153,26 @@ const Product = (props) => {
                 currency: currencySymbol || "",
                 id: purchase.id,
                 is_return: purchase.attributes.is_return,
+                lifecycle_state: purchase.attributes.lifecycle_state || "posted",
+                lifecycle_reason: purchase.attributes.lifecycle_reason || null,
             };
         });
 
     useEffect(() => {
+        const activeItems = itemsValue.filter(
+            (item) => !["voided", "reversed", "draft"].includes(String(item.lifecycle_state || "posted"))
+        );
         const grandTotalSum = () => {
             let x = 0;
-            itemsValue.length &&
-                itemsValue.map((item) => {
+            activeItems.length &&
+                activeItems.map((item) => {
                     x = x + Number(item.grand_total);
                     return x;
                 });
             return x;
         };
         const sumField = (field) => {
-            return itemsValue.reduce((acc, item) => acc + Number(item[field] || 0), 0);
+            return activeItems.reduce((acc, item) => acc + Number(item[field] || 0), 0);
         };
         if (purchases.length) {
             const newObject = itemsValue.length && {
@@ -271,6 +277,14 @@ const Product = (props) => {
                     ))
                 );
             },
+        },
+        {
+            name: "Lifecycle",
+            sortable: false,
+            cell: (row) =>
+                row.reference_code === "Total" ? null : (
+                    <LifecycleStatusBadge record={row} mode="transaction" />
+                ),
         },
         {
             name: getFormattedMessage("globally.detail.grand.total"),
@@ -474,6 +488,8 @@ const Product = (props) => {
                     )}
                     isShowFilterField
                     isStatus
+                    isLifecycleFilter
+                    lifecycleMode="transaction"
                     isCallFetchDataApi={isCallFetchDataApi}
                 />
             </div>

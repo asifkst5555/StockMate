@@ -1,23 +1,17 @@
-import React from 'react';
-import {connect} from 'react-redux';
-import DeleteModel from '../../shared/action-buttons/DeleteModel';
-import { getFormattedMessage } from '../../shared/sharedMethod';
-import { deleteQuotation } from '../../store/action/quotationAction';
+import React from "react";
+import LifecycleActionModal from "../../shared/lifecycle/LifecycleActionModal";
+import { getFormattedMessage } from "../../shared/sharedMethod";
 
-const DeleteQuotation = (props) => {
-    const {onDelete, deleteModel, onClickDeleteModel, deleteQuotation} = props;
+const DeleteQuotation = ({ onDelete, deleteModel, onClickDeleteModel }) => (
+    <LifecycleActionModal
+        show={Boolean(deleteModel && onDelete?.id)}
+        onHide={() => onClickDeleteModel(false)}
+        entityType="quotation"
+        entityLabel={getFormattedMessage("quotation.title") || "Quotation"}
+        record={onDelete}
+        deleteUrl={onDelete?.id ? `/quotations/${onDelete.id}` : null}
+        mode="transaction"
+    />
+);
 
-    const deleteSaleClick = () => {
-        deleteQuotation(onDelete.id);
-        onClickDeleteModel(false);
-    };
-
-    return (
-        <div>
-            {deleteModel && <DeleteModel onClickDeleteModel={onClickDeleteModel} deleteModel={deleteModel}
-                                         deleteClick={deleteSaleClick} name={getFormattedMessage("quotation.title")}/>}
-        </div>
-    )
-};
-
-export default connect(null, {deleteQuotation})(DeleteQuotation);
+export default DeleteQuotation;

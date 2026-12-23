@@ -1,23 +1,17 @@
-import React from 'react';
-import {connect} from 'react-redux';
-import {deleteRole} from '../../store/action/roleAction';
-import DeleteModel from '../../shared/action-buttons/DeleteModel';
-import {getFormattedMessage} from "../../shared/sharedMethod";
+import React from "react";
+import LifecycleActionModal from "../../shared/lifecycle/LifecycleActionModal";
+import { getFormattedMessage } from "../../shared/sharedMethod";
 
-const DeleteRole = (props) => {
-    const {deleteRole, onDelete, deleteModel, onClickDeleteModel} = props;
+const DeleteRole = ({ onDelete, deleteModel, onClickDeleteModel }) => (
+    <LifecycleActionModal
+        show={Boolean(deleteModel && onDelete?.id)}
+        onHide={() => onClickDeleteModel(false)}
+        entityType="role"
+        entityLabel={getFormattedMessage("role.title") || "Role"}
+        record={onDelete}
+        deleteUrl={onDelete?.id ? `/roles/${onDelete.id}` : null}
+        mode="master"
+    />
+);
 
-    const deleteClick = () => {
-        deleteRole(onDelete.id);
-        onClickDeleteModel(false);
-    };
-
-    return (
-        <div>
-            {deleteModel && <DeleteModel onClickDeleteModel={onClickDeleteModel} deleteModel={deleteModel}
-                                         deleteClick={deleteClick} name={getFormattedMessage("role.title")}/>}
-        </div>
-    )
-};
-
-export default connect(null, {deleteRole})(DeleteRole);
+export default DeleteRole;

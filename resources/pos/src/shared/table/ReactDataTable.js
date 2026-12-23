@@ -78,6 +78,8 @@ const ReactDataTable = (props) => {
         selectableRows = false,
         toolbarVariant = "default",
         searchPlaceholder = "",
+        isLifecycleFilter = false,
+        lifecycleMode = "master",
     } = props;
     const [perPage, setPerPages] = useState(defaultLimit);
     const [productsSearchValue, setProductsSearchValue] = useState("");
@@ -98,6 +100,9 @@ const ReactDataTable = (props) => {
     const [paymentType, setPaymentType] = useState();
     const [tableWarehouseValue, setTableWarehouseValue] = useState();
     const [status, setStatus] = useState();
+    const [lifecycleFilter, setLifecycleFilter] = useState(
+        lifecycleMode === "transaction" ? "all" : "active"
+    );
     const [transferStatus, setTransferStatus] = useState();
     const [productUnit, setProductUnit] = useState();
     const [brand, setBrand] = useState();
@@ -212,6 +217,7 @@ const ReactDataTable = (props) => {
         brand,
         productCategory,
         customerId,
+        lifecycleFilter,
     ]);
 
     const handleSearch = (searchText) => {
@@ -329,6 +335,33 @@ const ReactDataTable = (props) => {
 
                 <div className="sm-products-toolbar__actions">
                     {isScrollGuidance && <TableScrollHint canScroll={canScroll} />}
+                    {isLifecycleFilter ? (
+                        <select
+                            className="form-select form-select-sm"
+                            style={{ width: "auto", minWidth: "150px" }}
+                            aria-label="Lifecycle Filter"
+                            value={lifecycleFilter}
+                            onChange={(e) => {
+                                handlePageChange(1);
+                                setLifecycleFilter(e.target.value);
+                            }}
+                        >
+                            {lifecycleMode === "transaction" ? (
+                                <>
+                                    <option value="all">All States</option>
+                                    <option value="posted">Posted Only</option>
+                                    <option value="voided">Voided</option>
+                                    <option value="reversed">Reversed</option>
+                                </>
+                            ) : (
+                                <>
+                                    <option value="active">Active Only</option>
+                                    <option value="archived">Archived</option>
+                                    <option value="all">All (incl. Archived)</option>
+                                </>
+                            )}
+                        </select>
+                    ) : null}
                     {isShowFilterField ? (
                         <FilterDropdown
                             show={show}
@@ -483,6 +516,9 @@ const ReactDataTable = (props) => {
         to,
         isColumnVisibility,
         isScrollGuidance,
+        isLifecycleFilter,
+        lifecycleFilter,
+        lifecycleMode,
     ]);
 
     const onChangeDidMount = () => {
@@ -516,6 +552,7 @@ const ReactDataTable = (props) => {
             customer_id: customerId ? customerId : null,
             brand_id: brand ? brand.value : null,
             product_category_id: productCategory ? productCategory.value : null,
+            lifecycle_filter: isLifecycleFilter ? lifecycleFilter : null,
         };
         onChange(filters);
     };

@@ -4,7 +4,8 @@ import { connect } from "react-redux";
 import MasterLayout from "../MasterLayout";
 import TabTitle from "../../shared/tab-title/TabTitle";
 import ReactDataTable from "../../shared/table/ReactDataTable";
-import DeleteSaleReturn from "./DeleteSaleReturn";
+import LifecycleActionModal from "../../shared/lifecycle/LifecycleActionModal";
+import LifecycleStatusBadge from "../../shared/lifecycle/LifecycleStatusBadge";
 import { fetchSalesReturn } from "../../store/action/salesReturnAction";
 import {
     currencySymbolHandling,
@@ -82,6 +83,8 @@ const SaleReturn = (props) => {
             grand_total: sale.attributes.grand_total,
             id: sale.id,
             currency: currencySymbol,
+            lifecycle_state: sale.attributes.lifecycle_state || "posted",
+            lifecycle_reason: sale.attributes.lifecycle_reason || null,
         }));
 
     const columns = [
@@ -144,6 +147,11 @@ const SaleReturn = (props) => {
                     ))
                 );
             },
+        },
+        {
+            name: "Lifecycle",
+            sortable: false,
+            cell: (row) => <LifecycleStatusBadge record={row} mode="transaction" />,
         },
         {
             name: getFormattedMessage("globally.detail.grand.total"),
@@ -211,13 +219,19 @@ const SaleReturn = (props) => {
                     isLoading={isLoading}
                     isShowFilterField
                     isStatus
+                    isLifecycleFilter
+                    lifecycleMode="transaction"
                     isCallFetchDataApi={isCallFetchDataApi}
                 />
             </div>
-            <DeleteSaleReturn
-                onClickDeleteModel={onClickDeleteModel}
-                deleteModel={deleteModel}
-                onDelete={isDelete}
+            <LifecycleActionModal
+                show={Boolean(deleteModel && isDelete?.id)}
+                onHide={() => onClickDeleteModel(null)}
+                entityType="sale_return"
+                entityLabel={getFormattedMessage("sale-return.title") || "Sale Return"}
+                record={isDelete}
+                deleteUrl={isDelete?.id ? `/sales-return/${isDelete.id}` : null}
+                mode="transaction"
             />
             <ShowPayment
                 onShowPaymentClick={onShowPaymentClick}

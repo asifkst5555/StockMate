@@ -615,11 +615,12 @@ class Phase33SupplierLedgerTest extends TestCase
             'allocations' => [['target_type' => 'purchase', 'purchase_id' => $this->quarantinedNullPurchaseId, 'amount' => 10.00]],
         ])->assertStatus(422);
 
-        // VariableProductService & ProductAPIController::destroy() ignore NULL-tenant quarantined PurchaseItem!
+        // VariableProductService ignores NULL-tenant quarantined PurchaseItem, while FK RESTRICT blocks hard delete & permits archive
         $mainUnused = MainProduct::withoutGlobalScope('tenant')->whereKey($this->productAUnused->main_product_id)->firstOrFail();
         $history = app(VariableProductService::class)->getConversionPreview($mainUnused);
         $this->assertEquals(0, (int) ($history['history_counts']['purchases'] ?? -1));
-        $this->deleteJson("/api/products/{$this->productAUnused->id}")->assertStatus(200);
+        $this->deleteJson("/api/products/{$this->productAUnused->id}")->assertStatus(422);
+        $this->postJson("/api/lifecycle/product/{$this->productAUnused->id}/archive", ['reason' => 'Retire product with legacy quarantined FK row'])->assertStatus(200);
     }
 
     public function test_purchase_form_payloads_deleted_parent_invariants_and_downstream_credit_guards(): void
@@ -658,9 +659,10 @@ class Phase33SupplierLedgerTest extends TestCase
         $shrinkPaid['purchase_items'][0]['purchase_item_id'] = $uiPartialItemId;
         $this->putJson("/api/purchases/{$uiPartialId}", $shrinkPaid)->assertStatus(422);
 
-        // 3. Reverse allocation + delete Purchase -> detached rows preserve audit history WITHOUT failing Invariant 5A!
-        $this->postJson("/api/purchase-payment-allocations/{$uiAlloc->id}/reverse", ['notes' => 'Releasing PO before delete'])->assertStatus(200);
-        $this->deleteJson("/api/purchases/{$uiPaidId}")->assertStatus(200);
+        // 3. Reverse allocation + reverse Purchase -> preserves audit history WITHOUT failing Invariant 5A!
+        $this->postJson("/api/purchase-payment-allocations/{$uiAlloc->id}/reverse", ['notes' => 'Releasing PO before reverse'])->assertStatus(200);
+        $this->deleteJson("/api/purchases/{$uiPaidId}")->assertStatus(422);
+        $this->postJson("/api/lifecycle/purchase/{$uiPaidId}/reverse", ['reason' => 'Reverse paid PO after allocation release'])->assertStatus(200);
 
         $violations = app(SupplierLedgerService::class)->verifyInvariants($this->tenantAId);
         $this->assertEmpty(array_filter($violations), 'Expected zero invariant violations after PO delete: ' . json_encode($violations));

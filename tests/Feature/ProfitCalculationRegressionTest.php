@@ -549,8 +549,10 @@ class ProfitCalculationRegressionTest extends TestCase
 
         $this->assertEquals(650.0, (float) $item->fresh()->product_cost);
 
-        // Delete sale -> restores layer of 6 @ 650, so next sale of 6 gets 650 * 4 + 900 * 2? Wait: remaining layers were 4 @ 900 (older) + restored 6 @ 650
-        $this->deleteJson("/api/sales/{$sale->id}")->assertStatus(200);
+        // Hard delete is blocked (422); compensating reversal restores layer of 6 @ 650 (total 10.0)
+        $this->deleteJson("/api/sales/{$sale->id}")->assertStatus(422);
+        $this->postJson("/api/lifecycle/sale/{$sale->id}/reverse", ['reason' => 'FIFO layer restoration verification'])
+            ->assertStatus(200);
         $remainingLayerQty = (float) InventoryCostLayer::withoutGlobalScope('tenant')
             ->where('product_id', $product->id)
             ->sum('quantity_remaining');

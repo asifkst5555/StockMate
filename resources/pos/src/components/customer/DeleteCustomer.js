@@ -1,30 +1,17 @@
 import React from "react";
-import { connect } from "react-redux";
-import { deleteCustomer } from "../../store/action/customerAction";
-import DeleteModel from "../../shared/action-buttons/DeleteModel";
+import LifecycleActionModal from "../../shared/lifecycle/LifecycleActionModal";
 import { getFormattedMessage } from "../../shared/sharedMethod";
 
-const DeleteCustomer = (props) => {
-    const { deleteCustomer, onDelete, deleteModel, onClickDeleteModel } = props;
+const DeleteCustomer = ({ onDelete, deleteModel, onClickDeleteModel }) => (
+    <LifecycleActionModal
+        show={Boolean(deleteModel && onDelete?.id)}
+        onHide={() => onClickDeleteModel(false)}
+        entityType="customer"
+        entityLabel={getFormattedMessage("customer.title") || "Customer"}
+        record={onDelete}
+        deleteUrl={onDelete?.id ? `/customers/${onDelete.id}` : null}
+        mode="master"
+    />
+);
 
-    const deleteClick = () => {
-        deleteCustomer(onDelete.id);
-        onClickDeleteModel(false);
-    };
-
-    return (
-        <div>
-            {deleteModel && (
-                <DeleteModel
-                    onClickDeleteModel={onClickDeleteModel}
-                    deleteModel={deleteModel}
-                    deleteClick={deleteClick}
-                    title={getFormattedMessage("customer.title")}
-                    name={getFormattedMessage("customer.title")}
-                />
-            )}
-        </div>
-    );
-};
-
-export default connect(null, { deleteCustomer })(DeleteCustomer);
+export default DeleteCustomer;

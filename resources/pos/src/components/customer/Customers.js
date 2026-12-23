@@ -18,6 +18,7 @@ import TopProgressBar from "../../shared/components/loaders/TopProgressBar";
 import ImportCustomersModel from "./ImportCustomersModel";
 import CustomerDetails from "./CustomerDetails";
 import { Permissions } from "../../constants";
+import LifecycleStatusBadge from "../../shared/lifecycle/LifecycleStatusBadge";
 
 const Customers = (props) => {
     const { fetchCustomers, customers, totalRecord, isLoading, allConfigData, callAPIAfterImport, isCallFetchDataApi } =
@@ -66,6 +67,8 @@ const Customers = (props) => {
             dob: customer.attributes.dob,
             address: customer.attributes.address,
             id: customer.id,
+            is_active: customer.attributes.is_active ?? true,
+            archived_at: customer.attributes.archived_at ?? null,
         }));
 
     const columns = [
@@ -77,7 +80,12 @@ const Customers = (props) => {
             cell: (row) => {
                 return (
                     <div>
-                        <div className="text-primary">{row.name}</div>
+                        <div className="d-flex align-items-center gap-2">
+                            <span className="text-primary">{row.name}</span>
+                            {row.is_active === false && (
+                                <LifecycleStatusBadge record={row} mode="master" />
+                            )}
+                        </div>
                         <div>{row.email}</div>
                     </div>
                 );
@@ -145,6 +153,8 @@ const Customers = (props) => {
                     buttonValue: getFormattedMessage("customer.create.title")
                 }
                 )}
+                isLifecycleFilter
+                lifecycleMode="master"
                 callAPIAfterImport={callAPIAfterImport}
                 isCallFetchDataApi={isCallFetchDataApi}
             />

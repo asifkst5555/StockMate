@@ -1,29 +1,17 @@
-import React from 'react'
-import { useDispatch } from 'react-redux';
-import DeleteModel from '../../../shared/action-buttons/DeleteModel';
-import { getFormattedMessage } from '../../../shared/sharedMethod';
-import { deleteTax } from '../../../store/action/taxAction';
+import React from "react";
+import LifecycleActionModal from "../../../shared/lifecycle/LifecycleActionModal";
+import { getFormattedMessage } from "../../../shared/sharedMethod";
 
-const DeleteTax = (props) => {
-    const { deleteModel, onClickDeleteModel, onDelete } = props;
-    const dispatch = useDispatch();
+const DeleteTax = ({ onDelete, deleteModel, onClickDeleteModel }) => (
+    <LifecycleActionModal
+        show={Boolean(deleteModel && onDelete?.id)}
+        onHide={() => onClickDeleteModel(false)}
+        entityType="tax"
+        entityLabel={getFormattedMessage("tax.title") || "Tax"}
+        record={onDelete}
+        deleteUrl={onDelete?.id ? `/taxes/${onDelete.id}` : null}
+        mode="master"
+    />
+);
 
-    const deleteClick = () => {
-        dispatch(deleteTax(onDelete?.id));
-        onClickDeleteModel(false);
-    };
-
-    return (
-        <div>
-            {deleteModel &&
-                <DeleteModel
-                    onClickDeleteModel={onClickDeleteModel}
-                    deleteModel={deleteModel}
-                    deleteClick={deleteClick} title='Delete Tax'
-                    name={getFormattedMessage('tax.title')}
-                />}
-        </div>
-    )
-}
-
-export default DeleteTax
+export default DeleteTax;

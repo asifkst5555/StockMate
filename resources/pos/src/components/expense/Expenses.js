@@ -6,6 +6,7 @@ import { useNavigate } from "react-router-dom";
 import ReactDataTable from "../../shared/table/ReactDataTable";
 import { fetchExpenses } from "../../store/action/expenseAction";
 import DeleteExpense from "./DeleteExpense";
+import LifecycleStatusBadge from "../../shared/lifecycle/LifecycleStatusBadge";
 import TabTitle from "../../shared/tab-title/TabTitle";
 import {
     currencySymbolHandling,
@@ -69,6 +70,8 @@ const Expenses = (props) => {
             details: expense.attributes.details,
             id: expense.id,
             currency: currencySymbol,
+            lifecycle_state: expense.attributes.lifecycle_state || "posted",
+            lifecycle_reason: expense.attributes.lifecycle_reason || null,
         }));
 
     const columns = [
@@ -114,6 +117,11 @@ const Expenses = (props) => {
                 currencySymbolHandling(allConfigData, row.currency, row.amount),
             sortField: "amount",
             sortable: true,
+        },
+        {
+            name: "Lifecycle",
+            sortable: false,
+            cell: (row) => <LifecycleStatusBadge record={row} mode="transaction" />,
         },
         {
             name: getFormattedMessage(
@@ -166,6 +174,8 @@ const Expenses = (props) => {
                     buttonValue: getFormattedMessage("expense.create.title")
                 }
                 )}
+                isLifecycleFilter
+                lifecycleMode="transaction"
                 isCallFetchDataApi={isCallFetchDataApi}
             />
             <ReportCustomizationPanel

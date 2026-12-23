@@ -32,6 +32,8 @@ import { useNavigate } from "react-router";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faPenToSquare, faTrash } from "@fortawesome/free-solid-svg-icons";
 import EditSaleModal from "./EditSaleModal";
+import LifecycleActionModal from "../../shared/lifecycle/LifecycleActionModal";
+import LifecycleStatusBadge from "../../shared/lifecycle/LifecycleStatusBadge";
 import "./SalesTableStickyAction.css";
 
 const Sales = (props) => {
@@ -107,31 +109,17 @@ const Sales = (props) => {
         onEditClick(item);
     };
 
-    // delete sale function using centralized InteractionProvider
+    const [deleteModel, setDeleteModel] = useState(false);
+    const [isDelete, setIsDelete] = useState(null);
+
     const onClickDeleteModel = (saleToDelete = null) => {
         if (!saleToDelete || typeof saleToDelete !== "object" || !saleToDelete.id) {
+            setDeleteModel(false);
+            setIsDelete(null);
             return;
         }
-        confirmAction({
-            title: "Confirm Sale Deletion",
-            details: saleToDelete.reference_code
-                ? `Reference: ${saleToDelete.reference_code}`
-                : null,
-            message:
-                "Are you sure you want to delete this sale? This action may affect inventory and financial records and may not be reversible.",
-            variant: "danger",
-            confirmText: "Yes, Delete Sale",
-            cancelText: "No, Keep Sale",
-            onConfirm: async () => {
-                let apiError = null;
-                const ok = await deleteSale(saleToDelete.id, (msg) => {
-                    apiError = msg;
-                });
-                if (ok !== true) {
-                    throw new Error(apiError || "Failed to delete sale. Please try again.");
-                }
-            },
-        });
+        setIsDelete(saleToDelete);
+        setDeleteModel(true);
     };
     const dispatch = useDispatch();
 
@@ -244,33 +232,29 @@ const Sales = (props) => {
             id: sale.id,
             currency: currencySymbol,
             is_return: sale.attributes.is_return,
-            due_amount: sale.attributes.due_amount
+            due_amount: sale.attributes.due_amount,
+            lifecycle_state: sale.attributes.lifecycle_state || "posted",
+            lifecycle_reason: sale.attributes.lifecycle_reason || null,
         }));
 
     useEffect(() => {
+        const activeItems = itemsValue.filter(
+            (item) => !["voided", "reversed", "draft"].includes(String(item.lifecycle_state || "posted"))
+        );
         const grandTotalSum = () => {
             let x = 0;
-            itemsValue.length &&
-                itemsValue.map((item) => {
+            activeItems.length &&
+                activeItems.map((item) => {
                     x = x + Number(item.grand_total);
                     return x;
                 });
             return x;
         };
-        const paidTotalSum = (itemsValue) => {
+        const sumField = (list, field) => {
             let x = 0;
-            itemsValue.length &&
-                itemsValue.map((item) => {
-                    x = x + Number(item.paid_amount);
-                    return x;
-                });
-            return x;
-        };
-        const dueTotalSum = (itemsValue) => {
-            let x = 0;
-            itemsValue.length &&
-                itemsValue.map((item) => {
-                    x = x + Number(item.due_amount);
+            list.length &&
+                list.map((item) => {
+                    x = x + Number(item[field] || 0);
                     return x;
                 });
             return x;
@@ -285,9 +269,9 @@ const Sales = (props) => {
                 status: "",
                 payment_status: "",
                 payment_type: "",
-                grand_total: grandTotalSum(itemsValue),
-                paid_amount: paidTotalSum(itemsValue),
-                due_amount: dueTotalSum(itemsValue),
+                grand_total: grandTotalSum(),
+                paid_amount: sumField(activeItems, "paid_amount"),
+                due_amount: sumField(activeItems, "due_amount"),
                 id: "totalRows",
                 currency: currencySymbol,
             };
@@ -371,6 +355,14 @@ const Sales = (props) => {
                     ))
                 );
             },
+        },
+        {
+            name: "Lifecycle",
+            sortable: false,
+            cell: (row) =>
+                row.reference_code === "Total" ? null : (
+                    <LifecycleStatusBadge record={row} mode="transaction" />
+                ),
         },
         {
             name: getFormattedMessage("globally.detail.grand.total"),
@@ -611,9 +603,20 @@ const Sales = (props) => {
                     isPaymentStatus
                     isStatus
                     isPaymentType
+                    isLifecycleFilter
+                    lifecycleMode="transaction"
                     isCallFetchDataApi={isCallFetchDataApi}
                 />
             </div>
+            <LifecycleActionModal
+                show={deleteModel}
+                onHide={() => onClickDeleteModel(null)}
+                entityType="sale"
+                entityLabel={getFormattedMessage("sale.title") || "Sale"}
+                record={isDelete}
+                deleteUrl={isDelete?.id ? `/sales/${isDelete.id}` : null}
+                mode="transaction"
+            />
             <EditSaleModal
                 editModel={editModel}
                 item={isEditItem}

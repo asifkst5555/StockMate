@@ -5,7 +5,8 @@ import MasterLayout from "../MasterLayout";
 import ReactDataTable from "../../shared/table/ReactDataTable";
 import TabTitle from "../../shared/tab-title/TabTitle";
 import { fetchPurchasesReturn } from "../../store/action/purchaseReturnAction";
-import DeletePurchaseReturn from "./DeletePurchaseReturn";
+import LifecycleActionModal from "../../shared/lifecycle/LifecycleActionModal";
+import LifecycleStatusBadge from "../../shared/lifecycle/LifecycleStatusBadge";
 import { fetchAllSuppliers } from "../../store/action/supplierAction";
 import { fetchAllWarehouses } from "../../store/action/warehouseAction";
 import {
@@ -100,6 +101,8 @@ const PurchaseReturn = (props) => {
                 grand_total: purchase.attributes.grand_total,
                 id: purchase.id,
                 currency: currencySymbol,
+                lifecycle_state: purchase.attributes.lifecycle_state || "posted",
+                lifecycle_reason: purchase.attributes.lifecycle_reason || null,
             };
         });
 
@@ -163,6 +166,11 @@ const PurchaseReturn = (props) => {
                     ))
                 );
             },
+        },
+        {
+            name: "Lifecycle",
+            sortable: false,
+            cell: (row) => <LifecycleStatusBadge record={row} mode="transaction" />,
         },
         {
             name: getFormattedMessage("globally.detail.grand.total"),
@@ -234,13 +242,19 @@ const PurchaseReturn = (props) => {
                     isShowDateRangeField
                     isShowFilterField
                     isStatus
+                    isLifecycleFilter
+                    lifecycleMode="transaction"
                     isCallFetchDataApi={isCallFetchDataApi}
                 />
             </div>
-            <DeletePurchaseReturn
-                onClickDeleteModel={onClickDeleteModel}
-                deleteModel={deleteModel}
-                onDelete={isDelete}
+            <LifecycleActionModal
+                show={Boolean(deleteModel && isDelete?.id)}
+                onHide={() => onClickDeleteModel(null)}
+                entityType="purchase_return"
+                entityLabel={getFormattedMessage("purchases.return.title") || "Purchase Return"}
+                record={isDelete}
+                deleteUrl={isDelete?.id ? `/purchases-return/${isDelete.id}` : null}
+                mode="transaction"
             />
             <ShowPayment
                 onShowPaymentClick={onShowPaymentClick}

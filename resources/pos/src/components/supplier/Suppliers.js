@@ -12,6 +12,7 @@ import ActionButton from '../../shared/action-buttons/ActionButton';
 import TopProgressBar from "../../shared/components/loaders/TopProgressBar";
 import ImportSuppliersModel from './ImportSuppliersModel'
 import { Permissions } from '../../constants';
+import LifecycleStatusBadge from '../../shared/lifecycle/LifecycleStatusBadge';
 
 const Suppliers = ( props ) => {
     const { fetchSuppliers, suppliers, totalRecord, isLoading, allConfigData, callAPIAfterImport, isCallFetchDataApi } = props;
@@ -46,7 +47,9 @@ const Suppliers = ( props ) => {
         country: supplier.attributes.country,
         city: supplier.attributes.city,
         email: supplier.attributes.email,
-        id: supplier.id
+        id: supplier.id,
+        is_active: supplier.attributes.is_active ?? true,
+        archived_at: supplier.attributes.archived_at ?? null,
     } ) );
 
     const columns = [
@@ -57,7 +60,10 @@ const Suppliers = ( props ) => {
             sortField: 'name',
             cell: row => {
                 return <div>
-                    <div className='text-primary'>{row.name}</div>
+                    <div className='d-flex align-items-center gap-2'>
+                        <span className='text-primary'>{row.name}</span>
+                        {row.is_active === false && <LifecycleStatusBadge record={row} mode="master" />}
+                    </div>
                     <div>{row.email}</div>
                 </div>
             }
@@ -137,6 +143,8 @@ const Suppliers = ( props ) => {
                 goToImport={handleClose}
                 totalRows={totalRecord}
                 importBtnTitle={'suppliers.import.title'}
+                isLifecycleFilter
+                lifecycleMode="master"
                 isCallFetchDataApi={isCallFetchDataApi}
                 callAPIAfterImport={callAPIAfterImport}
             />

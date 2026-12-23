@@ -42,6 +42,7 @@ import {
     faPercent,
     faSliders,
     faBell,
+    faSort,
 } from "@fortawesome/free-solid-svg-icons";
 import { getFormattedMessage } from "../shared/sharedMethod";
 
@@ -530,6 +531,7 @@ export const userMenu = [
             receiptSettingsSubPath: "/user/receipt-settings",
             taxesSubPath: "/user/taxes",
             posSettingsSubPath: "/user/pos-settings",
+            posDisplayOrderSubPath: "/user/pos-display-order",
             backupRestoreSubPath: "/user/backup-restore",
             dashboardCustomizationSubPath: "/user/dashboard-customization",
             dashboardPreferencesSubPath: "/user/dashboard-preferences",
@@ -598,6 +600,14 @@ export const userMenu = [
                 name: "pos settings",
                 class: "d-flex",
                 fontIcon: <FontAwesomeIcon icon={faTableColumns} />,
+                permission: Permissions.MANAGE_SETTING,
+            },
+            {
+                title: "pos.display-order.title",
+                to: "/user/pos-display-order",
+                name: "pos display order",
+                class: "d-flex",
+                fontIcon: <FontAwesomeIcon icon={faSort} />,
                 permission: Permissions.MANAGE_SETTING,
             },
             {

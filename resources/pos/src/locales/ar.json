@@ -994,5 +994,6 @@
     "subscription.portal.permissionDenied": "معلومات الاشتراك والدفع متاحة لمالكي الحساب فقط.",
     "dashboard-preferences.title": "تفضيلات لوحة القيادة",
     "dashboard-customization.title": "تخصيص لوحة القيادة",
-    "form-field-settings.title": "إعدادات حقول النموذج"
+    "form-field-settings.title": "إعدادات حقول النموذج",
+    "pos.display-order.title": "ترتيب عرض نقطة البيع"
 }

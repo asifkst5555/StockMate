@@ -928,7 +928,7 @@ const PosMainPage = (props) => {
                 fetchSetting();
                 dispatch(fetchAllCustomer());
                 dispatch(fetchAllWarehouses());
-                dispatch(fetchAllProductCategories());
+                dispatch(fetchAllProductCategories(true));
                 dispatch(fetchAllBrands());
                 fetchHoldLists();
                 fetchPaymentMethods();

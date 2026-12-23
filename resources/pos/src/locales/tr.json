@@ -995,5 +995,6 @@
     "subscription.portal.permissionDenied": "Abonelik ve ödeme bilgilerine yalnızca hesap sahipleri erişebilir.",
     "dashboard-preferences.title": "Kontrol Paneli Tercihleri",
     "dashboard-customization.title": "Kontrol Paneli Özelleştirme",
-    "form-field-settings.title": "Form Alanı Ayarları"
+    "form-field-settings.title": "Form Alanı Ayarları",
+    "pos.display-order.title": "POS Görüntüleme Sırası"
 }

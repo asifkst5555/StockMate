@@ -9,6 +9,7 @@ import {
     faTableColumns,
     faShieldHalved,
     faSliders,
+    faSort,
 } from "@fortawesome/free-solid-svg-icons";
 import "./ModuleSecondaryNav.css";
 
@@ -37,6 +38,11 @@ const settingsNavItems = [
         title: "POS settings",
         to: "/user/pos-settings",
         icon: faTableColumns,
+    },
+    {
+        title: "POS Display Order",
+        to: "/user/pos-display-order",
+        icon: faSort,
     },
     {
         title: "Backup & Restore",

@@ -119,12 +119,31 @@ class ProductAPIController extends AppBaseController
 
         $products->with($withRelations);
 
-        if (! $request->filled('sort')) {
+        $usePosSort = $request->boolean('pos_sort') && ! $request->filled('sort');
+        $activeStore = $usePosSort ? getActiveStore() : null;
+
+        $products->resetScope();
+        if ($usePosSort && $activeStore) {
+            $rawCatFilter = $request->input('filter.product_category_id');
+            $singleCategoryId = (is_scalar($rawCatFilter) && ctype_digit((string) $rawCatFilter) && (int) $rawCatFilter > 0)
+                ? (int) $rawCatFilter
+                : null;
+            $displayOrderService = app(\App\Services\PosDisplayOrderService::class);
+            $products->scopeQuery(function ($query) use ($displayOrderService, $activeStore, $singleCategoryId) {
+                $displayOrderService->applyProductPosOrdering($query, $activeStore, $singleCategoryId);
+
+                return $query;
+            });
+        } elseif (! $request->filled('sort')) {
             // Deterministic tie-breaker ensures sequential pagination never repeats or skips rows
             $products->orderBy('products.id', 'desc');
         }
 
-        $products = $products->paginate($perPage);
+        try {
+            $products = $products->paginate($perPage);
+        } finally {
+            $this->productRepository->resetScope();
+        }
         if ($hasWarehouseFilter) {
             $products->getCollection()->each(function (Product $product) {
                 $product->useWarehouseScopedInStock = true;

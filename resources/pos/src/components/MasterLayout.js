@@ -57,6 +57,7 @@ const MasterLayout = (props) => {
             location.pathname.startsWith("/user/receipt-settings") ||
             location.pathname.startsWith("/user/taxes") ||
             location.pathname.startsWith("/user/pos-settings") ||
+            location.pathname.startsWith("/user/pos-display-order") ||
             location.pathname.startsWith("/user/backup-restore") ||
             location.pathname.startsWith("/user/dashboard-preferences") ||
             location.pathname.startsWith("/user/dashboard-customization"));

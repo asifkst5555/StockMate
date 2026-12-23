@@ -1082,5 +1082,6 @@
     "product.conversion.history.sale-returns": "বিক্রয় ফেরত",
     "product.conversion.history.purchase-returns": "ক্রয় ফেরত",
     "product.conversion.history.stock-movements": "স্টক পরিবর্তন",
-    "product.bulk.saving": "সংরক্ষণ হচ্ছে..."
+    "product.bulk.saving": "সংরক্ষণ হচ্ছে...",
+    "pos.display-order.title": "POS প্রদর্শন ক্রম"
 }

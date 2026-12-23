@@ -1084,5 +1084,6 @@
     "product.conversion.history.sale-returns": "Sale Returns",
     "product.conversion.history.purchase-returns": "Purchase Returns",
     "product.conversion.history.stock-movements": "Stock Movements",
-    "product.bulk.saving": "Saving..."
+    "product.bulk.saving": "Saving...",
+    "pos.display-order.title": "POS Display Order"
 }

@@ -991,5 +991,6 @@
     "subscription.portal.permissionDenied": "Chỉ chủ tài khoản mới có thể xem thông tin đăng ký và thanh toán.",
     "dashboard-preferences.title": "Tùy chọn bảng điều khiển",
     "dashboard-customization.title": "Tùy chỉnh bảng điều khiển",
-    "form-field-settings.title": "Cài đặt trường biểu mẫu"
+    "form-field-settings.title": "Cài đặt trường biểu mẫu",
+    "pos.display-order.title": "Thứ tự hiển thị POS"
 }

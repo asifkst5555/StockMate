@@ -24,7 +24,10 @@ class ProductCategoryAPIController extends AppBaseController
 
     public function index(Request $request): ProductCategoryCollection
     {
-        $perPage = getPageSize($request);
+        $usePosSort = $request->boolean('pos_sort');
+        $perPage = $usePosSort
+            ? getPageSize($request, 100, 500)
+            : getPageSize($request);
         $sort = null;
         if ($request->sort == 'products_count') {
             $sort = 'asc';
@@ -33,12 +36,30 @@ class ProductCategoryAPIController extends AppBaseController
             $sort = 'desc';
             $request->request->remove('sort');
         }
-        $productCategory = $this->productCategoryRepository->withCount('products')->when(
-            $sort,
-            function ($q) use ($sort) {
-                $q->orderBy('products_count', $sort);
+
+        $this->productCategoryRepository->resetScope();
+        if ($usePosSort && ! $sort && ! $request->filled('sort')) {
+            $activeStore = getActiveStore();
+            if ($activeStore) {
+                $displayOrderService = app(\App\Services\PosDisplayOrderService::class);
+                $this->productCategoryRepository->scopeQuery(function ($query) use ($displayOrderService, $activeStore) {
+                    $displayOrderService->applyCategoryPosOrdering($query, $activeStore);
+
+                    return $query;
+                });
             }
-        )->paginate($perPage);
+        }
+
+        try {
+            $productCategory = $this->productCategoryRepository->withCount('products')->when(
+                $sort,
+                function ($q) use ($sort) {
+                    $q->orderBy('products_count', $sort);
+                }
+            )->paginate($perPage);
+        } finally {
+            $this->productCategoryRepository->resetScope();
+        }
 
         ProductCategoryResource::usingWithCollection();
 

@@ -994,5 +994,6 @@
     "subscription.portal.permissionDenied": "La información de suscripción y pago solo está disponible para los propietarios de la cuenta.",
     "dashboard-preferences.title": "Preferencias del panel",
     "dashboard-customization.title": "Personalización del panel",
-    "form-field-settings.title": "Configuración de campos de formulario"
+    "form-field-settings.title": "Configuración de campos de formulario",
+    "pos.display-order.title": "Orden de visualización TPV"
 }

@@ -10,6 +10,7 @@ import {
     faShieldHalved,
     faArrowRight,
     faSliders,
+    faSort,
 } from "@fortawesome/free-solid-svg-icons";
 import "../navigation/ModuleSecondaryNav.css";
 
@@ -43,6 +44,12 @@ const settingCards = [
         desc: "POS terminal behavior, cashier defaults, barcode scanner options & keyboard shortcuts",
         to: "/user/pos-settings",
         icon: faTableColumns,
+    },
+    {
+        title: "POS Display Order",
+        desc: "Store-wise custom POS category order and per-category product display sequence",
+        to: "/user/pos-display-order",
+        icon: faSort,
     },
     {
         title: "Backup & Restore",

@@ -266,4 +266,14 @@ class Store extends BaseModel implements JsonResourceful
     {
         return $this->hasMany(Warehouse::class, 'store_id', 'id');
     }
+
+    public function posCategoryOrders(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(StorePosCategoryOrder::class, 'store_id', 'id');
+    }
+
+    public function posProductOrders(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(StorePosProductOrder::class, 'store_id', 'id');
+    }
 }

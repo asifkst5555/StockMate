@@ -4,6 +4,7 @@ import HeaderTitle from '../header/HeaderTitle';
 import { getFormattedMessage, placeholderText } from '../../shared/sharedMethod';
 import TabTitle from '../../shared/tab-title/TabTitle';
 import { useDispatch, useSelector } from 'react-redux';
+import { Link, useInRouterContext } from 'react-router-dom';
 import { editPosSetting, fetchPosSetting } from '../../store/action/posSettingAction';
 import { Modal, OverlayTrigger, Tooltip } from 'react-bootstrap';
 import { faQuestionCircle } from '@fortawesome/free-solid-svg-icons';
@@ -34,6 +35,7 @@ export const POS_FILTER_FIELDS = [
 
 const PosSetting = () => {
     const dispatch = useDispatch();
+    const inRouter = useInRouterContext();
     const { posSettings } = useSelector((state) => state);
 
     const [posSettingValue, setPosSettingValue] = useState({
@@ -325,6 +327,24 @@ const PosSetting = () => {
         <MasterLayout>
             <TabTitle title={placeholderText('pos.settings.title')} />
             <HeaderTitle title={getFormattedMessage('pos.settings.title')} />
+
+            <div className="d-flex justify-content-end mb-3">
+                {inRouter ? (
+                    <Link
+                        to="/user/pos-display-order"
+                        className="btn btn-outline-primary btn-sm"
+                    >
+                        Manage POS Display Order
+                    </Link>
+                ) : (
+                    <a
+                        href="/user/pos-display-order"
+                        className="btn btn-outline-primary btn-sm"
+                    >
+                        Manage POS Display Order
+                    </a>
+                )}
+            </div>
 
             <form onSubmit={onEdit} className="pos-settings-page" noValidate>
                 {saveError && (

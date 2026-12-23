@@ -84,7 +84,7 @@ export const fetchBrandClickable =
             }&filter[product_category_id]=${categoryId ? categoryId : ""
             }&warehouse_id=${warehouse ? warehouse : ""}&filter[search]=${encodeURIComponent(
                 normalizedSearch
-            )}`;
+            )}&pos_sort=1`;
         if (inStockOnly) {
             url += `&in_stock_only=1`;
         }

@@ -100,7 +100,7 @@ describe('POS All Categories & Server-Side Pagination', () => {
         await store.dispatch(fetchBrandClickable('', '', 101, 2, 'Tea & Milk', false, true, true));
 
         expect(getSpy).toHaveBeenCalledWith(
-            `products?filter[brand_id]=&filter[product_category_id]=&warehouse_id=101&filter[search]=Tea%20%26%20Milk&in_stock_only=1&page[size]=${POS_PRODUCT_PAGE_SIZE}&page[number]=2`
+            `products?filter[brand_id]=&filter[product_category_id]=&warehouse_id=101&filter[search]=Tea%20%26%20Milk&pos_sort=1&in_stock_only=1&page[size]=${POS_PRODUCT_PAGE_SIZE}&page[number]=2`
         );
         expect(store.getState().totalProductRecord).toBe(30);
         expect(store.getState().posAllProducts).toHaveLength(1);

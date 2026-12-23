@@ -31,6 +31,7 @@ const Settings = lazy(() => import(/* webpackChunkName: "settings-admin" */ "./c
 const DashboardCustomization = lazy(() => import(/* webpackChunkName: "settings-admin" */ "./components/dashboardCustomization/DashboardCustomization"));
 const DashboardPreferences = lazy(() => import(/* webpackChunkName: "settings-admin" */ "./components/dashboardPreferences/DashboardPreferences"));
 const FormFieldSetting = lazy(() => import(/* webpackChunkName: "settings-admin" */ "./components/formFieldSetting/FormFieldSetting"));
+const PosDisplayOrder = lazy(() => import(/* webpackChunkName: "settings-admin" */ "./components/settings/PosDisplayOrder"));
 const StoreBackup = lazy(() => import(/* webpackChunkName: "store-backup" */ "./components/store_backup/StoreBackup"));
 const ExpenseCategory = lazy(() => import(/* webpackChunkName: "expenses" */ "./components/expense-category/ExpenseCategory"));
 const Expenses = lazy(() => import(/* webpackChunkName: "expenses" */ "./components/expense/Expenses"));
@@ -312,6 +313,11 @@ export const route = [
     {
         path: "pos-settings",
         ele: <PosSetting />,
+        permission: Permissions.MANAGE_SETTING,
+    },
+    {
+        path: "pos-display-order",
+        ele: <PosDisplayOrder />,
         permission: Permissions.MANAGE_SETTING,
     },
     {

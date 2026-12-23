@@ -34,6 +34,7 @@ use App\Http\Controllers\PaystackPaymentController;
 use App\Http\Controllers\RazorpayPaymentController;
 use App\Http\Controllers\API\DashboardAPIController;
 use App\Http\Controllers\API\DashboardPreferenceController;
+use App\Http\Controllers\API\PosDisplayOrderController;
 use App\Http\Controllers\API\StoreDashboardController;
 use App\Http\Controllers\API\FormFieldSettingController;
 use App\Http\Controllers\API\QuotationAPIController;
@@ -565,6 +566,15 @@ Route::middleware(['auth:sanctum', 'verified', 'active_user'])->group(function (
                 Route::post('pos-settings/update', [SettingAPIController::class, 'updatePosSettings']);
                 Route::get('dual-screen-settings', [SettingAPIController::class, 'getDualScreenSettings']);
                 Route::post('dual-screen-settings/update', [SettingAPIController::class, 'updateDualScreenSettings']);
+
+                Route::middleware('active_role')->prefix('pos-display-order')->group(function () {
+                    Route::get('categories', [PosDisplayOrderController::class, 'categories']);
+                    Route::post('categories/reorder', [PosDisplayOrderController::class, 'reorderCategories']);
+                    Route::post('categories/reset', [PosDisplayOrderController::class, 'resetCategories']);
+                    Route::get('products', [PosDisplayOrderController::class, 'products']);
+                    Route::post('products/reorder', [PosDisplayOrderController::class, 'reorderProducts']);
+                    Route::post('products/reset', [PosDisplayOrderController::class, 'resetProducts']);
+                });
             });
 
             Route::resource('payment-methods', PaymentMethodAPIController::class)->except(['index']);

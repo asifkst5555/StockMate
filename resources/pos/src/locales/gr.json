@@ -992,5 +992,6 @@
     "subscription.portal.permissionDenied": "Abonnement- und Zahlungsinformationen sind nur für Kontoinhaber verfügbar.",
     "dashboard-preferences.title": "Dashboard-Einstellungen",
     "dashboard-customization.title": "Dashboard-Anpassung",
-    "form-field-settings.title": "Formularfeldeinstellungen"
+    "form-field-settings.title": "Formularfeldeinstellungen",
+    "pos.display-order.title": "POS-Anzeigereihenfolge"
 }

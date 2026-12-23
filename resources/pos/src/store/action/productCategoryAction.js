@@ -166,9 +166,12 @@ export const deleteProductCategory = (productId) => async (dispatch) => {
         });
 };
 
-export const fetchAllProductCategories = () => async (dispatch) => {
+export const fetchAllProductCategories = (posSort = false) => async (dispatch) => {
+    const url = posSort
+        ? `product-categories?page[size]=100&pos_sort=1`
+        : `product-categories?page[size]=0`;
     apiConfig
-        .get(`product-categories?page[size]=0`)
+        .get(url)
         .then((response) => {
             dispatch({
                 type: productCategoriesActionType.FETCH_ALL_PRODUCTS_CATEGORIES,

@@ -281,7 +281,18 @@ class ProductRepository extends BaseRepository
             if (empty($input['product_code'])) {
                 unset($input['product_code']);
             }
+            $existingProduct = Product::withoutGlobalScope('tenant')
+                ->whereKey($id)
+                ->first(['id', 'tenant_id', 'product_category_id']);
             $product = $this->update($input, $id);
+
+            if ($existingProduct && (int) $existingProduct->product_category_id !== (int) $product->product_category_id) {
+                app(\App\Services\PosDisplayOrderService::class)->cleanupStaleCategoryOrdersForProduct(
+                    (int) $product->id,
+                    (int) $product->product_category_id,
+                    (string) ($product->tenant_id ?? $existingProduct->tenant_id ?? '')
+                );
+            }
 
             $product->clearMediaCollection(Product::PRODUCT_BARCODE_PATH);
             $reference_code = 'PR_' . $product->id;

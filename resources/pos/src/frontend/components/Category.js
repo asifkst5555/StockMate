@@ -22,7 +22,7 @@ const Category = (props) => {
     const [productCategoryName, setProductCategoryName] = useState(0);
 
     useEffect(() => {
-        fetchAllProductCategories();
+        fetchAllProductCategories(true);
     }, []);
 
     useEffect(() => {

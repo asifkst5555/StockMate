@@ -20,16 +20,29 @@ const TopSellingProduct = (props) => {
         fetchTopCustomers,
         topCustomers,
         allConfigData,
+        dateRange,
+        warehouseId,
+        refreshTick = 0,
+        skipInitialFetch = false,
     } = props;
     const [languageCode, setLanguageCode] = useState("enGB");
 
     const updatedLanguage = localStorage.getItem(Tokens.UPDATED_LANGUAGE);
     const { selectedLanguage } = useSelector((state) => state);
     const messages = updatedLanguage ? updatedLanguage : selectedLanguage;
+    const startDate = dateRange?.start_date || "";
+    const endDate = dateRange?.end_date || "";
+
     useEffect(() => {
-        topSellingProduct();
-        fetchTopCustomers();
-    }, []);
+        if (skipInitialFetch) return;
+        const filters = {
+            start_date: startDate,
+            end_date: endDate,
+            warehouse_id: warehouseId || "all",
+        };
+        topSellingProduct(filters);
+        fetchTopCustomers(filters);
+    }, [skipInitialFetch, startDate, endDate, warehouseId, refreshTick, topSellingProduct, fetchTopCustomers]);
 
     useEffect(() => {
         if (messages === "en") {
@@ -77,7 +90,9 @@ const TopSellingProduct = (props) => {
                                 )}
                             </h5>
                             <span className="stockmate-pie-card__period">
-                                {moment().locale(languageCode).format("MMMM")}
+                                {startDate && endDate
+                                    ? (startDate === endDate ? startDate : `${startDate} – ${endDate}`)
+                                    : moment().locale(languageCode).format("MMMM")}
                             </span>
                         </Card.Header>
                         <Card.Body className="stockmate-table-card__body">
@@ -166,6 +181,7 @@ const TopSellingProduct = (props) => {
                     languageCode={languageCode}
                     topCustomers={topCustomers}
                     allConfigData={allConfigData}
+                    dateRange={dateRange}
                 />}
             </div>
         </div>

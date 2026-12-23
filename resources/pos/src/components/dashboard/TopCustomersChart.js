@@ -7,7 +7,7 @@ import './DashboardCharts.css';
 
 const CHART_COLORS = ['#F47716', '#092B48', '#FDBA74', '#94A3B8', '#FF8A00'];
 
-const TopCustomersChart = ({ frontSetting, topCustomers, allConfigData, languageCode }) => {
+const TopCustomersChart = ({ frontSetting, topCustomers, allConfigData, languageCode, dateRange }) => {
   const chartRef = useRef(null);
   const [viewportWidth, setViewportWidth] = useState(
     typeof window !== 'undefined' ? window.innerWidth : 1440
@@ -154,7 +154,9 @@ const TopCustomersChart = ({ frontSetting, topCustomers, allConfigData, language
             {getFormattedMessage('dashboard.top-customers.title')}
           </h5>
           <span className="stockmate-pie-card__period">
-            {moment(month).locale(languageCode).format('MMMM')}
+            {dateRange?.start_date && dateRange?.end_date
+              ? (dateRange.start_date === dateRange.end_date ? dateRange.start_date : `${dateRange.start_date} – ${dateRange.end_date}`)
+              : moment(month).locale(languageCode).format('MMMM')}
           </span>
         </Card.Header>
         <Card.Body className="stockmate-pie-card__body">

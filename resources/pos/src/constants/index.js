@@ -48,6 +48,9 @@ export const apiBaseURL = {
     TOP_SELLING_PRODUCTS: "top-selling-products",
     WEEK_SALE_PURCHASES_API: "week-selling-purchases",
     DASHBOARD_PROFITABILITY_CHART: "dashboard-profitability-chart",
+    DASHBOARD_PREFERENCES: "dashboard-preferences",
+    DASHBOARD_PREFERENCES_SESSION: "dashboard-preferences/session-state",
+    DASHBOARD_PREFERENCES_RESET: "dashboard-preferences/reset",
     YEAR_TOP_PRODUCT: "yearly-top-selling",
     TOP_CUSTOMERS: "top-customers",
     PURCHASE_DETAILS: "purchase-info",
@@ -456,6 +459,16 @@ export const todaySalePurchaseCountActionType = {
 
 export const dashboardActionType = {
     FETCH_ALL_SALE_PURCHASE: "FETCH_ALL_SALE_PURCHASE",
+};
+
+export const dashboardPreferencesActionType = {
+    FETCH_DASHBOARD_PREFERENCES: "FETCH_DASHBOARD_PREFERENCES",
+    UPDATE_DASHBOARD_PREFERENCES: "UPDATE_DASHBOARD_PREFERENCES",
+    RESET_DASHBOARD_PREFERENCES: "RESET_DASHBOARD_PREFERENCES",
+    DASHBOARD_PREFERENCES_LOADING: "DASHBOARD_PREFERENCES_LOADING",
+    DASHBOARD_PREFERENCES_SAVING: "DASHBOARD_PREFERENCES_SAVING",
+    DASHBOARD_PREFERENCES_ERROR: "DASHBOARD_PREFERENCES_ERROR",
+    CLEAR_DASHBOARD_PREFERENCES: "CLEAR_DASHBOARD_PREFERENCES",
 };
 
 export const saleActionType = {

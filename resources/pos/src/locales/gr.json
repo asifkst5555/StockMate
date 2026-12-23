@@ -990,6 +990,7 @@
     "print-barcode.price.font.size.title": "Preis-Schriftgröße",
     "globally.switch.plan.btn.title": "Plan wechseln",
     "subscription.portal.permissionDenied": "Abonnement- und Zahlungsinformationen sind nur für Kontoinhaber verfügbar.",
+    "dashboard-preferences.title": "Dashboard-Einstellungen",
     "dashboard-customization.title": "Dashboard-Anpassung",
     "form-field-settings.title": "Formularfeldeinstellungen"
 }

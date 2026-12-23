@@ -992,6 +992,7 @@
     "print-barcode.price.font.size.title": "حجم خط السعر",
     "globally.switch.plan.btn.title": "خطة التبديل",
     "subscription.portal.permissionDenied": "معلومات الاشتراك والدفع متاحة لمالكي الحساب فقط.",
+    "dashboard-preferences.title": "تفضيلات لوحة القيادة",
     "dashboard-customization.title": "تخصيص لوحة القيادة",
     "form-field-settings.title": "إعدادات حقول النموذج"
 }

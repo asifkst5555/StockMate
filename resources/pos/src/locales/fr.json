@@ -994,6 +994,7 @@
     "print-barcode.price.font.size.title": "Taille de la police du prix",
     "globally.switch.plan.btn.title": "Plan de commutation",
     "subscription.portal.permissionDenied": "Les informations d’abonnement et de paiement sont réservées aux propriétaires du compte.",
+    "dashboard-preferences.title": "Préférences du tableau de bord",
     "dashboard-customization.title": "Personnalisation du tableau de bord",
     "form-field-settings.title": "Paramètres des champs de formulaire"
 }

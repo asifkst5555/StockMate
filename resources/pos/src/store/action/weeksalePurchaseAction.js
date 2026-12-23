@@ -2,13 +2,15 @@ import apiConfig from '../../config/apiConfig';
 import {apiBaseURL, toastType, weekSalePurchasesActionType} from '../../constants';
 import {addToast} from './toastAction';
 import {setLoading} from "./loadingAction";
+import {buildDashboardFilterUrl} from "./dashboardFilterHelper";
 
-export const weekSalePurchases = () => async (dispatch) => {
+export const weekSalePurchases = (filter = {}) => async (dispatch) => {
     dispatch(setLoading(true));
+    const url = buildDashboardFilterUrl(apiBaseURL.WEEK_SALE_PURCHASES_API, filter);
 
-    apiConfig.get(apiBaseURL.WEEK_SALE_PURCHASES_API)
+    return apiConfig.get(url)
         .then((response) => {
-            dispatch({type: weekSalePurchasesActionType.WEEK_SALE_PURCHASES, payload: response.data.data})
+            dispatch({type: weekSalePurchasesActionType.WEEK_SALE_PURCHASES, payload: response.data.data});
             dispatch(setLoading(false));
         })
         .catch(({response}) => {
@@ -16,4 +18,4 @@ export const weekSalePurchases = () => async (dispatch) => {
                 {text: response?.data?.message, type: toastType.ERROR}));
             dispatch(setLoading(false));
         });
-}
+};

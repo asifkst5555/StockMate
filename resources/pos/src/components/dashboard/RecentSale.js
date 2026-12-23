@@ -8,12 +8,28 @@ import {
 import { recentSales } from "../../store/action/recentSaleDashboardAction";
 
 const RecentSale = (props) => {
-    const { recentSales, recentSalesDashboard, frontSetting, allConfigData } =
-        props;
+    const {
+        recentSales,
+        recentSalesDashboard,
+        frontSetting,
+        allConfigData,
+        dateRange,
+        warehouseId,
+        refreshTick = 0,
+        skipInitialFetch = false,
+    } = props;
+
+    const startDate = dateRange?.start_date || "";
+    const endDate = dateRange?.end_date || "";
 
     useEffect(() => {
-        recentSales();
-    }, []);
+        if (skipInitialFetch) return;
+        recentSales({
+            start_date: startDate,
+            end_date: endDate,
+            warehouse_id: warehouseId || "all",
+        });
+    }, [skipInitialFetch, startDate, endDate, warehouseId, refreshTick, recentSales]);
 
     return (
         <div className="pt-6">

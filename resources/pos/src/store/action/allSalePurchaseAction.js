@@ -2,23 +2,12 @@ import apiConfig from "../../config/apiConfig";
 import { apiBaseURL, dashboardActionType, toastType } from "../../constants";
 import { addToast } from "./toastAction";
 import { setLoading } from "./loadingAction";
-import requestParam from "../../shared/requestParam";
-import isEmpty from "lodash/isEmpty";
+import { buildDashboardFilterUrl } from "./dashboardFilterHelper";
 
-export const fetchAllSalePurchaseCount = (filter) => async (dispatch) => {
+export const fetchAllSalePurchaseCount = (filter = {}) => async (dispatch) => {
     dispatch(setLoading(true));
-    const cleaned = {};
-    if (filter?.start_date) cleaned.start_date = filter.start_date;
-    if (filter?.end_date) cleaned.end_date = filter.end_date;
-    if (filter?.warehouse_id && filter.warehouse_id !== "all") {
-        cleaned.warehouse_id = filter.warehouse_id;
-    }
-    if (filter?.search) cleaned.search = filter.search;
+    const url = buildDashboardFilterUrl(apiBaseURL.ALL_SALE_PURCHASE, filter);
 
-    let url = apiBaseURL.ALL_SALE_PURCHASE;
-    if (!isEmpty(cleaned)) {
-        url += requestParam(cleaned, null, null, null, url);
-    }
     return apiConfig
         .get(url)
         .then((response) => {

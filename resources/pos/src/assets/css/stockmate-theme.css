@@ -2009,6 +2009,113 @@ textarea:focus-visible {
     width: 100%;
 }
 
+/* ==========================================================================
+   DASHBOARD PREFERENCES, TOOLBAR, COMPARISON PILLS & COMPACT DENSITY
+   ========================================================================== */
+.sm-dashboard-toolbar-controls .custom-dateRange-picker {
+    width: auto !important;
+    min-width: 215px;
+    max-width: 250px;
+    margin-right: 0 !important;
+    margin-bottom: 0 !important;
+    order: 0 !important;
+}
+
+.sm-dashboard-toolbar-btn {
+    height: 40px;
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+    border-radius: 0.5rem !important;
+    font-weight: 600 !important;
+    white-space: nowrap;
+}
+
+.sm-dashboard-autorefresh-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.25rem 0.7rem;
+    border-radius: 999px;
+    background-color: #FFF7ED;
+    color: #C2410C;
+    border: 1px solid #FDBA74;
+    font-size: 0.75rem;
+    font-weight: 600;
+}
+
+.sm-kpi-delta-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.15rem 0.5rem;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    background-color: rgba(255, 255, 255, 0.2);
+    color: #FFFFFF;
+    backdrop-filter: blur(4px);
+}
+
+.sm-kpi-delta-pill--up {
+    background-color: rgba(16, 185, 129, 0.26);
+    border: 1px solid rgba(255, 255, 255, 0.35);
+}
+
+.sm-kpi-delta-pill--down {
+    background-color: rgba(239, 68, 68, 0.32);
+    border: 1px solid rgba(255, 255, 255, 0.35);
+}
+
+.sm-dashboard--compact .sm-kpi-grid {
+    gap: 10px;
+}
+
+.sm-dashboard--compact .sm-kpi-card {
+    min-height: 94px;
+    padding: 10px 12px !important;
+}
+
+.sm-dashboard--compact .sm-kpi-card__title {
+    font-size: 0.78rem !important;
+}
+
+.sm-dashboard--compact .sm-kpi-card__value {
+    font-size: 1.15rem !important;
+}
+
+.sm-dashboard--compact .sm-profit-chart-card__header,
+.sm-dashboard--compact .stockmate-sales-card__header,
+.sm-dashboard--compact .stockmate-table-card__header,
+.sm-dashboard--compact .stockmate-pie-card__header {
+    padding: 0.85rem 1.15rem 0.65rem !important;
+}
+
+.sm-dashboard--compact .sm-profit-chart-card__body,
+.sm-dashboard--compact .stockmate-sales-card__body,
+.sm-dashboard--compact .stockmate-table-card__body,
+.sm-dashboard--compact .stockmate-pie-card__body {
+    padding: 0.75rem 1rem !important;
+}
+
+.sm-dashboard--compact .table > :not(caption) > * > * {
+    padding-top: 0.45rem !important;
+    padding-bottom: 0.45rem !important;
+}
+
+@media (max-width: 575.98px) {
+    .sm-dashboard-toolbar-controls {
+        width: 100%;
+    }
+
+    .sm-dashboard-toolbar-controls .custom-dateRange-picker {
+        width: 100% !important;
+        max-width: 100%;
+    }
+
+    .sm-dashboard-toolbar-btn {
+        flex: 1 1 auto;
+    }
+}
+
 
 
 

@@ -993,6 +993,7 @@
     "print-barcode.price.font.size.title": "Fiyat Yazı Tipi Boyutu",
     "globally.switch.plan.btn.title": "Planı Değiştir",
     "subscription.portal.permissionDenied": "Abonelik ve ödeme bilgilerine yalnızca hesap sahipleri erişebilir.",
+    "dashboard-preferences.title": "Kontrol Paneli Tercihleri",
     "dashboard-customization.title": "Kontrol Paneli Özelleştirme",
     "form-field-settings.title": "Form Alanı Ayarları"
 }

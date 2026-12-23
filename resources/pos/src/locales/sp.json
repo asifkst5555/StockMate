@@ -992,6 +992,7 @@
     "print-barcode.price.font.size.title": "Tamaño de fuente del precio",
     "globally.switch.plan.btn.title": "Cambiar de plan",
     "subscription.portal.permissionDenied": "La información de suscripción y pago solo está disponible para los propietarios de la cuenta.",
+    "dashboard-preferences.title": "Preferencias del panel",
     "dashboard-customization.title": "Personalización del panel",
     "form-field-settings.title": "Configuración de campos de formulario"
 }

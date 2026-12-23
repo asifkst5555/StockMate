@@ -44,6 +44,11 @@ const settingsNavItems = [
         icon: faShieldHalved,
     },
     {
+        title: "Dashboard Preferences",
+        to: "/user/dashboard-preferences",
+        icon: faSliders,
+    },
+    {
         title: "Dashboard Customization",
         to: "/user/dashboard-customization",
         icon: faSliders,

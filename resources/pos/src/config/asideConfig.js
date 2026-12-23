@@ -532,6 +532,7 @@ export const userMenu = [
             posSettingsSubPath: "/user/pos-settings",
             backupRestoreSubPath: "/user/backup-restore",
             dashboardCustomizationSubPath: "/user/dashboard-customization",
+            dashboardPreferencesSubPath: "/user/dashboard-preferences",
             formFieldSettingsSubPath: "/user/form-field-settings",
         },
         subMenu: [
@@ -541,6 +542,14 @@ export const userMenu = [
                 name: "settings",
                 class: "d-flex",
                 fontIcon: <FontAwesomeIcon icon={faGear} />,
+                permission: Permissions.MANAGE_SETTING,
+            },
+            {
+                title: "dashboard-preferences.title",
+                to: "/user/dashboard-preferences",
+                name: "dashboard preferences",
+                class: "d-flex",
+                fontIcon: <FontAwesomeIcon icon={faSliders} />,
                 permission: Permissions.MANAGE_SETTING,
             },
             {

@@ -8,7 +8,8 @@ import Footer from "./footer/Footer";
 import AsideTopSubMenuItem from "./sidebar/asideTopSubMenuItem";
 import ReportsSecondaryNav from "./navigation/ReportsSecondaryNav";
 import SettingsSecondaryNav from "./navigation/SettingsSecondaryNav";
-import { ROLES, Tokens } from "../constants";
+import { ROLES, Tokens, Permissions } from "../constants";
+import { getPermission } from "../shared/sharedMethod";
 import { adminMenu, prepareUserMenuRoutes } from "../config/asideConfig";
 import { environment } from "../config/environment";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
@@ -44,14 +45,20 @@ const MasterLayout = (props) => {
         (location.pathname.startsWith("/user/report") ||
             location.pathname.includes("/report-"));
 
+    const canManageSettings =
+        loginUser?.roles === ROLES.ADMIN ||
+        getPermission(allConfigData?.permissions, Permissions.MANAGE_SETTING);
+
     const isSettingsRoute =
         loginUser.roles !== ROLES.SUPER_ADMIN &&
+        canManageSettings &&
         (location.pathname === "/user/settings" ||
             location.pathname.startsWith("/user/prefixes") ||
             location.pathname.startsWith("/user/receipt-settings") ||
             location.pathname.startsWith("/user/taxes") ||
             location.pathname.startsWith("/user/pos-settings") ||
             location.pathname.startsWith("/user/backup-restore") ||
+            location.pathname.startsWith("/user/dashboard-preferences") ||
             location.pathname.startsWith("/user/dashboard-customization"));
 
 

@@ -1,13 +1,14 @@
 import axios from "axios";
 import apiConfig from "../../config/apiConfig";
 import { environment } from "../../config/environment";
-import { authActionType, Tokens, toastType, apiBaseURL, ROLES, permissionMappings, configActionType, portalActionType } from "../../constants";
+import { authActionType, Tokens, toastType, apiBaseURL, ROLES, permissionMappings, configActionType, portalActionType, dashboardPreferencesActionType } from "../../constants";
 import { addToast } from "./toastAction";
 import { fetchFrontSetting } from "./frontSettingAction";
 import { setLanguage } from "./changeLanguageAction";
 import { getFormattedMessage } from "../../shared/sharedMethod";
 import { fetchLanguageData, updateLanguage } from '../../store/action/updateLanguageAction';
 import { fetchConfig } from "./configAction";
+import { fetchDashboardPreferences } from "./dashboardPreferencesAction";
 import Cookies from 'js-cookie';
 import { bumpBurstGuardAuthEpoch } from "../../config/requestBurstGuard";
 
@@ -94,6 +95,9 @@ const completeLogin = async (response, dispatch, navigate) => {
         dispatch(fetchConfig());
     }
     dispatch(fetchFrontSetting());
+    if (response.data.data.roles != ROLES.SUPER_ADMIN) {
+        dispatch(fetchDashboardPreferences());
+    }
     dispatch(
         addToast({ text: getFormattedMessage("login.success.message") })
     );
@@ -236,6 +240,9 @@ export const logoutAction = (token, navigate) => async (dispatch) => {
             });
             dispatch({
                 type: portalActionType.RESET_SUBSCRIPTION_PORTAL_STATE,
+            });
+            dispatch({
+                type: dashboardPreferencesActionType.CLEAR_DASHBOARD_PREFERENCES,
             });
             dispatch(
                 addToast({

@@ -51,6 +51,12 @@ const settingCards = [
         icon: faShieldHalved,
     },
     {
+        title: "Dashboard Preferences",
+        desc: "Personal default date range, warehouse filter, layout density, widget visibility & auto-refresh",
+        to: "/user/dashboard-preferences",
+        icon: faSliders,
+    },
+    {
         title: "Dashboard Customization",
         desc: "Store-specific hero banner, custom promotions and dynamic dashboard categories (Max 8)",
         to: "/user/dashboard-customization",

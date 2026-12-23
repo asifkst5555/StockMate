@@ -29,6 +29,7 @@ const EditProduct = lazy(() => import(/* webpackChunkName: "products" */ "./comp
 const ProductDetail = lazy(() => import(/* webpackChunkName: "products" */ "./components/product/ProductDetail"));
 const Settings = lazy(() => import(/* webpackChunkName: "settings-admin" */ "./components/settings/Settings"));
 const DashboardCustomization = lazy(() => import(/* webpackChunkName: "settings-admin" */ "./components/dashboardCustomization/DashboardCustomization"));
+const DashboardPreferences = lazy(() => import(/* webpackChunkName: "settings-admin" */ "./components/dashboardPreferences/DashboardPreferences"));
 const FormFieldSetting = lazy(() => import(/* webpackChunkName: "settings-admin" */ "./components/formFieldSetting/FormFieldSetting"));
 const StoreBackup = lazy(() => import(/* webpackChunkName: "store-backup" */ "./components/store_backup/StoreBackup"));
 const ExpenseCategory = lazy(() => import(/* webpackChunkName: "expenses" */ "./components/expense-category/ExpenseCategory"));
@@ -327,6 +328,11 @@ export const route = [
         path: "dashboard-customization",
         ele: <DashboardCustomization />,
         permission: Permissions.MANAGE_SETTING,
+    },
+    {
+        path: "dashboard-preferences",
+        ele: <DashboardPreferences />,
+        permission: "",
     },
     {
         path: "form-field-settings",

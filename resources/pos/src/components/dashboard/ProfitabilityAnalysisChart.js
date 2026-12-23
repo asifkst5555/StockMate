@@ -52,6 +52,8 @@ const ProfitabilityAnalysisChart = (props) => {
         fetchProfitabilityChart,
         dateRange,
         warehouseId,
+        refreshTick = 0,
+        skipInitialFetch = false,
     } = props;
 
     const [chartMode, setChartMode] = useState("bar");
@@ -72,7 +74,7 @@ const ProfitabilityAnalysisChart = (props) => {
     const endDate = dateRange?.end_date || "";
 
     useEffect(() => {
-        if (!canViewProfit || !startDate || !endDate) {
+        if (skipInitialFetch || !canViewProfit || !startDate || !endDate) {
             return;
         }
         fetchProfitabilityChart({
@@ -81,7 +83,7 @@ const ProfitabilityAnalysisChart = (props) => {
             warehouse_id: warehouseId || "all",
             group_by: groupBy,
         });
-    }, [canViewProfit, startDate, endDate, warehouseId, groupBy, fetchProfitabilityChart]);
+    }, [skipInitialFetch, canViewProfit, startDate, endDate, warehouseId, groupBy, refreshTick, fetchProfitabilityChart]);
 
     if (!canViewProfit) {
         return null;

@@ -996,6 +996,7 @@
     "print-barcode.price.font.size.title": "價格字體大小",
     "globally.switch.plan.btn.title": "切換計畫",
     "subscription.portal.permissionDenied": "只有帐户所有者可以查看订阅和付款信息。",
+    "dashboard-preferences.title": "仪表板首选项",
     "dashboard-customization.title": "仪表板自定义",
     "form-field-settings.title": "表单字段设置"
 }

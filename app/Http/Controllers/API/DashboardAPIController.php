@@ -18,6 +18,7 @@ use App\Models\SaleReturn;
 use App\Models\SalesPayment;
 use App\Models\Warehouse;
 use App\Services\ProfitCalculationService;
+use App\Services\Rbac\RoleResolutionService;
 use Carbon\Carbon;
 use Carbon\CarbonPeriod;
 use Illuminate\Http\JsonResponse;
@@ -25,6 +26,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 
@@ -103,9 +105,18 @@ class DashboardAPIController extends AppBaseController
         }
 
         $warehouseId = (int) $raw;
-        $exists = Warehouse::whereKey($warehouseId)->exists();
-        if (! $exists) {
+        $warehouse = Warehouse::whereKey($warehouseId)->first();
+        if (! $warehouse) {
             throw new AccessDeniedHttpException('You are not authorized to access data for this warehouse.');
+        }
+
+        $actor = Auth::user();
+        if ($actor && ! $actor->hasRole(Role::SUPER_ADMIN) && Schema::hasColumn('warehouses', 'store_id') && ! empty($warehouse->store_id)) {
+            $roleResolver = app(RoleResolutionService::class);
+            $activeStore = $roleResolver->resolveActiveStore($actor);
+            if ($activeStore && ((int) $warehouse->store_id !== (int) $activeStore->id || ! $roleResolver->userBelongsToStore($actor, $activeStore))) {
+                throw new AccessDeniedHttpException('You are not authorized to access data for this warehouse.');
+            }
         }
 
         return $warehouseId;
@@ -153,6 +164,7 @@ class DashboardAPIController extends AppBaseController
     {
         [$startDate, $endDate] = $this->resolveValidatedDateRange($request, null, null);
         $warehouseId = $this->resolveValidatedWarehouseId($request);
+        $includeComparison = filter_var($request->query('compare', false), FILTER_VALIDATE_BOOLEAN);
 
         $profitStart = $startDate ?: '1970-01-01';
         $profitEnd = $endDate ?: Carbon::now()->toDateString();
@@ -161,10 +173,12 @@ class DashboardAPIController extends AppBaseController
         $ver = ProfitCalculationService::getCacheVersion($tenantKey);
         $canProfit = $this->canViewProfitMetrics();
         $whKey = $warehouseId !== null ? (string) $warehouseId : 'all';
-        $cacheKey = "dash_all:v{$ver}:t:{$tenantKey}:w:{$whKey}:{$profitStart}:{$profitEnd}:p:" . ($canProfit ? '1' : '0');
+        $cmpKey = ($includeComparison && $startDate && $endDate) ? '1' : '0';
+        $cacheKey = "dash_all:v{$ver}:t:{$tenantKey}:w:{$whKey}:{$profitStart}:{$profitEnd}:p:" . ($canProfit ? '1' : '0') . ":c:{$cmpKey}";
 
-        $data = Cache::remember($cacheKey, self::CACHE_TTL_SECONDS, function () use ($profitStart, $profitEnd, $warehouseId, $canProfit, $startDate, $endDate) {
-            $summary = app(ProfitCalculationService::class)->getProfitLossSummary($profitStart, $profitEnd, $warehouseId);
+        $data = Cache::remember($cacheKey, self::CACHE_TTL_SECONDS, function () use ($profitStart, $profitEnd, $warehouseId, $canProfit, $startDate, $endDate, $includeComparison) {
+            $profitService = app(ProfitCalculationService::class);
+            $summary = $profitService->getProfitLossSummary($profitStart, $profitEnd, $warehouseId);
 
             $result = [
                 'all_sales_count' => $summary['sales'],
@@ -191,6 +205,41 @@ class DashboardAPIController extends AppBaseController
                 $result['has_missing_cost'] = $summary['has_missing_cost'];
                 $result['has_estimated_cost'] = $summary['has_estimated_cost'];
                 $result['cost_source'] = $summary['cost_source'];
+            }
+
+            if ($includeComparison && $startDate && $endDate) {
+                $startDt = Carbon::parse($startDate);
+                $endDt = Carbon::parse($endDate);
+                $days = $startDt->diffInDays($endDt) + 1;
+                $prevEndDt = $startDt->copy()->subDay();
+                $prevStartDt = $prevEndDt->copy()->subDays($days - 1);
+
+                $prevSummary = $profitService->getProfitLossSummary(
+                    $prevStartDt->toDateString(),
+                    $prevEndDt->toDateString(),
+                    $warehouseId
+                );
+
+                $prevMetrics = [
+                    'sales' => $prevSummary['sales'],
+                    'purchases' => $prevSummary['purchases'],
+                    'sale_returns' => $prevSummary['sale_returns'],
+                    'purchase_returns' => $prevSummary['purchase_returns'],
+                    'net_sales' => $prevSummary['Revenue'],
+                    'payments_received' => $prevSummary['sales_payment_amount'],
+                    'expenses' => $prevSummary['expenses'],
+                ];
+
+                if ($canProfit) {
+                    $prevMetrics['gross_profit'] = $prevSummary['gross_profit'];
+                    $prevMetrics['net_profit'] = $prevSummary['net_profit'];
+                }
+
+                $result['comparison'] = [
+                    'previous_start_date' => $prevStartDt->toDateString(),
+                    'previous_end_date' => $prevEndDt->toDateString(),
+                    'metrics' => $prevMetrics,
+                ];
             }
 
             return $result;
@@ -226,27 +275,55 @@ class DashboardAPIController extends AppBaseController
         return $this->sendResponse($data, 'Profitability analytics retrieved successfully');
     }
 
-    public function getRecentSales(): SaleCollection
+    public function getRecentSales(Request $request): SaleCollection
     {
-        $recentSales = Sale::with([
+        [$startDate, $endDate] = $this->resolveValidatedDateRange($request, null, null);
+        $warehouseId = $this->resolveValidatedWarehouseId($request);
+
+        $query = Sale::with([
             'user',
             'customer',
             'warehouse',
             'saleItems',
             'payments',
-        ])->latest()->take(5)->get();
+        ]);
+
+        if ($warehouseId !== null) {
+            $query->where('warehouse_id', $warehouseId);
+        }
+        if ($startDate && $endDate) {
+            $query->whereBetween('date', [$startDate, $endDate]);
+        }
+
+        $recentSales = $query->latest()->take(5)->get();
         SaleResource::usingWithCollection();
 
         return new SaleCollection($recentSales);
     }
 
-    public function getTopSellingProducts(): JsonResponse
+    public function getTopSellingProducts(Request $request): JsonResponse
     {
-        $month = Carbon::now()->month;
-        $year = Carbon::now()->year;
-        $topSellings = Product::leftJoin('sale_items', 'products.id', '=', 'sale_items.product_id')
-            ->whereMonth('sale_items.created_at', $month)
-            ->whereYear('sale_items.created_at', $year)
+        [$startDate, $endDate] = $this->resolveValidatedDateRange($request, null, null);
+        $warehouseId = $this->resolveValidatedWarehouseId($request);
+
+        $query = Product::leftJoin('sale_items', 'products.id', '=', 'sale_items.product_id');
+
+        if (($startDate && $endDate) || $warehouseId !== null) {
+            $query->join('sales', 'sales.id', '=', 'sale_items.sale_id');
+            if ($startDate && $endDate) {
+                $query->whereBetween('sales.date', [$startDate, $endDate]);
+            }
+            if ($warehouseId !== null) {
+                $query->where('sales.warehouse_id', $warehouseId);
+            }
+        } else {
+            $month = Carbon::now()->month;
+            $year = Carbon::now()->year;
+            $query->whereMonth('sale_items.created_at', $month)
+                ->whereYear('sale_items.created_at', $year);
+        }
+
+        $topSellings = $query
             ->selectRaw('products.*, COALESCE(sum(sale_items.sub_total),0) grand_total')
             ->selectRaw('products.*, COALESCE(sum(sale_items.quantity),0) total_quantity')
             ->groupBy('products.id')
@@ -262,54 +339,101 @@ class DashboardAPIController extends AppBaseController
         return $this->sendResponse($data, 'Top Selling Products Retrieved Successfully');
     }
 
-    public function getWeekSalePurchases(): JsonResponse
+    public function getWeekSalePurchases(Request $request): JsonResponse
     {
-        $count = 7;
-        $days = [];
-        $date = Carbon::tomorrow();
-        for ($i = 0; $i < $count; $i++) {
-            $days[] = $date->subDay()->format('Y-m-d');
+        [$startDate, $endDate] = $this->resolveValidatedDateRange($request, null, null);
+        $warehouseId = $this->resolveValidatedWarehouseId($request);
+
+        if ($startDate && $endDate) {
+            $startDt = Carbon::parse($startDate);
+            $endDt = Carbon::parse($endDate);
+            $dayCount = $startDt->diffInDays($endDt) + 1;
+
+            if ($dayCount === 1) {
+                $rangeStart = $endDt->copy()->subDays(6)->toDateString();
+                $rangeEnd = $endDt->toDateString();
+                $useMonthly = false;
+            } elseif ($dayCount <= 31) {
+                $rangeStart = $startDt->toDateString();
+                $rangeEnd = $endDt->toDateString();
+                $useMonthly = false;
+            } else {
+                $rangeStart = $startDt->toDateString();
+                $rangeEnd = $endDt->toDateString();
+                $useMonthly = true;
+            }
+        } else {
+            $endDt = Carbon::today();
+            $rangeStart = $endDt->copy()->subDays(6)->toDateString();
+            $rangeEnd = $endDt->toDateString();
+            $useMonthly = false;
         }
-        $day['days'] = array_reverse($days);
-        $sales = Sale::whereBetween('date', [$day['days'][0], $day['days'][6]])
-            ->orderBy('date', 'desc')
-            ->groupBy('date')
+
+        $bucketExpr = $useMonthly
+            ? (DB::getDriverName() === 'sqlite' ? "strftime('%Y-%m', date) as bucket" : 'DATE_FORMAT(date,"%Y-%m") as bucket')
+            : (DB::getDriverName() === 'sqlite' ? "strftime('%Y-%m-%d', date) as bucket" : 'DATE_FORMAT(date,"%Y-%m-%d") as bucket');
+
+        $sales = Sale::whereBetween('date', [$rangeStart, $rangeEnd])
+            ->when($warehouseId !== null, fn ($q) => $q->where('warehouse_id', $warehouseId))
+            ->groupBy('bucket')
+            ->orderBy('bucket')
             ->get([
-                DB::raw('DATE_FORMAT(date,"%Y-%m-%d") as week'),
+                DB::raw($bucketExpr),
                 DB::raw('SUM(grand_total) as grand_total'),
-            ])->keyBy('week');
-        $period = CarbonPeriod::create($day['days'][0], $day['days'][6]);
-        $data['dates'] = array_map(function ($datePeriod) {
-            return $datePeriod->format('Y-m-d');
-        }, iterator_to_array($period));
+            ])->keyBy('bucket');
 
-        $data['sales'] = array_map(function ($datePeriod) use ($sales) {
-            $week = $datePeriod->format('Y-m-d');
-
-            return $sales->has($week) ? $sales->get($week)->grand_total : 0;
-        }, iterator_to_array($period));
-
-        $purchases = Purchase::whereHas('warehouse')->whereBetween('date', [$day['days'][0], $day['days'][6]])
-            ->orderBy('date', 'desc')
-            ->groupBy('date')
+        $purchases = Purchase::whereHas('warehouse')
+            ->whereBetween('date', [$rangeStart, $rangeEnd])
+            ->when($warehouseId !== null, fn ($q) => $q->where('warehouse_id', $warehouseId))
+            ->groupBy('bucket')
+            ->orderBy('bucket')
             ->get([
-                DB::raw('DATE_FORMAT(date,"%Y-%m-%d") as week'),
+                DB::raw($bucketExpr),
                 DB::raw('SUM(grand_total) as grand_total'),
-            ])->keyBy('week');
-        $data['purchases'] = array_map(function ($datePeriod) use ($purchases) {
-            $week = $datePeriod->format('Y-m-d');
+            ])->keyBy('bucket');
 
-            return $purchases->has($week) ? $purchases->get($week)->grand_total : 0;
-        }, iterator_to_array($period));
+        if ($useMonthly) {
+            $period = CarbonPeriod::create(
+                Carbon::parse($rangeStart)->startOfMonth(),
+                '1 month',
+                Carbon::parse($rangeEnd)->startOfMonth()
+            );
+            $buckets = array_map(fn ($d) => $d->format('Y-m'), iterator_to_array($period));
+        } else {
+            $period = CarbonPeriod::create($rangeStart, $rangeEnd);
+            $buckets = array_map(fn ($d) => $d->format('Y-m-d'), iterator_to_array($period));
+        }
+
+        $data['dates'] = $buckets;
+        $data['sales'] = array_map(fn ($b) => $sales->has($b) ? $sales->get($b)->grand_total : 0, $buckets);
+        $data['purchases'] = array_map(fn ($b) => $purchases->has($b) ? $purchases->get($b)->grand_total : 0, $buckets);
 
         return $this->sendResponse($data, 'Week of Sales Purchase Retrieved Successfully');
     }
 
-    public function getYearlyTopSelling(): JsonResponse
+    public function getYearlyTopSelling(Request $request): JsonResponse
     {
-        $year = Carbon::now()->year;
-        $topSellings = Product::leftJoin('sale_items', 'products.id', '=', 'sale_items.product_id')
-            ->whereYear('sale_items.created_at', $year)
+        [$startDate, $endDate] = $this->resolveValidatedDateRange($request, null, null);
+        $warehouseId = $this->resolveValidatedWarehouseId($request);
+
+        $query = Product::leftJoin('sale_items', 'products.id', '=', 'sale_items.product_id');
+
+        if (($startDate && $endDate) || $warehouseId !== null) {
+            $query->join('sales', 'sales.id', '=', 'sale_items.sale_id');
+            if ($startDate && $endDate) {
+                $query->whereBetween('sales.date', [$startDate, $endDate]);
+            } else {
+                $query->whereYear('sales.date', Carbon::now()->year);
+            }
+            if ($warehouseId !== null) {
+                $query->where('sales.warehouse_id', $warehouseId);
+            }
+        } else {
+            $year = Carbon::now()->year;
+            $query->whereYear('sale_items.created_at', $year);
+        }
+
+        $topSellings = $query
             ->selectRaw('products.*, COALESCE(sum(sale_items.sub_total),0) grand_total')
             ->selectRaw('products.*, COALESCE(sum(sale_items.quantity),0) total_quantity')
             ->groupBy('products.id')
@@ -325,13 +449,27 @@ class DashboardAPIController extends AppBaseController
         return $this->sendResponse($data, 'Yearly TopSelling Products Retrieved Successfully');
     }
 
-    public function getTopCustomer(): JsonResponse
+    public function getTopCustomer(Request $request): JsonResponse
     {
-        $month = Carbon::now()->month;
-        $topCustomers = Customer::withoutGlobalScope('tenant')
+        [$startDate, $endDate] = $this->resolveValidatedDateRange($request, null, null);
+        $warehouseId = $this->resolveValidatedWarehouseId($request);
+
+        $query = Customer::withoutGlobalScope('tenant')
             ->where('customers.tenant_id', Auth::user()->tenant_id)
-            ->leftJoin('sales', 'customers.id', '=', 'sales.customer_id')
-            ->whereMonth('sales.date', $month)
+            ->leftJoin('sales', 'customers.id', '=', 'sales.customer_id');
+
+        if ($startDate && $endDate) {
+            $query->whereBetween('sales.date', [$startDate, $endDate]);
+        } else {
+            $month = Carbon::now()->month;
+            $query->whereMonth('sales.date', $month);
+        }
+
+        if ($warehouseId !== null) {
+            $query->where('sales.warehouse_id', $warehouseId);
+        }
+
+        $topCustomers = $query
             ->select('customers.*', DB::raw('sum(sales.grand_total) as grand_total'))
             ->groupBy('customers.id')
             ->orderBy('grand_total', 'desc')
@@ -347,10 +485,13 @@ class DashboardAPIController extends AppBaseController
         return $this->sendResponse($data, 'Top Customers Retrieved Successfully');
     }
 
-    public function stockAlerts(): JsonResponse
+    public function stockAlerts(Request $request): JsonResponse
     {
+        $warehouseId = $this->resolveValidatedWarehouseId($request);
+
         $manageStocks = ManageStock::with(['warehouse', 'product.media', 'product.mainProduct.media'])
             ->where('alert', true)
+            ->when($warehouseId !== null, fn ($q) => $q->where('warehouse_id', $warehouseId))
             ->limit(10)
             ->latest()
             ->get();

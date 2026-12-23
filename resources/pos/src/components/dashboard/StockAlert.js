@@ -5,11 +5,20 @@ import { getFormattedMessage } from '../../shared/sharedMethod';
 import { fetchStockAlert } from "../../store/action/stockAlertAction";
 
 const StockAlert = ( props ) => {
-    const { fetchStockAlert, stockAlertDetails } = props
+    const {
+        fetchStockAlert,
+        stockAlertDetails,
+        warehouseId,
+        refreshTick = 0,
+        skipInitialFetch = false,
+    } = props;
 
     useEffect( () => {
-        fetchStockAlert();
-    }, [] );
+        if ( skipInitialFetch ) return;
+        fetchStockAlert( {
+            warehouse_id: warehouseId || 'all',
+        } );
+    }, [skipInitialFetch, warehouseId, refreshTick, fetchStockAlert] );
 
     return (
         <div className='pt-6'>

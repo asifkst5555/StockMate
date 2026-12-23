@@ -21,7 +21,8 @@ import {
     faMoneyBill,
     faCalendarAlt,
     faBell,
-    faClock
+    faClock,
+    faSliders
 } from '@fortawesome/free-solid-svg-icons';
 import { Dropdown } from "react-bootstrap";
 import { productQuantityReportAction } from '../../store/action/paymentQuantityReport';
@@ -266,6 +267,16 @@ const Header = (props) => {
                                     <FontAwesomeIcon icon={faUser} />
                                 </span>
                                 {getFormattedMessage('header.profile-menu.profile.label')}</Dropdown.Item>
+                            {loginUser?.roles !== ROLES.SUPER_ADMIN && (
+                                <Dropdown.Item
+                                    onClick={() => navigate('/user/dashboard-preferences')}
+                                    className='px-5 fs-6'>
+                                    <span className='dropdown-icon me-4 text-gray-600'>
+                                        <FontAwesomeIcon icon={faSliders} />
+                                    </span>
+                                    Dashboard Preferences
+                                </Dropdown.Item>
+                            )}
                             <Dropdown.Item onClick={onClickDeleteModel}
                                 className='px-5 fs-6'>
                                 <span className='dropdown-icon me-4 text-gray-600'>

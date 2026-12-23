@@ -8,6 +8,7 @@ import { addToast } from "./toastAction";
 import { removeFromTotalRecord } from "./totalRecordAction";
 import { callFetchDataApi } from "./updateBrand";
 import { clearQuotaExceededAlert, fetchPortalSubscription, fetchPortalUsage } from "./subscriptionPortalAction";
+import { fetchDashboardPreferences } from "./dashboardPreferencesAction";
 
 export const fetchStore =
     (isLoading = true) =>
@@ -155,6 +156,7 @@ export const changeStore =
             dispatch(clearQuotaExceededAlert());
             dispatch(fetchPortalSubscription());
             dispatch(fetchPortalUsage());
+            dispatch(fetchDashboardPreferences());
             return { ok: true, data: response?.data };
         } catch (error) {
             const message =

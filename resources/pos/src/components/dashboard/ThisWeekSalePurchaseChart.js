@@ -44,15 +44,27 @@ const ThisWeekSalePurchaseChart = (props) => {
         yearTopProduct,
         yearlyTopProduct,
         allConfigData,
+        dateRange,
+        warehouseId,
+        refreshTick = 0,
+        skipInitialFetch = false,
     } = props;
 
     const [isLineChart, isSetLineChart] = useState(false);
     const year = new Date();
+    const startDate = dateRange?.start_date || "";
+    const endDate = dateRange?.end_date || "";
 
     useEffect(() => {
-        weekSalePurchases();
-        yearlyTopProduct();
-    }, []);
+        if (skipInitialFetch) return;
+        const filters = {
+            start_date: startDate,
+            end_date: endDate,
+            warehouse_id: warehouseId || "all",
+        };
+        weekSalePurchases(filters);
+        yearlyTopProduct(filters);
+    }, [skipInitialFetch, startDate, endDate, warehouseId, refreshTick, weekSalePurchases, yearlyTopProduct]);
 
     const currency = frontSetting
         ? frontSetting.value && frontSetting.value.currency_symbol
@@ -269,7 +281,9 @@ const ThisWeekSalePurchaseChart = (props) => {
                                 )}
                             </h5>
                             <span className="stockmate-pie-card__period">
-                                {moment(year).format("YYYY")}
+                                {startDate && endDate
+                                    ? (startDate === endDate ? startDate : `${startDate} – ${endDate}`)
+                                    : moment(year).format("YYYY")}
                             </span>
                         </Card.Header>
                         <Card.Body className="stockmate-pie-card__body">

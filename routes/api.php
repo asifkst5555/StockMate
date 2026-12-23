@@ -33,6 +33,7 @@ use App\Http\Controllers\MailTemplateAPIController;
 use App\Http\Controllers\PaystackPaymentController;
 use App\Http\Controllers\RazorpayPaymentController;
 use App\Http\Controllers\API\DashboardAPIController;
+use App\Http\Controllers\API\DashboardPreferenceController;
 use App\Http\Controllers\API\StoreDashboardController;
 use App\Http\Controllers\API\FormFieldSettingController;
 use App\Http\Controllers\API\QuotationAPIController;
@@ -177,6 +178,14 @@ Route::middleware(['auth:sanctum', 'verified', 'active_user'])->group(function (
             Route::delete('dashboard-customization/categories/{id}', [StoreDashboardController::class, 'deleteCategory']);
             Route::post('dashboard-customization/categories/{id}/toggle-status', [StoreDashboardController::class, 'toggleCategoryStatus']);
             Route::post('dashboard-customization/categories/reorder', [StoreDashboardController::class, 'reorderCategories']);
+        });
+
+        // Personal User Dashboard Preferences (strictly scoped to Auth::user())
+        Route::middleware('active_role')->group(function () {
+            Route::get('dashboard-preferences', [DashboardPreferenceController::class, 'show']);
+            Route::put('dashboard-preferences', [DashboardPreferenceController::class, 'update']);
+            Route::patch('dashboard-preferences/session-state', [DashboardPreferenceController::class, 'updateRememberedState']);
+            Route::post('dashboard-preferences/reset', [DashboardPreferenceController::class, 'reset']);
         });
         // get all permission (restricted to active users with role management access)
         Route::middleware(['active_role', 'role_or_permission:superadmin|admin|view_roles|create_roles|edit_roles|manage_roles'])->group(function () {

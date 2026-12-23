@@ -70,6 +70,8 @@ class PurchaseReturnAPIController extends AppBaseController
             $purchasesReturn->where('status', $request->get('status'));
         }
 
+        $this->applyTransactionLifecycleFilter($purchasesReturn, $request, 'purchases_return');
+
         $purchasesReturn = $purchasesReturn->paginate($perPage);
         PurchaseReturnResource::usingWithCollection();
 
@@ -119,93 +121,14 @@ class PurchaseReturnAPIController extends AppBaseController
 
     public function destroy($id): JsonResponse
     {
-        try {
-            DB::beginTransaction();
-            // S1 lock order: Eligible Purchases (ordered by ID) -> PurchaseReturn -> ManageStock
-            $meta = PurchaseReturn::whereKey($id)->first(['id', 'purchase_id', 'supplier_id', 'warehouse_id']);
-            if ($meta) {
-                if ($meta->supplier_id) {
-                    \App\Models\Supplier::withoutGlobalScopes()->whereKey($meta->supplier_id)->lockForUpdate()->first();
-                }
-                $lockPurchaseIds = Purchase::where('supplier_id', $meta->supplier_id)
-                    ->where('warehouse_id', $meta->warehouse_id)
-                    ->where('status', Purchase::RECEIVED)
-                    ->pluck('id')
-                    ->all();
-                if ($meta->purchase_id) {
-                    $lockPurchaseIds[] = (int) $meta->purchase_id;
-                }
-                $lockPurchaseIds = array_values(array_unique(array_map('intval', $lockPurchaseIds)));
-                sort($lockPurchaseIds);
-                if (! empty($lockPurchaseIds)) {
-                    Purchase::whereIn('id', $lockPurchaseIds)->orderBy('id')->lockForUpdate()->get();
-                }
-            }
-
-            $purchaseReturn = PurchaseReturn::with('purchaseReturnItems')->where('id', $id)->lockForUpdate()->firstOrFail();
-
-            if ((int) $purchaseReturn->status === PurchaseReturn::COMPLETED) {
-                /** @var \App\Services\StockMovementService $stockService */
-                $stockService = app(\App\Services\StockMovementService::class);
-                $pairs = [];
-                foreach ($purchaseReturn->purchaseReturnItems as $item) {
-                    $pairs[] = ['warehouse_id' => (int) $purchaseReturn->warehouse_id, 'product_id' => (int) $item->product_id];
-                }
-                $stockService->lockStockRows($pairs);
-
-                $costingService = app(\App\Services\InventoryCostingService::class);
-                foreach ($purchaseReturn->purchaseReturnItems as $purchaseReturnItem) {
-                    $fallbackUnitCost = isset($purchaseReturnItem->product_cost) ? (float) $purchaseReturnItem->product_cost : null;
-                    $restored = $costingService->restoreConsumedBatchSnapshotsDetailed(
-                        'purchase_return_out_batch',
-                        'purchase_return_delete_reversal',
-                        (int) $purchaseReturn->warehouse_id,
-                        (int) $purchaseReturnItem->product_id,
-                        (int) $purchaseReturn->id,
-                        (int) $purchaseReturnItem->id,
-                        (float) $purchaseReturnItem->quantity,
-                        $fallbackUnitCost,
-                        $purchaseReturn->tenant_id
-                    );
-                    $movementUnitCost = $restored['unit_cost'] !== null ? (float) $restored['unit_cost'] : $fallbackUnitCost;
-                    $stockService->reverse(
-                        (int) $purchaseReturn->warehouse_id,
-                        (int) $purchaseReturnItem->product_id,
-                        (float) $purchaseReturnItem->quantity,
-                        'purchase_return_delete_reversal',
-                        PurchaseReturn::class,
-                        (int) $purchaseReturn->id,
-                        $movementUnitCost,
-                        'Purchase return deletion reversal (' . ($purchaseReturn->reference_code ?? ('#' . $purchaseReturn->id)) . ')'
-                    );
-                }
-                $costingService->clearBatchSnapshots('purchase_return_out_batch', (int) $purchaseReturn->id);
-            }
-
-            app(\App\Services\SupplierLedger\PurchasePaymentService::class)
-                ->guardAndReverseReturnSettlementForMutation($purchaseReturn, true);
-
-            $purchaseId = $purchaseReturn->purchase_id;
-            $this->purchaseReturnRepository->delete($purchaseReturn->id);
-
-            if ($purchaseId) {
-                $purchase = Purchase::whereKey($purchaseId)->lockForUpdate()->first();
-                if ($purchase) {
-                    $hasOtherReturns = PurchaseReturn::where('purchase_id', $purchase->id)->exists();
-                    $purchase->update(['is_return' => $hasOtherReturns ? 1 : 0]);
-                }
-            }
-
-            DB::commit();
-
-            return $this->sendSuccess('Purchase Return Deleted successfully');
-        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException|\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {
-            DB::rollBack();
-            throw $e;
-        } catch (Exception $e) {
-            DB::rollBack();
-            throw new UnprocessableEntityHttpException($e->getMessage());
-        }
+        return app(\App\Services\Lifecycle\LifecycleOrchestratorService::class)
+            ->execute(
+                'purchase_return',
+                $id,
+                \App\Services\Lifecycle\LifecycleAction::HARD_DELETE,
+                auth()->user()
+            )
+            ->toJsonResponse();
     }
 
     public function purchaseReturnInfo(PurchaseReturn $purchaseReturn): JsonResponse

@@ -267,7 +267,7 @@ class UniversalReportService
         $search = trim((string) ($params['search'] ?? ''));
 
         if ($module === 'sales') {
-            $q = Sale::withoutGlobalScopes()->with(['customer', 'warehouse'])->where('tenant_id', $tenantId);
+            $q = Sale::withoutGlobalScopes()->lifecycleActive()->with(['customer', 'warehouse'])->where('tenant_id', $tenantId);
             if ($startDate && $endDate) {
                 $q->whereBetween('date', [$startDate, $endDate]);
             }
@@ -289,7 +289,7 @@ class UniversalReportService
         }
 
         if ($module === 'purchases') {
-            $q = Purchase::withoutGlobalScopes()->with(['supplier', 'warehouse'])->where('tenant_id', $tenantId);
+            $q = Purchase::withoutGlobalScopes()->lifecycleActive()->with(['supplier', 'warehouse'])->where('tenant_id', $tenantId);
             if ($startDate && $endDate) {
                 $q->whereBetween('date', [$startDate, $endDate]);
             }
@@ -310,7 +310,7 @@ class UniversalReportService
         }
 
         if ($module === 'expenses') {
-            $q = Expense::withoutGlobalScopes()->with(['warehouse', 'expenseCategory'])->where('tenant_id', $tenantId);
+            $q = Expense::withoutGlobalScopes()->lifecycleActive()->with(['warehouse', 'expenseCategory'])->where('tenant_id', $tenantId);
             if ($startDate && $endDate) {
                 $q->whereBetween('date', [$startDate, $endDate]);
             }

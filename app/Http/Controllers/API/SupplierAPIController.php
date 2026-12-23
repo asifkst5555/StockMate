@@ -44,6 +44,11 @@ class SupplierAPIController extends AppBaseController
     public function index(Request $request): SupplierCollection
     {
         $perPage = getPageSize($request);
+        $this->supplierRepository->scopeQuery(function ($query) use ($request) {
+            $this->applyMasterLifecycleFilter($query, $request, 'suppliers', 'is_active');
+
+            return $query;
+        });
         $suppliers = $this->supplierRepository->paginate($perPage);
         SupplierResource::usingWithCollection();
 
@@ -129,21 +134,14 @@ class SupplierAPIController extends AppBaseController
 
     public function destroy($id): JsonResponse
     {
-        $supplier = Supplier::whereKey($id)->firstOrFail();
-
-        $linkedModels = [
-            Purchase::class,
-            PurchaseReturn::class,
-            PurchasePayment::class,
-            PurchasePaymentAllocation::class,
-        ];
-        $useSupplier = canDelete($linkedModels, 'supplier_id', $supplier->id);
-        if ($useSupplier || round((float) ($supplier->opening_balance ?? 0), 2) > 0) {
-            return $this->sendError(__('messages.error.supplier_in_use'), 422);
-        }
-        $this->supplierRepository->delete($supplier->id);
-
-        return $this->sendSuccess('Supplier deleted successfully');
+        return app(\App\Services\Lifecycle\LifecycleOrchestratorService::class)
+            ->execute(
+                'supplier',
+                $id,
+                \App\Services\Lifecycle\LifecycleAction::HARD_DELETE,
+                auth()->user()
+            )
+            ->toJsonResponse();
     }
 
     public function importSuppliers(Request $request): JsonResponse

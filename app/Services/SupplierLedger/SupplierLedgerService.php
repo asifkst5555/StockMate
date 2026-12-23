@@ -49,6 +49,12 @@ class SupplierLedgerService
             ->whereNotNull('tenant_id')
             ->where('supplier_id', $supplier->id)
             ->orderBy('id');
+        if (Schema::hasColumn('purchases', 'lifecycle_state')) {
+            $purchasesQuery->where(function ($q) {
+                $q->whereNotIn('lifecycle_state', ['draft', 'pending_approval', 'voided', 'reversed'])
+                    ->orWhereNull('lifecycle_state');
+            });
+        }
         if (! empty($excludedPurchaseIds)) {
             $purchasesQuery->whereNotIn('id', $excludedPurchaseIds);
         }
@@ -59,6 +65,12 @@ class SupplierLedgerService
             ->whereNotNull('tenant_id')
             ->where('supplier_id', $supplier->id)
             ->orderBy('id');
+        if (Schema::hasColumn('purchases_return', 'lifecycle_state')) {
+            $returnsQuery->where(function ($q) {
+                $q->whereNotIn('lifecycle_state', ['draft', 'pending_approval', 'voided', 'reversed'])
+                    ->orWhereNull('lifecycle_state');
+            });
+        }
         if (! empty($excludedReturnIds)) {
             $returnsQuery->whereNotIn('id', $excludedReturnIds);
         }
@@ -132,6 +144,12 @@ class SupplierLedgerService
             ->where('supplier_id', $supplier->id)
             ->orderBy('date', 'asc')
             ->orderBy('id', 'asc');
+        if (Schema::hasColumn('purchases', 'lifecycle_state')) {
+            $purchasesQuery->where(function ($q) {
+                $q->whereNotIn('lifecycle_state', ['draft', 'pending_approval', 'voided', 'reversed'])
+                    ->orWhereNull('lifecycle_state');
+            });
+        }
         if (! empty($excludedPurchaseIds)) {
             $purchasesQuery->whereNotIn('id', $excludedPurchaseIds);
         }
@@ -143,6 +161,12 @@ class SupplierLedgerService
             ->where('supplier_id', $supplier->id)
             ->orderBy('date', 'asc')
             ->orderBy('id', 'asc');
+        if (Schema::hasColumn('purchases_return', 'lifecycle_state')) {
+            $returnsQuery->where(function ($q) {
+                $q->whereNotIn('lifecycle_state', ['draft', 'pending_approval', 'voided', 'reversed'])
+                    ->orWhereNull('lifecycle_state');
+            });
+        }
         if (! empty($excludedReturnIds)) {
             $returnsQuery->whereNotIn('id', $excludedReturnIds);
         }
@@ -453,6 +477,12 @@ class SupplierLedgerService
 
         // Invariant 1: No purchase settled above grand_total
         $inv1Query = Purchase::withoutGlobalScopes()->whereNotNull('tenant_id');
+        if (Schema::hasColumn('purchases', 'lifecycle_state')) {
+            $inv1Query->where(function ($q) {
+                $q->whereNotIn('lifecycle_state', ['draft', 'pending_approval', 'voided', 'reversed'])
+                    ->orWhereNull('lifecycle_state');
+            });
+        }
         if ($tenantId !== null) {
             $inv1Query->where('tenant_id', $tenantId);
         }
@@ -533,6 +563,12 @@ class SupplierLedgerService
         // Invariant 3D: Return over-allocation/refund
         $inv3d = [];
         $retQuery = PurchaseReturn::withoutGlobalScopes()->whereNotNull('tenant_id');
+        if (Schema::hasColumn('purchases_return', 'lifecycle_state')) {
+            $retQuery->where(function ($q) {
+                $q->whereNotIn('lifecycle_state', ['draft', 'pending_approval', 'voided', 'reversed'])
+                    ->orWhereNull('lifecycle_state');
+            });
+        }
         if ($tenantId !== null) {
             $retQuery->where('tenant_id', $tenantId);
         }

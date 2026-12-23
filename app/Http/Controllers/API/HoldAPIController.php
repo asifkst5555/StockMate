@@ -88,18 +88,15 @@ class HoldAPIController extends AppBaseController
 
     public function destroy($id): JsonResponse
     {
-        try {
-            DB::beginTransaction();
+        $hold = Hold::whereHas('warehouse')->findOrFail($id);
 
-            $hold = Hold::whereHas('warehouse')->findOrFail($id);
-            $hold->delete();
-
-            DB::commit();
-
-            return $this->sendSuccess(__('messages.success.hold_deleted'));
-        } catch (Exception $e) {
-            DB::rollBack();
-            throw new UnprocessableEntityHttpException($e->getMessage());
-        }
+        return app(\App\Services\Lifecycle\LifecycleOrchestratorService::class)
+            ->execute(
+                'hold',
+                $hold->id,
+                \App\Services\Lifecycle\LifecycleAction::HARD_DELETE,
+                auth()->user()
+            )
+            ->toJsonResponse();
     }
 }

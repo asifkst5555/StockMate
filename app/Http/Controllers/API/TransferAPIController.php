@@ -39,7 +39,7 @@ class TransferAPIController extends AppBaseController
         $toWarehouseId = $request->get('to_warehouse_id');
 
         $this->transferRepository->resetScope();
-        $this->transferRepository->scopeQuery(function ($query) use ($status, $fromWarehouseId, $toWarehouseId) {
+        $this->transferRepository->scopeQuery(function ($query) use ($status, $fromWarehouseId, $toWarehouseId, $request) {
             if ($status !== null && $status !== '' && $status !== 'null' && (int) $status > 0) {
                 $query = $query->where('status', (int) $status);
             }
@@ -49,6 +49,7 @@ class TransferAPIController extends AppBaseController
             if ($toWarehouseId !== null && $toWarehouseId !== '' && $toWarehouseId !== 'null' && (int) $toWarehouseId > 0) {
                 $query = $query->where('to_warehouse_id', (int) $toWarehouseId);
             }
+            $this->applyTransactionLifecycleFilter($query, $request, 'transfers');
 
             return $query;
         });
@@ -122,91 +123,13 @@ class TransferAPIController extends AppBaseController
     {
         $this->authorizeModuleAction('transfers', 'delete');
 
-        try {
-            DB::beginTransaction();
-
-            $transfer = Transfer::with('transferItems')
-                ->where('id', $id)
-                ->lockForUpdate()
-                ->firstOrFail();
-
-            /** @var StockMovementService $stockService */
-            $stockService = app(StockMovementService::class);
-
-            $pairs = [];
-            foreach ($transfer->transferItems as $transferItem) {
-                $pairs[] = ['warehouse_id' => $transfer->from_warehouse_id, 'product_id' => $transferItem->product_id];
-                $pairs[] = ['warehouse_id' => $transfer->to_warehouse_id, 'product_id' => $transferItem->product_id];
-            }
-            $stockService->lockStockRows($pairs);
-
-            $legacyStates = $this->transferRepository->inspectAndValidateLegacyState($transfer);
-
-            $costingService = app(\App\Services\InventoryCostingService::class);
-
-            foreach ($transfer->transferItems as $transferItem) {
-                $state = $legacyStates[$transferItem->id];
-                $product = \App\Models\Product::withoutGlobalScope('tenant')->find($transferItem->product_id);
-                $resolvedCost = $this->transferRepository->resolveTransferFallbackCost(
-                    (int) $transfer->id,
-                    (int) $transfer->from_warehouse_id,
-                    (int) $transferItem->product_id,
-                    $product
-                );
-
-                $stockService->reconcileTransferItem(
-                    (int) $transfer->from_warehouse_id,
-                    (int) $transfer->to_warehouse_id,
-                    (int) $transferItem->product_id,
-                    $state['source_active'],
-                    $state['dest_active'],
-                    0.0,
-                    0.0,
-                    (int) $transfer->id,
-                    $resolvedCost,
-                    $transfer->reference_code
-                );
-
-                if ($state['dest_active'] > 0) {
-                    $costingService->reduceOrReverseSourceLayer(
-                        Transfer::class,
-                        (int) $transfer->id,
-                        (int) $transferItem->id,
-                        (int) $transfer->to_warehouse_id,
-                        (int) $transferItem->product_id,
-                        (float) $state['dest_active']
-                    );
-                }
-
-                if ($state['source_active'] > 0) {
-                    $costingService->restoreConsumedBatchSnapshots(
-                        'transfer_out_batch',
-                        'transfer_delete_reversal',
-                        (int) $transfer->from_warehouse_id,
-                        (int) $transferItem->product_id,
-                        (int) $transfer->id,
-                        (int) $transferItem->id,
-                        (float) $state['source_active'],
-                        $resolvedCost,
-                        $transfer->tenant_id
-                    );
-                }
-            }
-
-            $costingService->reverseSourceLayers(Transfer::class, (int) $transfer->id);
-            $costingService->clearBatchSnapshots('transfer_out_batch', (int) $transfer->id);
-
-            $this->transferRepository->delete($transfer->id);
-
-            DB::commit();
-
-            return $this->sendSuccess('Transfer delete successfully');
-        } catch (ModelNotFoundException|HttpExceptionInterface $e) {
-            DB::rollBack();
-            throw $e;
-        } catch (Exception $e) {
-            DB::rollBack();
-            throw new UnprocessableEntityHttpException($e->getMessage());
-        }
+        return app(\App\Services\Lifecycle\LifecycleOrchestratorService::class)
+            ->execute(
+                'transfer',
+                $id,
+                \App\Services\Lifecycle\LifecycleAction::HARD_DELETE,
+                auth()->user()
+            )
+            ->toJsonResponse();
     }
 }

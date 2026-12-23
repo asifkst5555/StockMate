@@ -308,10 +308,22 @@ class DashboardAPIController extends AppBaseController
 
         $query = Product::leftJoin('sale_items', 'products.id', '=', 'sale_items.product_id');
 
-        if (($startDate && $endDate) || $warehouseId !== null) {
+        $hasLifecycleCol = Schema::hasColumn('sales', 'lifecycle_state');
+        if (($startDate && $endDate) || $warehouseId !== null || $hasLifecycleCol) {
             $query->join('sales', 'sales.id', '=', 'sale_items.sale_id');
+            if ($hasLifecycleCol) {
+                $query->where(function ($q) {
+                    $q->whereNotIn('sales.lifecycle_state', ['draft', 'pending_approval', 'voided', 'reversed'])
+                        ->orWhereNull('sales.lifecycle_state');
+                });
+            }
             if ($startDate && $endDate) {
                 $query->whereBetween('sales.date', [$startDate, $endDate]);
+            } elseif ($warehouseId === null) {
+                $month = Carbon::now()->month;
+                $year = Carbon::now()->year;
+                $query->whereMonth('sale_items.created_at', $month)
+                    ->whereYear('sale_items.created_at', $year);
             }
             if ($warehouseId !== null) {
                 $query->where('sales.warehouse_id', $warehouseId);
@@ -373,7 +385,8 @@ class DashboardAPIController extends AppBaseController
             ? (DB::getDriverName() === 'sqlite' ? "strftime('%Y-%m', date) as bucket" : 'DATE_FORMAT(date,"%Y-%m") as bucket')
             : (DB::getDriverName() === 'sqlite' ? "strftime('%Y-%m-%d', date) as bucket" : 'DATE_FORMAT(date,"%Y-%m-%d") as bucket');
 
-        $sales = Sale::whereBetween('date', [$rangeStart, $rangeEnd])
+        $sales = Sale::lifecycleActive()
+            ->whereBetween('date', [$rangeStart, $rangeEnd])
             ->when($warehouseId !== null, fn ($q) => $q->where('warehouse_id', $warehouseId))
             ->groupBy('bucket')
             ->orderBy('bucket')
@@ -382,7 +395,8 @@ class DashboardAPIController extends AppBaseController
                 DB::raw('SUM(grand_total) as grand_total'),
             ])->keyBy('bucket');
 
-        $purchases = Purchase::whereHas('warehouse')
+        $purchases = Purchase::lifecycleActive()
+            ->whereHas('warehouse')
             ->whereBetween('date', [$rangeStart, $rangeEnd])
             ->when($warehouseId !== null, fn ($q) => $q->where('warehouse_id', $warehouseId))
             ->groupBy('bucket')
@@ -418,8 +432,15 @@ class DashboardAPIController extends AppBaseController
 
         $query = Product::leftJoin('sale_items', 'products.id', '=', 'sale_items.product_id');
 
-        if (($startDate && $endDate) || $warehouseId !== null) {
+        $hasLifecycleCol = Schema::hasColumn('sales', 'lifecycle_state');
+        if (($startDate && $endDate) || $warehouseId !== null || $hasLifecycleCol) {
             $query->join('sales', 'sales.id', '=', 'sale_items.sale_id');
+            if ($hasLifecycleCol) {
+                $query->where(function ($q) {
+                    $q->whereNotIn('sales.lifecycle_state', ['draft', 'pending_approval', 'voided', 'reversed'])
+                        ->orWhereNull('sales.lifecycle_state');
+                });
+            }
             if ($startDate && $endDate) {
                 $query->whereBetween('sales.date', [$startDate, $endDate]);
             } else {
@@ -457,6 +478,13 @@ class DashboardAPIController extends AppBaseController
         $query = Customer::withoutGlobalScope('tenant')
             ->where('customers.tenant_id', Auth::user()->tenant_id)
             ->leftJoin('sales', 'customers.id', '=', 'sales.customer_id');
+
+        if (Schema::hasColumn('sales', 'lifecycle_state')) {
+            $query->where(function ($q) {
+                $q->whereNotIn('sales.lifecycle_state', ['draft', 'pending_approval', 'voided', 'reversed'])
+                    ->orWhereNull('sales.lifecycle_state');
+            });
+        }
 
         if ($startDate && $endDate) {
             $query->whereBetween('sales.date', [$startDate, $endDate]);

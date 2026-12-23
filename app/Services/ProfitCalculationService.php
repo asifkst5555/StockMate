@@ -132,14 +132,27 @@ class ProfitCalculationService
         return 'monthly';
     }
 
+    private function applyActiveLifecycleFilter($query, string $table)
+    {
+        if (! Schema::hasColumn($table, 'lifecycle_state')) {
+            return $query;
+        }
+
+        return $query->where(function ($q) use ($table) {
+            $q->whereNotIn($table . '.lifecycle_state', ['draft', 'pending_approval', 'voided', 'reversed'])
+                ->orWhereNull($table . '.lifecycle_state');
+        });
+    }
+
     private function computeProfitLossSummary(string $startDate, string $endDate, ?int $warehouseId = null): array
     {
-        $salesQuery = Sale::whereBetween('date', [$startDate, $endDate]);
-        $purchaseReturnQuery = PurchaseReturn::whereHas('warehouse')->whereBetween('date', [$startDate, $endDate]);
-        $purchaseQuery = Purchase::whereHas('warehouse')->whereBetween('date', [$startDate, $endDate]);
-        $saleReturnQuery = SaleReturn::whereHas('warehouse')->whereBetween('date', [$startDate, $endDate]);
-        $expenseQuery = Expense::whereHas('warehouse')->whereBetween('date', [$startDate, $endDate]);
+        $salesQuery = $this->applyActiveLifecycleFilter(Sale::whereBetween('date', [$startDate, $endDate]), 'sales');
+        $purchaseReturnQuery = $this->applyActiveLifecycleFilter(PurchaseReturn::whereHas('warehouse')->whereBetween('date', [$startDate, $endDate]), 'purchases_return');
+        $purchaseQuery = $this->applyActiveLifecycleFilter(Purchase::whereHas('warehouse')->whereBetween('date', [$startDate, $endDate]), 'purchases');
+        $saleReturnQuery = $this->applyActiveLifecycleFilter(SaleReturn::whereHas('warehouse')->whereBetween('date', [$startDate, $endDate]), 'sales_return');
+        $expenseQuery = $this->applyActiveLifecycleFilter(Expense::whereHas('warehouse')->whereBetween('date', [$startDate, $endDate]), 'expenses');
         $salesPaymentQuery = SalesPayment::whereHas('sale', function ($q) use ($warehouseId) {
+            $this->applyActiveLifecycleFilter($q, 'sales');
             if ($warehouseId !== null) {
                 $q->where('warehouse_id', $warehouseId);
             }
@@ -164,7 +177,7 @@ class ProfitCalculationService
         $paymentsReceived = $salesPaymentAmount + $purchaseReturnsTotal;
 
         // SQL aggregation for sold COGS (eliminates N+1 Eloquent hydration across large ranges)
-        $cogsRow = Sale::query()
+        $cogsRow = $this->applyActiveLifecycleFilter(Sale::query(), 'sales')
             ->join('sale_items', 'sale_items.sale_id', '=', 'sales.id')
             ->leftJoin('products', 'products.id', '=', 'sale_items.product_id')
             ->whereBetween('sales.date', [$startDate, $endDate])
@@ -197,7 +210,7 @@ class ProfitCalculationService
             $returnSelectCols[] = 'sale_return_items.product_cost as return_item_cost';
         }
 
-        $allSaleReturnsItems = SaleReturn::query()
+        $allSaleReturnsItems = $this->applyActiveLifecycleFilter(SaleReturn::query(), 'sales_return')
             ->join('sale_return_items', 'sale_return_items.sale_return_id', '=', 'sales_return.id')
             ->leftJoin('products', 'products.id', '=', 'sale_return_items.product_id')
             ->whereHas('warehouse')
@@ -277,7 +290,7 @@ class ProfitCalculationService
         $totals = $this->computeProfitLossSummary($startDate, $endDate, $warehouseId);
 
         // Daily SQL aggregates (100% SQLite & MySQL portable)
-        $dailySales = Sale::query()
+        $dailySales = $this->applyActiveLifecycleFilter(Sale::query(), 'sales')
             ->whereBetween('date', [$startDate, $endDate])
             ->when($warehouseId !== null, fn ($q) => $q->where('warehouse_id', $warehouseId))
             ->groupBy('date')
@@ -287,7 +300,7 @@ class ProfitCalculationService
             ])
             ->keyBy(fn ($r) => Carbon::parse($r->date)->toDateString());
 
-        $dailyReturns = SaleReturn::query()
+        $dailyReturns = $this->applyActiveLifecycleFilter(SaleReturn::query(), 'sales_return')
             ->whereHas('warehouse')
             ->whereBetween('date', [$startDate, $endDate])
             ->when($warehouseId !== null, fn ($q) => $q->where('warehouse_id', $warehouseId))
@@ -298,7 +311,7 @@ class ProfitCalculationService
             ])
             ->keyBy(fn ($r) => Carbon::parse($r->date)->toDateString());
 
-        $dailyExpenses = Expense::query()
+        $dailyExpenses = $this->applyActiveLifecycleFilter(Expense::query(), 'expenses')
             ->whereHas('warehouse')
             ->whereBetween('date', [$startDate, $endDate])
             ->when($warehouseId !== null, fn ($q) => $q->where('warehouse_id', $warehouseId))
@@ -309,7 +322,7 @@ class ProfitCalculationService
             ])
             ->keyBy(fn ($r) => Carbon::parse($r->date)->toDateString());
 
-        $dailySoldCogs = Sale::query()
+        $dailySoldCogs = $this->applyActiveLifecycleFilter(Sale::query(), 'sales')
             ->join('sale_items', 'sale_items.sale_id', '=', 'sales.id')
             ->leftJoin('products', 'products.id', '=', 'sale_items.product_id')
             ->whereBetween('sales.date', [$startDate, $endDate])
@@ -335,7 +348,7 @@ class ProfitCalculationService
             $retSelectCols[] = 'sale_return_items.product_cost as return_item_cost';
         }
 
-        $returnCostRows = SaleReturn::query()
+        $returnCostRows = $this->applyActiveLifecycleFilter(SaleReturn::query(), 'sales_return')
             ->join('sale_return_items', 'sale_return_items.sale_return_id', '=', 'sales_return.id')
             ->leftJoin('products', 'products.id', '=', 'sale_return_items.product_id')
             ->whereHas('warehouse')
@@ -554,7 +567,7 @@ class ProfitCalculationService
             }
         }
 
-        $returns = SaleReturn::where('sale_id', $sale->id)
+        $returns = $this->applyActiveLifecycleFilter(SaleReturn::where('sale_id', $sale->id), 'sales_return')
             ->where('status', SaleReturn::RECEIVED)
             ->with('saleReturnItems.product')
             ->get();

@@ -57,6 +57,12 @@ class CustomReportQueryService
 
         $table = $def['table'];
         $query = $this->buildBaseQuery($module, $table, (string) $store->tenant_id);
+        if (empty($config['include_inactive_lifecycle']) && \Illuminate\Support\Facades\Schema::hasColumn($table, 'lifecycle_state')) {
+            $query->where(function (Builder $q) use ($table) {
+                $q->whereNotIn("{$table}.lifecycle_state", ['draft', 'pending_approval', 'voided', 'reversed'])
+                    ->orWhereNull("{$table}.lifecycle_state");
+            });
+        }
 
         if (! empty($selectedIds)) {
             $query->whereIn("{$table}.id", $selectedIds);

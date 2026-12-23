@@ -130,9 +130,30 @@ class AdminAPIController extends AppBaseController
             // SEC-09: Block self-deletion and deletion of the last active Super Admin
             $this->authService->assertSuperAdminCanMutateTarget(Auth::user(), $user, true);
 
+            $inspector = app(\App\Services\Lifecycle\DependencyInspectorService::class);
+            $userInspection = $inspector->inspect('user', $user);
+            if (! ($userInspection['can_delete'] ?? false)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => $userInspection['blocking_reason'] ?? 'Account has historical business records and cannot be permanently deleted. Deactivate the account instead.',
+                    'data' => $userInspection,
+                ], 422);
+            }
+
+            $stores = Store::withoutGlobalScope('tenant')->where('user_id', $user->id)->get();
+            foreach ($stores as $store) {
+                $storeInspection = $inspector->inspect('store', $store);
+                if (! ($storeInspection['can_delete'] ?? false)) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => $storeInspection['blocking_reason'] ?? "Store '{$store->name}' contains historical business records and cannot be deleted. Deactivate the store/tenant instead.",
+                        'data' => $storeInspection,
+                    ], 422);
+                }
+            }
+
             DB::beginTransaction();
 
-            $stores = Store::where('user_id', $user->id)->get();
             foreach ($stores as $store) {
                 $tenant = MultiTenant::where('id', $store->tenant_id)
                     ->where('store_id', $store->id)

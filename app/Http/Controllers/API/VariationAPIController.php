@@ -26,6 +26,7 @@ class VariationAPIController extends AppBaseController
     {
         $perPage = getPageSize($request);
         $variations = $this->variationRepository;
+        $this->applyMasterLifecycleFilter($variations, $request, 'variations', 'is_active');
         $variations = $variations->paginate($perPage);
 
         VariationResource::usingWithCollection();
@@ -58,13 +59,13 @@ class VariationAPIController extends AppBaseController
 
     public function destroy($id)
     {
-        $variation = $this->variationRepository->withCount('variationProducts')->find($id);
-        if ($variation->variation_products_count) {
-            return $this->sendError(__('messages.error.variation_in_use'));
-        }
-
-        $variation->delete();
-
-        return $this->sendSuccess(__('messages.success.variation_deleted'));
+        return app(\App\Services\Lifecycle\LifecycleOrchestratorService::class)
+            ->execute(
+                'variation',
+                $id,
+                \App\Services\Lifecycle\LifecycleAction::HARD_DELETE,
+                auth()->user()
+            )
+            ->toJsonResponse();
     }
 }

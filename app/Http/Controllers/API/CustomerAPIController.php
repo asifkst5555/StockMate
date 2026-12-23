@@ -38,6 +38,11 @@ class CustomerAPIController extends AppBaseController
     public function index(Request $request): CustomerCollection
     {
         $perPage = getPageSize($request);
+        $this->customerRepository->scopeQuery(function ($query) use ($request) {
+            $this->applyMasterLifecycleFilter($query, $request, 'customers', 'is_active');
+
+            return $query;
+        });
         $customers = $this->customerRepository->paginate($perPage);
         CustomerResource::usingWithCollection();
 
@@ -105,9 +110,15 @@ class CustomerAPIController extends AppBaseController
         if (getSettingValue('default_customer') == $id) {
             return $this->SendError(__('messages.error.default_customer_cant_delete'));
         }
-        $this->customerRepository->delete($id);
 
-        return $this->sendSuccess('Customer deleted successfully');
+        return app(\App\Services\Lifecycle\LifecycleOrchestratorService::class)
+            ->execute(
+                'customer',
+                $id,
+                \App\Services\Lifecycle\LifecycleAction::HARD_DELETE,
+                auth()->user()
+            )
+            ->toJsonResponse();
     }
 
     public function bestCustomersPdfDownload(): JsonResponse

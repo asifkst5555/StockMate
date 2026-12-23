@@ -274,6 +274,9 @@ class PurchaseRepository extends BaseRepository
             }
 
             $purchase = Purchase::with('purchaseItems')->whereKey($id)->lockForUpdate()->firstOrFail();
+            if (in_array((string) ($purchase->lifecycle_state ?? 'posted'), ['voided', 'reversed'], true)) {
+                throw new UnprocessableEntityHttpException('Cannot edit a voided or reversed purchase.');
+            }
             $wasReceived = ((int) $purchase->status === Purchase::RECEIVED);
             $newStatus = isset($input['status']) ? (int) $input['status'] : (int) $purchase->status;
             $willBeReceived = ($newStatus === Purchase::RECEIVED);

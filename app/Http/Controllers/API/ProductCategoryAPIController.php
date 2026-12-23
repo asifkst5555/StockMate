@@ -38,17 +38,16 @@ class ProductCategoryAPIController extends AppBaseController
         }
 
         $this->productCategoryRepository->resetScope();
-        if ($usePosSort && ! $sort && ! $request->filled('sort')) {
-            $activeStore = getActiveStore();
-            if ($activeStore) {
-                $displayOrderService = app(\App\Services\PosDisplayOrderService::class);
-                $this->productCategoryRepository->scopeQuery(function ($query) use ($displayOrderService, $activeStore) {
-                    $displayOrderService->applyCategoryPosOrdering($query, $activeStore);
-
-                    return $query;
-                });
+        $activeStore = ($usePosSort && ! $sort && ! $request->filled('sort')) ? getActiveStore() : null;
+        $displayOrderService = $activeStore ? app(\App\Services\PosDisplayOrderService::class) : null;
+        $this->productCategoryRepository->scopeQuery(function ($query) use ($request, $activeStore, $displayOrderService) {
+            $this->applyMasterLifecycleFilter($query, $request, 'product_categories', 'is_active');
+            if ($displayOrderService && $activeStore) {
+                $displayOrderService->applyCategoryPosOrdering($query, $activeStore);
             }
-        }
+
+            return $query;
+        });
 
         try {
             $productCategory = $this->productCategoryRepository->withCount('products')->when(
@@ -91,15 +90,13 @@ class ProductCategoryAPIController extends AppBaseController
 
     public function destroy($id): JsonResponse
     {
-        $productModels = [
-            Product::class,
-        ];
-        $result = canDelete($productModels, 'product_category_id', $id);
-        if ($result) {
-            return $this->sendError(__('messages.error.product_category_can_not_delete'));
-        }
-        $this->productCategoryRepository->delete($id);
-
-        return $this->sendSuccess(__('messages.success.product_category_delete'));
+        return app(\App\Services\Lifecycle\LifecycleOrchestratorService::class)
+            ->execute(
+                'product_category',
+                $id,
+                \App\Services\Lifecycle\LifecycleAction::HARD_DELETE,
+                auth()->user()
+            )
+            ->toJsonResponse();
     }
 }

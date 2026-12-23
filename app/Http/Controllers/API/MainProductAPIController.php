@@ -66,6 +66,8 @@ class MainProductAPIController extends AppBaseController
             ]);
         }
 
+        $this->applyMasterLifecycleFilter($products, $request, 'main_products', 'is_active');
+
         $products->with([
             'media',
             'products.media',
@@ -337,59 +339,22 @@ class MainProductAPIController extends AppBaseController
     {
         $this->authorizeModuleAction('products', 'delete');
 
-        try {
-            DB::beginTransaction();
-            $mainProduct = MainProduct::whereKey($id)->firstOrFail();
-            $products = Product::where('main_product_id', $mainProduct->id)->get();
+        $result = app(\App\Services\Lifecycle\LifecycleOrchestratorService::class)
+            ->execute(
+                'main_product',
+                $id,
+                \App\Services\Lifecycle\LifecycleAction::HARD_DELETE,
+                auth()->user()
+            );
 
-            $linkedItemModels = [
-                SaleItem::class,
-                \App\Models\PurchaseReturnItem::class,
-                \App\Models\SaleReturnItem::class,
-                \App\Models\AdjustmentItem::class,
-                \App\Models\TransferItem::class,
-                \App\Models\QuotationItem::class,
-                \App\Models\HoldItem::class,
-                \App\Models\StockMovement::class,
-            ];
+        if (! $result->success && $result->statusCode === 422) {
+            $payload = $result->toArray();
+            $payload['data']['detailed_message'] = $result->message;
+            $payload['message'] = __('messages.error.product_cant_deleted');
 
-            // Pre-check ALL variations before deleting any child product or barcode file
-            foreach ($products as $product) {
-                $hasLinkedPurchases = PurchaseItem::where('product_id', $product->id)
-                    ->whereHas('purchase', fn ($q) => $q->withoutGlobalScope('tenant')->whereNotNull('purchases.tenant_id')->where('purchases.tenant_id', $product->tenant_id))
-                    ->exists();
-                $hasLinkedRecords = $hasLinkedPurchases || canDelete($linkedItemModels, 'product_id', $product->id);
-                $hasActiveStock = \App\Models\ManageStock::where('product_id', $product->id)
-                    ->where('quantity', '>', 0)
-                    ->exists();
-
-                if ($hasLinkedRecords || $hasActiveStock) {
-                    DB::rollBack();
-
-                    return $this->sendError(__('messages.error.product_cant_deleted'));
-                }
-            }
-
-            foreach ($products as $product) {
-                if (File::exists(Storage::path('product_barcode/barcode-PR_' . $product->id . '.png'))) {
-                    File::delete(Storage::path('product_barcode/barcode-PR_' . $product->id . '.png'));
-                }
-                $product->delete();
-            }
-
-            VariationProduct::where('main_product_id', $mainProduct->id)->delete();
-
-            $this->mainProductRepository->delete($mainProduct->id);
-            DB::commit();
-        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $e) {
-            DB::rollBack();
-            throw $e;
-        } catch (\Exception $e) {
-            DB::rollBack();
-
-            return $this->sendError($e->getMessage());
+            return response()->json($payload, 422);
         }
 
-        return $this->sendSuccess('Product deleted successfully');
+        return $result->toJsonResponse();
     }
 }

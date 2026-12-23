@@ -31,6 +31,7 @@ class CouponCodeAPIController extends AppBaseController
     {
         $perPage = getPageSize($request);
         $couponCodes = $this->couponCodeRepository;
+        $this->applyMasterLifecycleFilter($couponCodes, $request, 'coupon_codes', 'is_active');
 
         $couponCodes = $couponCodes->paginate($perPage);
         CouponCodeResource::usingWithCollection();
@@ -83,8 +84,13 @@ class CouponCodeAPIController extends AppBaseController
      */
     public function destroy(CouponCode $couponCode)
     {
-        $couponCode->delete();
-
-        return $this->sendSuccess('Coupon code deleted successfully.');
+        return app(\App\Services\Lifecycle\LifecycleOrchestratorService::class)
+            ->execute(
+                'coupon_code',
+                $couponCode->id,
+                \App\Services\Lifecycle\LifecycleAction::HARD_DELETE,
+                auth()->user()
+            )
+            ->toJsonResponse();
     }
 }

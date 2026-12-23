@@ -26,6 +26,18 @@ class PaymentMethodAPIController extends AppBaseController
     public function index(Request $request): PaymentMethodCollection
     {
         $perPage = getPageSize($request);
+        $this->paymentMethodRepository->scopeQuery(function ($query) use ($request) {
+            if ($request->filled('lifecycle_filter')) {
+                $lf = strtolower(trim((string) $request->input('lifecycle_filter')));
+                if ($lf === 'active') {
+                    $query->where('status', 1);
+                } elseif ($lf === 'archived') {
+                    $query->where('status', 0);
+                }
+            }
+
+            return $query;
+        });
         $paymentMethods = $this->paymentMethodRepository->paginate($perPage);
         PaymentMethodResource::usingWithCollection();
 
@@ -69,61 +81,35 @@ class PaymentMethodAPIController extends AppBaseController
 
     public function destroy($id): JsonResponse
     {
-        try {
-            $paymentMethod = $this->paymentMethodRepository->findOrFail($id);
-            if (!empty($paymentMethod->sales) && $paymentMethod->sales->count() > 0) {
-                return $this->sendError(__('messages.error.cannot_delete_used_payment_method', ['module' => __('messages.sales')]));
-            }
-            if (!empty($paymentMethod->purchases) && $paymentMethod->purchases->count() > 0) {
-                return $this->sendError(__('messages.error.cannot_delete_used_payment_method', ['module' => __('messages.purchases')]));
-            }
-            if (!empty($paymentMethod->salesReturn) && $paymentMethod->salesReturn->count() > 0) {
-                return $this->sendError(__('messages.error.cannot_delete_used_payment_method', ['module' => __('messages.sales_return')]));
-            }
-            if (!empty($paymentMethod->purchasesReturn) && $paymentMethod->purchasesReturn->count() > 0) {
-                return $this->sendError(__('messages.error.cannot_delete_used_payment_method', ['module' => __('messages.purchases_return')]));
-            }
-            if (!empty($paymentMethod->salesPayments) && $paymentMethod->salesPayments->count() > 0) {
-                return $this->sendError(__('messages.error.cannot_delete_used_payment_method', ['module' => __('messages.sales_payments')]));
-            }
-
-            DB::beginTransaction();
-            $this->paymentMethodRepository->delete($paymentMethod->id);
-            DB::commit();
-            return $this->sendSuccess('Payment method deleted successfully.');
-        } catch (Exception $e) {
-            DB::rollBack();
-            throw new UnprocessableEntityHttpException($e->getMessage());
-        }
+        return app(\App\Services\Lifecycle\LifecycleOrchestratorService::class)
+            ->execute(
+                'payment_method',
+                $id,
+                \App\Services\Lifecycle\LifecycleAction::HARD_DELETE,
+                auth()->user()
+            )
+            ->toJsonResponse();
     }
 
     public function changeStatus($id): JsonResponse
     {
-        try {
-            $paymentMethod = $this->paymentMethodRepository->findOrFail($id);
-            if (!empty($paymentMethod->sales) && $paymentMethod->sales->count() > 0) {
-                return $this->sendError(__('messages.error.cannot_change_status_used_payment_method', ['module' => __('messages.sales')]));
-            }
-            if (!empty($paymentMethod->purchases) && $paymentMethod->purchases->count() > 0) {
-                return $this->sendError(__('messages.error.cannot_change_status_used_payment_method', ['module' => __('messages.purchases')]));
-            }
-            if (!empty($paymentMethod->salesReturn) && $paymentMethod->salesReturn->count() > 0) {
-                return $this->sendError(__('messages.error.cannot_change_status_used_payment_method', ['module' => __('messages.sales_return')]));
-            }
-            if (!empty($paymentMethod->purchasesReturn) && $paymentMethod->purchasesReturn->count() > 0) {
-                return $this->sendError(__('messages.error.cannot_change_status_used_payment_method', ['module' => __('messages.purchases_return')]));
-            }
-            if (!empty($paymentMethod->salesPayments) && $paymentMethod->salesPayments->count() > 0) {
-                return $this->sendError(__('messages.error.cannot_change_status_used_payment_method', ['module' => __('messages.sales_payments')]));
-            }
+        $paymentMethod = $this->paymentMethodRepository->findOrFail($id);
+        $action = $paymentMethod->status
+            ? \App\Services\Lifecycle\LifecycleAction::ARCHIVE
+            : \App\Services\Lifecycle\LifecycleAction::RESTORE;
 
-            DB::beginTransaction();
-            $paymentMethod->update(['status' => !$paymentMethod->status]);
-            DB::commit();
-            return $this->sendSuccess(__('messages.success.payment_method_status_updated'));
-        } catch (Exception $e) {
-            DB::rollBack();
-            throw new UnprocessableEntityHttpException($e->getMessage());
+        $result = app(\App\Services\Lifecycle\LifecycleOrchestratorService::class)->execute(
+            'payment_method',
+            $paymentMethod->id,
+            $action,
+            auth()->user(),
+            ['reason' => request()->input('reason')]
+        );
+
+        if (! $result->success) {
+            return $result->toJsonResponse();
         }
+
+        return $this->sendSuccess(__('messages.success.payment_method_status_updated'));
     }
 }

@@ -291,13 +291,24 @@ class StoreRepository extends BaseRepository
             DB::beginTransaction();
 
             $store = Store::find($storeId);
+            if (! $store) {
+                throw new UnprocessableEntityHttpException('Store not found.');
+            }
+
+            $inspection = app(\App\Services\Lifecycle\DependencyInspectorService::class)->inspect('store', $store);
+            if (! ($inspection['can_delete'] ?? false)) {
+                throw new UnprocessableEntityHttpException(
+                    $inspection['blocking_reason'] ?? 'Store has historical business records and cannot be permanently deleted. Deactivate the store instead.'
+                );
+            }
+
             $tenant = MultiTenant::where('id', $store->tenant_id)
                 ->where('store_id', $store->id)
                 ->first();
 
             if ($tenant) {
                 $user = Auth::user();
-                if ($user->tenant_id == $tenant->id) {
+                if ($user && $user->tenant_id == $tenant->id) {
                     throw new UnprocessableEntityHttpException(__('messages.error.cannot_delete_active_store'));
                 }
 
@@ -305,7 +316,7 @@ class StoreRepository extends BaseRepository
                     throw new UnprocessableEntityHttpException(__('messages.error.cannot_delete_assigned_store'));
                 }
 
-                if (Subscription::where('user_id', $user->id)->where('status', Subscription::PENDING)->exists()) {
+                if ($user && Subscription::where('user_id', $user->id)->where('status', Subscription::PENDING)->exists()) {
                     throw new UnprocessableEntityHttpException(__('messages.error.cannot_delete_store_with_pending_payment'));
                 }
 
@@ -314,6 +325,8 @@ class StoreRepository extends BaseRepository
                 $tenant->unsetEventDispatcher();
                 $tenant->forceDelete();
             }
+
+            $store->delete();
 
             DB::commit();
             return true;

@@ -52,6 +52,7 @@ class ExpenseAPIController extends AppBaseController
                     });
             });
         }
+        $this->applyTransactionLifecycleFilter($expenses, $request, 'expenses');
         $expenses = $expenses->paginate($perPage);
         ExpenseResource::usingWithCollection();
 
@@ -99,8 +100,13 @@ class ExpenseAPIController extends AppBaseController
 
     public function destroy($id): JsonResponse
     {
-        $this->expenseRepository->delete($id);
-
-        return $this->sendSuccess('Expense deleted successfully');
+        return app(\App\Services\Lifecycle\LifecycleOrchestratorService::class)
+            ->execute(
+                'expense',
+                $id,
+                \App\Services\Lifecycle\LifecycleAction::HARD_DELETE,
+                auth()->user()
+            )
+            ->toJsonResponse();
     }
 }

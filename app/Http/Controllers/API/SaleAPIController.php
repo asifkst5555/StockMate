@@ -53,6 +53,7 @@ class SaleAPIController extends AppBaseController
         ]);
 
         SalesReportQueryService::applyFilters($salesQuery, $request);
+        $this->applyTransactionLifecycleFilter($salesQuery, $request, 'sales');
         SalesReportQueryService::applySorting($salesQuery, $request);
 
         $page = max(1, (int) ($request->input('page.number') ?? $request->input('page', 1)));
@@ -188,80 +189,14 @@ class SaleAPIController extends AppBaseController
 
     public function destroy($id): JsonResponse
     {
-        try {
-            DB::beginTransaction();
-            $sale = Sale::with('saleItems')->where('id', $id)->lockForUpdate()->firstOrFail();
-
-            // C2-B3-03: Block parent Sale deletion if any SaleReturn exists (prevents double stock & cascade erasure)
-            if (SaleReturn::where('sale_id', $sale->id)->lockForUpdate()->exists()) {
-                throw new UnprocessableEntityHttpException(
-                    'Cannot delete sale: one or more sale returns exist for this sale. Please delete the sale returns first.'
-                );
-            }
-
-            /** @var \App\Services\StockMovementService $stockService */
-            $stockService = app(\App\Services\StockMovementService::class);
-            $pairs = [];
-            foreach ($sale->saleItems as $saleItem) {
-                $pairs[] = ['warehouse_id' => $sale->warehouse_id, 'product_id' => $saleItem->product_id];
-            }
-            $stockService->lockStockRows($pairs);
-
-            $costingService = app(\App\Services\InventoryCostingService::class);
-            foreach ($sale->saleItems as $saleItem) {
-                $restoredUnitCost = $saleItem->product_cost !== null ? (float) $saleItem->product_cost : null;
-                $costingService->restoreLayer(
-                    (int) $sale->warehouse_id,
-                    (int) $saleItem->product_id,
-                    (float) $saleItem->quantity,
-                    $restoredUnitCost,
-                    'sale_delete_reversal',
-                    (int) $sale->id,
-                    (int) $saleItem->id,
-                    now(),
-                    $sale->tenant_id
-                );
-                $stockService->reverse(
-                    (int) $sale->warehouse_id,
-                    (int) $saleItem->product_id,
-                    (float) $saleItem->quantity,
-                    'sale_delete_reversal',
-                    Sale::class,
-                    (int) $sale->id,
-                    $restoredUnitCost,
-                    'Sale deletion reversal (' . ($sale->reference_code ?? ('#' . $sale->id)) . ')'
-                );
-            }
-            if (File::exists(Storage::path('sales/barcode-' . $sale->reference_code . '.png'))) {
-                File::delete(Storage::path('sales/barcode-' . $sale->reference_code . '.png'));
-            }
-            $saleRef = $sale->reference_code ?? ('#' . $sale->id);
-            $saleTenantId = $sale->tenant_id;
-            $saleTotal = (float) ($sale->grand_total ?? 0);
-            $this->saleRepository->delete($sale->id);
-            DB::commit();
-
-            app(\App\Services\NotificationService::class)->notify([
-                'tenant_id' => $saleTenantId,
-                'category' => \App\Models\SystemNotification::CATEGORY_SALES,
-                'event_type' => 'sale_deleted',
-                'priority' => \App\Models\SystemNotification::PRIORITY_HIGH,
-                'title' => 'Sale Deleted',
-                'message' => sprintf('Sale %s (total %s) was deleted and stock reversed.', $saleRef, number_format($saleTotal, 2)),
-                'action_url' => '/user/sales',
-                'entity_type' => 'sale',
-                'entity_id' => $id,
-                'required_permission' => 'manage_sale',
-            ]);
-
-            return $this->sendSuccess('Sale Deleted successfully');
-        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException|\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {
-            DB::rollBack();
-            throw $e;
-        } catch (Exception $e) {
-            DB::rollBack();
-            throw new UnprocessableEntityHttpException($e->getMessage());
-        }
+        return app(\App\Services\Lifecycle\LifecycleOrchestratorService::class)
+            ->execute(
+                'sale',
+                $id,
+                \App\Services\Lifecycle\LifecycleAction::HARD_DELETE,
+                auth()->user()
+            )
+            ->toJsonResponse();
     }
 
     /**

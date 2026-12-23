@@ -265,9 +265,14 @@ class UserAPIController extends AppBaseController
             return $this->sendError($e->getMessage(), 403);
         }
 
-        $target->delete();
-
-        return $this->sendSuccess('User deleted successfully');
+        return app(\App\Services\Lifecycle\LifecycleOrchestratorService::class)
+            ->execute(
+                'user',
+                $target->id,
+                \App\Services\Lifecycle\LifecycleAction::HARD_DELETE,
+                $actor
+            )
+            ->toJsonResponse();
     }
 
     public function editProfile(): UserResource

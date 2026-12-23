@@ -29,6 +29,11 @@ class ExpenseCategoryAPIController extends AppBaseController
     public function index(Request $request): ExpenseCategoryCollection
     {
         $perPage = getPageSize($request);
+        $this->expenseCategoryRepository->scopeQuery(function ($query) use ($request) {
+            $this->applyMasterLifecycleFilter($query, $request, 'expense_categories', 'is_active');
+
+            return $query;
+        });
         $expenseCategories = $this->expenseCategoryRepository->paginate($perPage);
         ExpenseCategoryResource::usingWithCollection();
 
@@ -66,15 +71,13 @@ class ExpenseCategoryAPIController extends AppBaseController
 
     public function destroy($id): JsonResponse
     {
-        $expenseModels = [
-            Expense::class,
-        ];
-        $result = canDelete($expenseModels, 'expense_category_id', $id);
-        if ($result) {
-            return $this->sendError('Expense category can\'t be deleted.');
-        }
-        $this->expenseCategoryRepository->delete($id);
-
-        return $this->sendSuccess('Expense category deleted successfully');
+        return app(\App\Services\Lifecycle\LifecycleOrchestratorService::class)
+            ->execute(
+                'expense_category',
+                $id,
+                \App\Services\Lifecycle\LifecycleAction::HARD_DELETE,
+                auth()->user()
+            )
+            ->toJsonResponse();
     }
 }

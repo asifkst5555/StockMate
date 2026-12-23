@@ -148,7 +148,14 @@ class ReportAPIController extends AppBaseController
     public function getSellingProductReport(Request $request)
     {
         $perPage = getPageSize($request);
-        $query = Product::leftJoin('sale_items', 'products.id', '=', 'sale_items.product_id');
+        $query = Product::leftJoin('sale_items', 'products.id', '=', 'sale_items.product_id')
+            ->leftJoin('sales', 'sales.id', '=', 'sale_items.sale_id');
+        if (\Illuminate\Support\Facades\Schema::hasColumn('sales', 'lifecycle_state')) {
+            $query->where(function ($q) {
+                $q->whereNotIn('sales.lifecycle_state', ['draft', 'pending_approval', 'voided', 'reversed'])
+                    ->orWhereNull('sales.lifecycle_state');
+            });
+        }
         if ($request->get('start_date') && $request->get('start_date') != 'null') {
             $startDate = Carbon::parse(request()->get('start_date'))->startOfDay()->toDateTimeString();
             $endDate = Carbon::parse(request()->get('end_date'))->endOfDay()->toDateTimeString();
@@ -273,31 +280,32 @@ class ReportAPIController extends AppBaseController
         $data = [];
         $today = Carbon::today();
 
-        $salesDiscount = Sale::where('date', $today)->sum('discount');
-        $salesTax = Sale::where('date', $today)->sum('tax_amount');
-        $salesShippingAmount = Sale::where('date', $today)->sum('shipping');
-        $totalGrandTotalAmount = Sale::where('date', $today)->sum('grand_total');
+        $salesDiscount = Sale::lifecycleActive()->where('date', $today)->sum('discount');
+        $salesTax = Sale::lifecycleActive()->where('date', $today)->sum('tax_amount');
+        $salesShippingAmount = Sale::lifecycleActive()->where('date', $today)->sum('shipping');
+        $totalGrandTotalAmount = Sale::lifecycleActive()->where('date', $today)->sum('grand_total');
 
-        $data['today_sales_cash_payment'] = SalesPayment::whereHas('sale')
+        $activeSaleScope = static fn ($q) => $q->lifecycleActive();
+        $data['today_sales_cash_payment'] = SalesPayment::whereHas('sale', $activeSaleScope)
             ->where('payment_date', $today)
             ->where('payment_type', SalesPayment::CASH)
             ->sum('amount');
-        $data['today_sales_cheque_payment'] = SalesPayment::whereHas('sale')
+        $data['today_sales_cheque_payment'] = SalesPayment::whereHas('sale', $activeSaleScope)
             ->where('payment_date', $today)
             ->where('payment_type', SalesPayment::CHEQUE)
             ->sum('amount');
-        $data['today_sales_bank_transfer_payment'] = SalesPayment::whereHas('sale')
+        $data['today_sales_bank_transfer_payment'] = SalesPayment::whereHas('sale', $activeSaleScope)
             ->where('payment_date', $today)
             ->where('payment_type', SalesPayment::BANK_TRANSFER)
             ->sum('amount');
-        $data['today_sales_other_payment'] = SalesPayment::whereHas('sale')
+        $data['today_sales_other_payment'] = SalesPayment::whereHas('sale', $activeSaleScope)
             ->where('payment_date', $today)
             ->where('payment_type', SalesPayment::OTHER)
             ->sum('amount');
 
         $data['today_sales_total_amount'] = $totalGrandTotalAmount;
-        $data['today_sales_total_return_amount'] = SaleReturn::where('date', $today)->sum('grand_total');
-        $data['today_sales_payment_amount'] = SalesPayment::whereHas('sale')
+        $data['today_sales_total_return_amount'] = SaleReturn::lifecycleActive()->where('date', $today)->sum('grand_total');
+        $data['today_sales_payment_amount'] = SalesPayment::whereHas('sale', $activeSaleScope)
             ->where('payment_date', $today)
             ->sum('amount');
 
@@ -307,6 +315,13 @@ class ReportAPIController extends AppBaseController
             '=',
             'sale_items.product_id'
         )
+            ->leftJoin('sales', 'sales.id', '=', 'sale_items.sale_id')
+            ->when(\Illuminate\Support\Facades\Schema::hasColumn('sales', 'lifecycle_state'), function ($q) {
+                $q->where(function ($sub) {
+                    $sub->whereNotIn('sales.lifecycle_state', ['draft', 'pending_approval', 'voided', 'reversed'])
+                        ->orWhereNull('sales.lifecycle_state');
+                });
+            })
             ->whereDate('sale_items.created_at', $today)
             ->selectRaw('products.*, COALESCE(sum(sale_items.sub_total),0) grand_total')
             ->selectRaw('products.*, COALESCE(sum(sale_items.quantity),0) total_quantity')
@@ -557,10 +572,12 @@ class ReportAPIController extends AppBaseController
         $customers = $this->customerRepository->withCount('sales')->with('sales.payments')->paginate($perPage);
 
         foreach ($customers as $key => $customer) {
+            $activeSales = $customer->sales->filter(static fn (Sale $sale): bool => $sale->isLifecyclePosted());
             $totalPaidAmount = 0;
-            $grandTotalAmount = $customer->sales->sum('grand_total');
+            $grandTotalAmount = $activeSales->sum('grand_total');
+            $customers[$key]['sales_count'] = $activeSales->count();
             $customers[$key]['total_grand_amount'] = $grandTotalAmount;
-            foreach ($customer->sales as $sale) {
+            foreach ($activeSales as $sale) {
                 $totalPaidAmount = $totalPaidAmount + $sale->payments->sum('amount');
             }
             $totalDueAmount = $grandTotalAmount - $totalPaidAmount;
@@ -577,7 +594,7 @@ class ReportAPIController extends AppBaseController
 
         $saleIds = [];
 
-        $sales = Sale::whereCustomerId($id)->get();
+        $sales = Sale::lifecycleActive()->whereCustomerId($id)->get();
 
         foreach ($sales as $sale) {
             $saleIds[] = $sale->id;
@@ -594,14 +611,15 @@ class ReportAPIController extends AppBaseController
     public function getCustomerInfo(Customer $customer)
     {
         $salesData = [];
+        $activeSales = $customer->sales()->lifecycleActive()->with('payments')->get();
 
-        $salesData['totalSale'] = $customer->sales->count();
+        $salesData['totalSale'] = $activeSales->count();
 
-        $salesData['totalAmount'] = $customer->sales->sum('grand_total');
+        $salesData['totalAmount'] = $activeSales->sum('grand_total');
 
         $salesData['totalPaid'] = 0;
 
-        foreach ($customer->sales as $sale) {
+        foreach ($activeSales as $sale) {
             $salesData['totalPaid'] = $salesData['totalPaid'] + $sale->payments->sum('amount');
         }
 

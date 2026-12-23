@@ -31,6 +31,7 @@ class UnitAPIController extends AppBaseController
     {
         $perPage = getPageSize($request);
         $units = $this->unitRepository;
+        $this->applyMasterLifecycleFilter($units, $request, 'units', 'is_active');
 
         if ($request->get('base_unit')) {
             $units->where('base_unit', $request->get('base_unit'));
@@ -74,13 +75,13 @@ class UnitAPIController extends AppBaseController
 
     public function destroy($id): JsonResponse
     {
-        $unitUse = $this->unitRepository->unitCantDelete($id);
-        if ($unitUse) {
-            return $this->sendError('Unit can\'t be deleted.');
-        }
-
-        $this->unitRepository->delete($id);
-
-        return $this->sendSuccess('Unit deleted successfully');
+        return app(\App\Services\Lifecycle\LifecycleOrchestratorService::class)
+            ->execute(
+                'unit',
+                $id,
+                \App\Services\Lifecycle\LifecycleAction::HARD_DELETE,
+                auth()->user()
+            )
+            ->toJsonResponse();
     }
 }

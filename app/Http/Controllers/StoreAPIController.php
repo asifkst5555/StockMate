@@ -154,13 +154,14 @@ class StoreAPIController extends AppBaseController
             return $error;
         }
 
-        try {
-            $this->storeRepository->deleteStore($store->id);
-
-            return $this->sendSuccess(__('messages.success.store_deleted'));
-        } catch (Exception $exception) {
-            return $this->sendError($exception->getMessage());
-        }
+        return app(\App\Services\Lifecycle\LifecycleOrchestratorService::class)
+            ->execute(
+                'store',
+                $store->id,
+                \App\Services\Lifecycle\LifecycleAction::HARD_DELETE,
+                auth()->user()
+            )
+            ->toJsonResponse();
     }
 
     public function changeStore(Store $store)

@@ -33,6 +33,11 @@ class BrandAPIController extends AppBaseController
             $sort = 'desc';
             $request->request->remove('sort');
         }
+        $this->brandRepository->scopeQuery(function ($query) use ($request) {
+            $this->applyMasterLifecycleFilter($query, $request, 'brands', 'is_active');
+
+            return $query;
+        });
         $brands = $this->brandRepository->withCount('products')->when(
             $sort,
             function ($q) use ($sort) {
@@ -73,17 +78,13 @@ class BrandAPIController extends AppBaseController
 
     public function destroy($id)
     {
-        $productModels = [
-            Product::class,
-        ];
-        $productResult = canDelete($productModels, 'brand_id', $id);
-
-        if ($productResult) {
-            return $this->sendError(__('messages.error.brand_in_use'));
-        }
-
-        Brand::findOrFail($id)->delete();
-
-        return $this->sendSuccess('Brand deleted successfully');
+        return app(\App\Services\Lifecycle\LifecycleOrchestratorService::class)
+            ->execute(
+                'brand',
+                $id,
+                \App\Services\Lifecycle\LifecycleAction::HARD_DELETE,
+                auth()->user()
+            )
+            ->toJsonResponse();
     }
 }

@@ -66,6 +66,8 @@ class QuotationAPIController extends AppBaseController
             $quotations->Where('status', $request->get('status'));
         }
 
+        $this->applyTransactionLifecycleFilter($quotations, $request, 'quotations');
+
         $quotations = $quotations->paginate($perPage);
 
         QuotationResource::usingWithCollection();
@@ -133,9 +135,14 @@ class QuotationAPIController extends AppBaseController
 
     public function destroy(Quotation $quotation): JsonResponse
     {
-        $this->quotationRepository->delete($quotation->id);
-
-        return $this->sendSuccess('Quotation Deleted successfully');
+        return app(\App\Services\Lifecycle\LifecycleOrchestratorService::class)
+            ->execute(
+                'quotation',
+                $quotation->id,
+                \App\Services\Lifecycle\LifecycleAction::HARD_DELETE,
+                auth()->user()
+            )
+            ->toJsonResponse();
     }
 
     public function pdfDownload(Quotation $quotation): JsonResponse

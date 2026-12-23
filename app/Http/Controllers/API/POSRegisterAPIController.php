@@ -140,11 +140,13 @@ class POSRegisterAPIController extends AppBaseController
 
     public function getRegisterData($startDate, $endDate, $user_id = null)
     {
-        $totalGrandTotalAmount = Sale::where('user_id', $user_id ?? Auth::id())
+        $totalGrandTotalAmount = Sale::lifecycleActive()
+            ->where('user_id', $user_id ?? Auth::id())
             ->whereBetween('created_at', [$startDate, $endDate])
             ->sum('grand_total');
 
-        $saleIds = Sale::where('user_id', $user_id ?? Auth::id())
+        $saleIds = Sale::lifecycleActive()
+            ->where('user_id', $user_id ?? Auth::id())
             ->whereBetween('created_at', [$startDate, $endDate])
             ->pluck('id')
             ->toArray();
@@ -198,7 +200,8 @@ class POSRegisterAPIController extends AppBaseController
 
         $data['today_sales_amount'] = $totalGrandTotalAmount;
 
-        $data['today_sales_return_amount'] = SaleReturn::whereIn('sale_id', $saleIds)
+        $data['today_sales_return_amount'] = SaleReturn::lifecycleActive()
+            ->whereIn('sale_id', $saleIds)
             ->sum('grand_total');
 
         $data['today_sales_payment_amount'] = SalesPayment::whereIn('sale_id', $saleIds)
@@ -206,7 +209,8 @@ class POSRegisterAPIController extends AppBaseController
             ->sum('amount');
 
         $data['today_sales_payment_amount'] = $data['today_sales_amount'] - $data['today_sales_return_amount'];
-        $data['refunded_cash'] = SaleReturn::whereIn('sale_id', $saleIds)
+        $data['refunded_cash'] = SaleReturn::lifecycleActive()
+            ->whereIn('sale_id', $saleIds)
             ->whereHas('sale', function (Builder $query) {
                 $query->where('payment_type', Sale::CASH);
             })

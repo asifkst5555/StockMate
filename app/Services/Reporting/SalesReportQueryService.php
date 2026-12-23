@@ -72,6 +72,18 @@ class SalesReportQueryService
             $query->where('sales.payment_type', $paymentType);
         }
 
+        if (\Illuminate\Support\Facades\Schema::hasColumn('sales', 'lifecycle_state')) {
+            $lf = strtolower(trim((string) $request->get('lifecycle_filter', '')));
+            if (in_array($lf, ['voided', 'reversed', 'draft', 'pending_approval'], true)) {
+                $query->where('sales.lifecycle_state', $lf);
+            } elseif (in_array($lf, ['posted', 'active'], true)) {
+                $query->where(function (Builder $q) {
+                    $q->whereNotIn('sales.lifecycle_state', ['draft', 'pending_approval', 'voided', 'reversed'])
+                        ->orWhereNull('sales.lifecycle_state');
+                });
+            }
+        }
+
         return $query;
     }
 
@@ -108,6 +120,13 @@ class SalesReportQueryService
     public static function computeSummary(Request $request): array
     {
         $salesQuery = self::applyFilters(Sale::query(), $request);
+        $lf = strtolower(trim((string) $request->get('lifecycle_filter', '')));
+        if (\Illuminate\Support\Facades\Schema::hasColumn('sales', 'lifecycle_state') && ! in_array($lf, ['voided', 'reversed', 'all'], true)) {
+            $salesQuery->where(function (Builder $q) {
+                $q->whereNotIn('sales.lifecycle_state', ['draft', 'pending_approval', 'voided', 'reversed'])
+                    ->orWhereNull('sales.lifecycle_state');
+            });
+        }
 
         $paymentTotalsSub = DB::table('sales_payments')
             ->selectRaw('sale_id, SUM(amount) AS paid_sum')
@@ -126,6 +145,12 @@ class SalesReportQueryService
             ->first();
 
         $returnsQuery = SaleReturn::query();
+        if (\Illuminate\Support\Facades\Schema::hasColumn('sales_return', 'lifecycle_state') && ! in_array($lf, ['voided', 'reversed', 'all'], true)) {
+            $returnsQuery->where(function (Builder $q) {
+                $q->whereNotIn('sales_return.lifecycle_state', ['draft', 'pending_approval', 'voided', 'reversed'])
+                    ->orWhereNull('sales_return.lifecycle_state');
+            });
+        }
         $filterParam = $request->input('filter');
         $rawSearch = is_array($filterParam)
             ? ($filterParam['search'] ?? '')

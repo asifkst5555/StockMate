@@ -57,11 +57,7 @@ class ProductAPIController extends AppBaseController
         $perPage = getPageSize($request);
         $products = $this->productRepository;
 
-        if (! filter_var($request->get('include_archived'), FILTER_VALIDATE_BOOLEAN)) {
-            $products->where(function ($q) {
-                $q->where('products.is_active', true)->orWhereNull('products.is_active');
-            });
-        }
+        $this->applyMasterLifecycleFilter($products, $request, 'products', 'is_active');
 
         if ($request->get('product_unit')) {
             $products->where('product_unit', $request->get('product_unit'));
@@ -627,17 +623,28 @@ class ProductAPIController extends AppBaseController
     /**
      * Archive or restore a variation cleanly without removing historical records.
      */
-    public function toggleVariationArchive(Request $request, $id): ProductResource
+    public function toggleVariationArchive(Request $request, $id)
     {
         $product = Product::whereKey($id)->firstOrFail();
         $isActive = $request->has('is_active')
             ? filter_var($request->input('is_active'), FILTER_VALIDATE_BOOLEAN)
             : ! (bool) ($product->is_active ?? true);
 
-        $product->update([
-            'is_active' => $isActive,
-            'archived_at' => $isActive ? null : now(),
-        ]);
+        $action = $isActive
+            ? \App\Services\Lifecycle\LifecycleAction::RESTORE
+            : \App\Services\Lifecycle\LifecycleAction::ARCHIVE;
+
+        $result = app(\App\Services\Lifecycle\LifecycleOrchestratorService::class)->execute(
+            'product',
+            $product->id,
+            $action,
+            auth()->user(),
+            ['reason' => $request->input('reason')]
+        );
+
+        if (! $result->success) {
+            return $result->toJsonResponse();
+        }
 
         return new ProductResource($product->fresh(['variationProduct.variation', 'variationProduct.variationType']));
     }
@@ -651,19 +658,40 @@ class ProductAPIController extends AppBaseController
             'product_ids' => 'required|array|min:1',
             'product_ids.*' => 'integer',
             'is_active' => 'required|boolean',
+            'reason' => 'nullable|string|max:500',
         ]);
 
         $isActive = filter_var($validated['is_active'], FILTER_VALIDATE_BOOLEAN);
+        $action = $isActive
+            ? \App\Services\Lifecycle\LifecycleAction::RESTORE
+            : \App\Services\Lifecycle\LifecycleAction::ARCHIVE;
         $ids = array_values(array_unique(array_map('intval', $validated['product_ids'])));
+        $orchestrator = app(\App\Services\Lifecycle\LifecycleOrchestratorService::class);
+        $actor = auth()->user();
 
-        $updatedCount = DB::transaction(function () use ($ids, $isActive) {
-            return Product::whereIn('id', $ids)->update([
-                'is_active' => $isActive,
-                'archived_at' => $isActive ? null : now(),
+        $updatedCount = 0;
+        $errors = [];
+
+        foreach ($ids as $productId) {
+            $result = $orchestrator->execute('product', $productId, $action, $actor, [
+                'reason' => $validated['reason'] ?? null,
             ]);
-        });
+            if ($result->success) {
+                $updatedCount++;
+            } else {
+                $errors[] = ['id' => $productId, 'message' => $result->message];
+            }
+        }
 
-        return $this->sendResponse(['updated_count' => $updatedCount, 'is_active' => $isActive], 'Variation statuses updated successfully.');
+        if ($updatedCount === 0 && ! empty($errors)) {
+            return $this->sendError($errors[0]['message'] ?? 'Unable to update variations.', 422);
+        }
+
+        return $this->sendResponse([
+            'updated_count' => $updatedCount,
+            'is_active' => $isActive,
+            'errors' => $errors,
+        ], 'Variation statuses updated successfully.');
     }
 
     private function resolveVariationIds(
@@ -711,45 +739,14 @@ class ProductAPIController extends AppBaseController
     {
         $this->authorizeModuleAction('products', 'delete');
 
-        $product = Product::whereKey($id)->firstOrFail();
-
-        $linkedItemModels = [
-            SaleItem::class,
-            \App\Models\PurchaseReturnItem::class,
-            \App\Models\SaleReturnItem::class,
-            \App\Models\AdjustmentItem::class,
-            \App\Models\TransferItem::class,
-            \App\Models\QuotationItem::class,
-            \App\Models\HoldItem::class,
-            \App\Models\StockMovement::class,
-        ];
-        $hasLinkedPurchases = PurchaseItem::where('product_id', $product->id)
-            ->whereHas('purchase', fn ($q) => $q->withoutGlobalScope('tenant')->whereNotNull('purchases.tenant_id')->where('purchases.tenant_id', $product->tenant_id))
-            ->exists();
-        $hasLinkedRecords = $hasLinkedPurchases || canDelete($linkedItemModels, 'product_id', $product->id);
-        $hasActiveStock = \App\Models\ManageStock::where('product_id', $product->id)
-            ->where('quantity', '>', 0)
-            ->exists();
-
-        if ($hasLinkedRecords || $hasActiveStock) {
-            return $this->sendError(__('messages.error.product_cant_deleted'), 422);
-        }
-
-        $mainProduct = MainProduct::withCount('products')->find($product->main_product_id);
-
-        if ($mainProduct && $mainProduct->product_type == MainProduct::VARIATION_PRODUCT && $mainProduct->products_count <= 1) {
-            return $this->sendError('You can not delete last variation product', 422);
-        }
-
-        if (File::exists(Storage::path('product_barcode/barcode-PR_' . $product->id . '.png'))) {
-            File::delete(Storage::path('product_barcode/barcode-PR_' . $product->id . '.png'));
-        }
-
-        VariationProduct::where('product_id', $product->id)->delete();
-
-        $this->productRepository->delete($product->id);
-
-        return $this->sendSuccess('Product deleted successfully');
+        return app(\App\Services\Lifecycle\LifecycleOrchestratorService::class)
+            ->execute(
+                'product',
+                $id,
+                \App\Services\Lifecycle\LifecycleAction::HARD_DELETE,
+                auth()->user()
+            )
+            ->toJsonResponse();
     }
 
     public function productImageDelete($mediaId): JsonResponse

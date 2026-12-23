@@ -77,15 +77,14 @@ class TaxesAPIController extends AppBaseController
 
     public function destroy($tax): JsonResponse
     {
-        try {
-            DB::beginTransaction();
-            $tax = $this->taxRepository->delete($tax);
-            DB::commit();
-            return $this->sendSuccess('Tax deleted successfully');
-        } catch (Exception $e) {
-            DB::rollBack();
-            return $this->sendSuccess($e->getMessage());
-        }
+        return app(\App\Services\Lifecycle\LifecycleOrchestratorService::class)
+            ->execute(
+                'tax',
+                $tax,
+                \App\Services\Lifecycle\LifecycleAction::HARD_DELETE,
+                auth()->user()
+            )
+            ->toJsonResponse();
     }
 
     public function changeStatus($tax)

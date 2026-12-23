@@ -32,6 +32,7 @@ class BaseUnitAPIController extends AppBaseController
     {
         $perPage = getPageSize($request);
         $baseUnits = $this->baseUnitRepository;
+        $this->applyMasterLifecycleFilter($baseUnits, $request, 'base_units', 'is_active');
 
         $baseUnits = $baseUnits->paginate($perPage);
 
@@ -85,12 +86,13 @@ class BaseUnitAPIController extends AppBaseController
             return $this->sendError(__('messages.error.default_base_unit_cant_delete'));
         }
 
-        $baseUnitUse = $this->baseUnitRepository->baseUnitCantDelete($id);
-        if ($baseUnitUse) {
-            return $this->sendError(__('messages.error.base_unit_in_use'));
-        }
-        $this->baseUnitRepository->delete($id);
-
-        return $this->sendSuccess('Base unit deleted successfully');
+        return app(\App\Services\Lifecycle\LifecycleOrchestratorService::class)
+            ->execute(
+                'base_unit',
+                $id,
+                \App\Services\Lifecycle\LifecycleAction::HARD_DELETE,
+                auth()->user()
+            )
+            ->toJsonResponse();
     }
 }

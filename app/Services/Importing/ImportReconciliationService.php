@@ -143,12 +143,18 @@ class ImportReconciliationService
                     if ($hasLiveReturns) {
                         throw new UnprocessableEntityHttpException("Cannot reverse Sale #{$sale->id}: dependent returns exist.");
                     }
-                    $sale->update([
+                    $saleUpdates = [
                         'grand_total' => 0,
                         'paid_amount' => 0,
                         'payment_status' => Sale::UNPAID,
                         'note' => trim(($sale->note ?? '') . " [REVERSED BY IMPORT ROLLBACK #{$job->id}]"),
-                    ]);
+                    ];
+                    if (\Illuminate\Support\Facades\Schema::hasColumn('sales', 'lifecycle_state')) {
+                        $saleUpdates['lifecycle_state'] = 'reversed';
+                        $saleUpdates['reversed_at'] = now();
+                        $saleUpdates['lifecycle_reason'] = "Reversed by Import Rollback #{$job->id}";
+                    }
+                    $sale->update($saleUpdates);
                 }
 
                 return "SALE_VOID_{$job->id}_{$record->id}";
@@ -218,12 +224,18 @@ class ImportReconciliationService
                             $paymentService->reverseAllocation((int) $allocation->id, "Reversed by Import Rollback #{$job->id}");
                         }
                     }
-                    $purchase->update([
+                    $purchaseUpdates = [
                         'grand_total' => 0,
                         'paid_amount' => 0,
                         'payment_status' => Purchase::UNPAID,
                         'notes' => trim(($purchase->notes ?? '') . " [REVERSED BY IMPORT ROLLBACK #{$job->id}]"),
-                    ]);
+                    ];
+                    if (\Illuminate\Support\Facades\Schema::hasColumn('purchases', 'lifecycle_state')) {
+                        $purchaseUpdates['lifecycle_state'] = 'reversed';
+                        $purchaseUpdates['reversed_at'] = now();
+                        $purchaseUpdates['lifecycle_reason'] = "Reversed by Import Rollback #{$job->id}";
+                    }
+                    $purchase->update($purchaseUpdates);
                 }
 
                 return "PURCH_VOID_{$job->id}_{$record->id}";
@@ -232,10 +244,16 @@ class ImportReconciliationService
             if ($record->entity_type === Expense::class) {
                 $expense = Expense::withoutGlobalScope('tenant')->whereKey($record->entity_id)->lockForUpdate()->first();
                 if ($expense) {
-                    $expense->update([
+                    $expUpdates = [
                         'amount' => 0,
                         'details' => trim(($expense->details ?? '') . " [REVERSED BY IMPORT ROLLBACK #{$job->id}]"),
-                    ]);
+                    ];
+                    if (\Illuminate\Support\Facades\Schema::hasColumn('expenses', 'lifecycle_state')) {
+                        $expUpdates['lifecycle_state'] = 'reversed';
+                        $expUpdates['reversed_at'] = now();
+                        $expUpdates['lifecycle_reason'] = "Reversed by Import Rollback #{$job->id}";
+                    }
+                    $expense->update($expUpdates);
                 }
 
                 return "EXP_VOID_{$job->id}_{$record->id}";

@@ -46,6 +46,16 @@ class WarehouseAPIController extends AppBaseController
         if ($request->filled('warehouse_type')) {
             $query->where('warehouse_type', trim((string) $request->input('warehouse_type')));
         }
+        if ($request->filled('lifecycle_filter')) {
+            $lf = strtolower(trim((string) $request->input('lifecycle_filter')));
+            if ($lf === 'active') {
+                $query->where(function ($q) {
+                    $q->where('status', 1)->orWhereNull('status');
+                });
+            } elseif ($lf === 'archived') {
+                $query->where('status', 0);
+            }
+        }
         if ($request->has('status') && $request->input('status') !== '' && $request->input('status') !== null) {
             $statusVal = filter_var($request->input('status'), FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
             if ($statusVal !== null) {
@@ -327,28 +337,29 @@ class WarehouseAPIController extends AppBaseController
             return $this->SendError(__('messages.error.default_warehouse_cant_delete'));
         }
 
-        $useWarehouse = $this->warehouseRepository->warehouseCanDelete($warehouse->id);
-        if ($useWarehouse) {
-            return $this->sendError(__('messages.error.warehouse_cant_delete'));
-        }
-        $this->warehouseRepository->delete($warehouse->id);
-
-        return $this->sendSuccess('Warehouse deleted successfully');
+        return app(\App\Services\Lifecycle\LifecycleOrchestratorService::class)
+            ->execute(
+                'warehouse',
+                $warehouse->id,
+                \App\Services\Lifecycle\LifecycleAction::HARD_DELETE,
+                auth()->user()
+            )
+            ->toJsonResponse();
     }
 
     public function warehouseReport(Request $request)
     {
         $report = [];
         if ($request->get('warehouse_id') && ! empty($request->get('warehouse_id')) && $request->get('warehouse_id') != 'null') {
-            $report['sale_count'] = Sale::whereWarehouseId($request->get('warehouse_id'))->count();
-            $report['purchase_count'] = Purchase::whereWarehouseId($request->get('warehouse_id'))->count();
-            $report['sale_return_count'] = SaleReturn::whereWarehouseId($request->get('warehouse_id'))->count();
-            $report['purchase_return_count'] = PurchaseReturn::whereWarehouseId($request->get('warehouse_id'))->count();
+            $report['sale_count'] = Sale::lifecycleActive()->whereWarehouseId($request->get('warehouse_id'))->count();
+            $report['purchase_count'] = Purchase::lifecycleActive()->whereWarehouseId($request->get('warehouse_id'))->count();
+            $report['sale_return_count'] = SaleReturn::lifecycleActive()->whereWarehouseId($request->get('warehouse_id'))->count();
+            $report['purchase_return_count'] = PurchaseReturn::lifecycleActive()->whereWarehouseId($request->get('warehouse_id'))->count();
         } else {
-            $report['sale_count'] = Sale::count();
-            $report['purchase_count'] = Purchase::WhereHas('warehouse')->count();
-            $report['sale_return_count'] = SaleReturn::WhereHas('warehouse')->count();
-            $report['purchase_return_count'] = PurchaseReturn::WhereHas('warehouse')->count();
+            $report['sale_count'] = Sale::lifecycleActive()->count();
+            $report['purchase_count'] = Purchase::lifecycleActive()->WhereHas('warehouse')->count();
+            $report['sale_return_count'] = SaleReturn::lifecycleActive()->WhereHas('warehouse')->count();
+            $report['purchase_return_count'] = PurchaseReturn::lifecycleActive()->WhereHas('warehouse')->count();
         }
 
         return $this->sendResponse($report, '');

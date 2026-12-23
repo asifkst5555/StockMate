@@ -493,29 +493,27 @@ class RoleAPIController extends AppBaseController
             return $this->sendError('Protected system roles cannot be deleted.', 403);
         }
 
-        $modelHasRolesTable = config('permission.table_names.model_has_roles', 'model_has_roles');
-        $assignedUsersCount = DB::table($modelHasRolesTable)
-            ->where('role_id', $role->id)
-            ->count();
+        $result = app(\App\Services\Lifecycle\LifecycleOrchestratorService::class)
+            ->execute(
+                'role',
+                $role->id,
+                \App\Services\Lifecycle\LifecycleAction::HARD_DELETE,
+                Auth::user()
+            );
 
-        if ($assignedUsersCount > 0) {
-            return $this->sendError(__('messages.error.role_cant_delete', ['role' => $role->display_name]));
+        if ($result->success) {
+            app(RbacAuditService::class)->log(
+                'role_deleted',
+                Auth::user(),
+                (int) $role->id,
+                null,
+                $role->owner_user_id ? (int) $role->owner_user_id : null,
+                $role->store_id ? (int) $role->store_id : null,
+                $role->tenant_id,
+                ['name' => $role->name]
+            );
         }
 
-        app(RbacAuditService::class)->log(
-            'role_deleted',
-            Auth::user(),
-            (int) $role->id,
-            null,
-            $role->owner_user_id ? (int) $role->owner_user_id : null,
-            $role->store_id ? (int) $role->store_id : null,
-            $role->tenant_id,
-            ['name' => $role->name]
-        );
-
-        $role->delete();
-        app(PermissionRegistrar::class)->forgetCachedPermissions();
-
-        return $this->sendSuccess('Role deleted successfully');
+        return $result->toJsonResponse();
     }
 }

@@ -502,6 +502,17 @@ class SaleRepository extends BaseRepository
         try {
             DB::beginTransaction();
             $sale = Sale::whereKey($id)->lockForUpdate()->firstOrFail();
+            if (in_array((string) ($sale->lifecycle_state ?? 'posted'), ['voided', 'reversed'], true)) {
+                throw new UnprocessableEntityHttpException('Cannot edit a voided or reversed sale.');
+            }
+            if (
+                isset($input['warehouse_id'])
+                && (int) $input['warehouse_id'] !== (int) $sale->warehouse_id
+                && in_array((string) ($sale->lifecycle_state ?? 'posted'), ['posted', 'completed', ''], true)
+            ) {
+                throw new UnprocessableEntityHttpException('Changing warehouse on a posted sale is not supported; reverse and create a new sale instead.');
+            }
+            $beforeSnapshot = $sale->only(['customer_id', 'warehouse_id', 'grand_total', 'paid_amount', 'payment_status', 'status']);
             /** @var \App\Services\StockMovementService $stockService */
             $stockService = app(\App\Services\StockMovementService::class);
             $saleItemIds = $sale->saleItems()->pluck('id')->toArray();
@@ -609,6 +620,21 @@ class SaleRepository extends BaseRepository
                 $sale->saleItems()->whereIn('id', array_values($removeItemIds))->delete();
             }
             $sale = $this->updateSaleCalculation($input, $id);
+            if (\Illuminate\Support\Facades\Schema::hasTable('lifecycle_audit_logs') && \Illuminate\Support\Facades\Auth::check()) {
+                try {
+                    app(\App\Services\Lifecycle\LifecycleAuditService::class)->log(
+                        entityType: 'sale',
+                        entityId: $sale->id,
+                        action: \App\Services\Lifecycle\LifecycleAction::CORRECT,
+                        actor: \Illuminate\Support\Facades\Auth::user(),
+                        reason: $input['reason'] ?? 'Sale controlled correction',
+                        beforeSnapshot: $beforeSnapshot,
+                        afterSnapshot: $sale->only(['customer_id', 'warehouse_id', 'grand_total', 'paid_amount', 'payment_status', 'status']),
+                        tenantId: $sale->tenant_id
+                    );
+                } catch (\Throwable) {
+                }
+            }
             \App\Services\ProfitCalculationService::invalidateCacheForTenant($sale->tenant_id ? (string) $sale->tenant_id : null);
             DB::commit();
 

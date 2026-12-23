@@ -79,6 +79,8 @@ class SaleReturnAPIController extends AppBaseController
             $salesReturn->where('payment_status', $request->get('payment_status'));
         }
 
+        $this->applyTransactionLifecycleFilter($salesReturn, $request, 'sales_return');
+
         $salesReturn = $salesReturn->paginate($perPage);
 
         SaleReturnResource::usingWithCollection();
@@ -145,72 +147,14 @@ class SaleReturnAPIController extends AppBaseController
      */
     public function destroy(int $id): JsonResponse
     {
-        try {
-            DB::beginTransaction();
-            // S1 lock order: Parent Sale -> SaleReturn -> ManageStock
-            $saleId = SaleReturn::whereKey($id)->value('sale_id');
-            $sale = null;
-            if ($saleId) {
-                $sale = Sale::whereId($saleId)->lockForUpdate()->first();
-            }
-
-            $saleReturn = SaleReturn::with('saleReturnItems')->where('id', $id)->lockForUpdate()->firstOrFail();
-            if ($saleReturn->sale_id && (! $sale || (int) $sale->id !== (int) $saleReturn->sale_id)) {
-                $sale = Sale::whereId($saleReturn->sale_id)->lockForUpdate()->first();
-            }
-
-            if ((int) $saleReturn->status === SaleReturn::RECEIVED) {
-                $costingService = app(\App\Services\InventoryCostingService::class);
-                /** @var \App\Services\StockMovementService $stockService */
-                $stockService = app(\App\Services\StockMovementService::class);
-                $pairs = [];
-                foreach ($saleReturn->saleReturnItems as $item) {
-                    $pairs[] = ['warehouse_id' => (int) $saleReturn->warehouse_id, 'product_id' => (int) $item->product_id];
-                }
-                $stockService->lockStockRows($pairs);
-
-                foreach ($saleReturn->saleReturnItems as $saleReturnItem) {
-                    $stockService->reverse(
-                        (int) $saleReturn->warehouse_id,
-                        (int) $saleReturnItem->product_id,
-                        -(float) $saleReturnItem->quantity,
-                        'sale_return_delete_reversal',
-                        SaleReturn::class,
-                        (int) $saleReturn->id,
-                        null,
-                        'Sale return deletion reversal (' . ($saleReturn->reference_code ?? ('#' . $saleReturn->id)) . ')',
-                        'Cannot delete sale return: insufficient stock available to reverse returned quantity.'
-                    );
-                    $costingService->reduceOrReverseSourceLayer(
-                        SaleReturn::class,
-                        (int) $saleReturn->id,
-                        (int) $saleReturnItem->id,
-                        (int) $saleReturn->warehouse_id,
-                        (int) $saleReturnItem->product_id,
-                        (float) $saleReturnItem->quantity
-                    );
-                }
-                $costingService->reverseSourceLayers(SaleReturn::class, (int) $saleReturn->id);
-            }
-
-            $parentSaleId = $saleReturn->sale_id;
-            $this->saleReturnRepository->delete($saleReturn->id);
-
-            if ($parentSaleId && $sale) {
-                $hasOtherReturns = SaleReturn::where('sale_id', $sale->id)->exists();
-                $sale->update(['is_return' => $hasOtherReturns ? 1 : 0]);
-            }
-
-            DB::commit();
-
-            return $this->sendSuccess('Sale Return Deleted successfully');
-        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException|\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {
-            DB::rollBack();
-            throw $e;
-        } catch (Exception $e) {
-            DB::rollBack();
-            throw new UnprocessableEntityHttpException($e->getMessage());
-        }
+        return app(\App\Services\Lifecycle\LifecycleOrchestratorService::class)
+            ->execute(
+                'sale_return',
+                $id,
+                \App\Services\Lifecycle\LifecycleAction::HARD_DELETE,
+                auth()->user()
+            )
+            ->toJsonResponse();
     }
 
     public function saleReturnInfo(SaleReturn $salesReturn): JsonResponse

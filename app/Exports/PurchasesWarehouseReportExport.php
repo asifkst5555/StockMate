@@ -12,11 +12,11 @@ class PurchasesWarehouseReportExport implements FromView
         $warehouseId = request()->get('warehouse_id');
         $supplierId = request()->get('supplier_id');
         if (isset($warehouseId) && $warehouseId != 'null') {
-            $purchases = Purchase::whereWarehouseId($warehouseId)->with('warehouse', 'supplier')->get();
+            $purchases = Purchase::lifecycleActive()->whereWarehouseId($warehouseId)->with('warehouse', 'supplier')->get();
         } elseif (isset($supplierId) && $supplierId != 'null') {
-            $purchases = Purchase::whereSupplierId($supplierId)->with('warehouse', 'supplier')->get();
+            $purchases = Purchase::lifecycleActive()->whereSupplierId($supplierId)->with('warehouse', 'supplier')->get();
         } else {
-            $purchases = Purchase::with('warehouse', 'supplier')->get();
+            $purchases = Purchase::lifecycleActive()->with('warehouse', 'supplier')->get();
         }
 
         return view('excel.purchase-report-excel', ['purchases' => $purchases]);

@@ -958,9 +958,18 @@ class ProductAPIController extends AppBaseController
         return $this->sendResponse($data, 'Product retrieved successfully');
     }
 
-    public function getAllProducts()
+    public function getAllProducts(Request $request)
     {
-        $products = Product::all();
+        $query = Product::query();
+        if (
+            \Illuminate\Support\Facades\Schema::hasColumn('products', 'is_active')
+            && ! filter_var($request->get('include_archived'), FILTER_VALIDATE_BOOLEAN)
+        ) {
+            $query->where(function ($q) {
+                $q->where('is_active', true)->orWhereNull('is_active');
+            });
+        }
+        $products = $query->get();
         $data = [];
 
         foreach ($products as $product) {
@@ -1016,6 +1025,15 @@ class ProductAPIController extends AppBaseController
                     ->orWhere('product_code', $barcode);
             })
             ->orderByRaw('CASE WHEN code = ? THEN 0 ELSE 1 END', [$barcode]);
+
+        if (
+            \Illuminate\Support\Facades\Schema::hasColumn('products', 'is_active')
+            && ! filter_var($request->query('include_archived'), FILTER_VALIDATE_BOOLEAN)
+        ) {
+            $query->where(function ($q) {
+                $q->where('is_active', true)->orWhereNull('is_active');
+            });
+        }
 
         if ($hasWarehouse) {
             $wid = (int) $warehouseId;

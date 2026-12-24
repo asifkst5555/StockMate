@@ -92,12 +92,29 @@ class PurchaseRepository extends BaseRepository
                 'status',
             ]);
 
+            if (! empty($purchaseInputArray['warehouse_id'])) {
+                $warehouseCheck = \App\Models\Warehouse::whereKey((int) $purchaseInputArray['warehouse_id'])->first();
+                if ($warehouseCheck && $warehouseCheck->status !== null && ! (bool) $warehouseCheck->status) {
+                    throw new UnprocessableEntityHttpException('The selected warehouse is archived/inactive.');
+                }
+            }
+
+            if (! empty($purchaseInputArray['supplier_id'])) {
+                $supplierCheck = \App\Models\Supplier::whereKey((int) $purchaseInputArray['supplier_id'])->first();
+                if ($supplierCheck && $supplierCheck->is_active !== null && ! (bool) $supplierCheck->is_active) {
+                    throw new UnprocessableEntityHttpException('Cannot create purchase for an archived supplier.');
+                }
+            }
+
             /** @var \App\Services\StockMovementService $stockService */
             $stockService = app(\App\Services\StockMovementService::class);
             foreach ($input['purchase_items'] as $purchaseItem) {
                 $stockService->assertPositiveQuantity($purchaseItem['quantity'] ?? null, 'Please enter a quantity greater than zero.');
                 $productModel = \App\Models\Product::whereKey($purchaseItem['product_id'] ?? null)->first();
                 if ($productModel) {
+                    if ($productModel->is_active !== null && ! (bool) $productModel->is_active) {
+                        throw new UnprocessableEntityHttpException("Product '{$productModel->name}' is archived and cannot be purchased.");
+                    }
                     $stockService->assertSupportedUnitParity($productModel, $purchaseItem['purchase_unit'] ?? null, 'purchase');
                 }
             }

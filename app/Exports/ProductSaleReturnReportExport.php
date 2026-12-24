@@ -11,7 +11,7 @@ class ProductSaleReturnReportExport implements FromView
     {
         $productId = request()->get('product_id');
 
-        $saleReturns = SaleReturn::whereHas('saleReturnItems', function ($q) use ($productId) {
+        $saleReturns = SaleReturn::lifecycleActive()->whereHas('saleReturnItems', function ($q) use ($productId) {
             $q->where('product_id', '=', $productId);
         })->with(['saleReturnItems.product', 'customer'])->get();
 

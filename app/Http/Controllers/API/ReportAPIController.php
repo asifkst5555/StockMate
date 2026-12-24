@@ -347,7 +347,18 @@ class ReportAPIController extends AppBaseController
             'products.id',
             '=',
             'sale_items.product_id'
+        )->leftJoin(
+            'sales',
+            'sales.id',
+            '=',
+            'sale_items.sale_id'
         )
+            ->when(\Illuminate\Support\Facades\Schema::hasColumn('sales', 'lifecycle_state'), function ($q) {
+                $q->where(function ($sub) {
+                    $sub->whereNotIn('sales.lifecycle_state', ['draft', 'pending_approval', 'voided', 'reversed'])
+                        ->orWhereNull('sales.lifecycle_state');
+                });
+            })
             ->whereDate('sale_items.created_at', $today)
             ->selectRaw('brands.*, COALESCE(sum(sale_items.sub_total),0) grand_total')
             ->selectRaw('brands.*, COALESCE(sum(sale_items.quantity),0) total_quantity')
@@ -376,7 +387,11 @@ class ReportAPIController extends AppBaseController
     public function getSupplierReport(Request $request): JsonResponse
     {
         $perPage = getPageSize($request);
-        $suppliers = $this->supplierRepository->withCount('purchases')->withSum('purchases', 'grand_total')->paginate($perPage);
+        $activePurchaseScope = static fn ($q) => $q->lifecycleActive();
+        $suppliers = $this->supplierRepository
+            ->withCount(['purchases' => $activePurchaseScope])
+            ->withSum(['purchases' => $activePurchaseScope], 'grand_total')
+            ->paginate($perPage);
         $ledgerService = app(\App\Services\SupplierLedger\SupplierLedgerService::class);
 
         foreach ($suppliers as $key => $supplier) {
@@ -405,6 +420,7 @@ class ReportAPIController extends AppBaseController
         $warehouse = Warehouse::where('name', 'LIKE', "%$search%")->exists();
 
         $purchases = QueryBuilder::for(Purchase::class)
+            ->lifecycleActive()
             ->where('supplier_id', $supplierId)
             ->search($search)
             ->allowedSorts('reference_code', 'created_at')
@@ -444,6 +460,7 @@ class ReportAPIController extends AppBaseController
         )->exists();
 
         $purchaseReturns = QueryBuilder::for(PurchaseReturn::class)
+            ->lifecycleActive()
             ->where('supplier_id', $supplierId)
             ->with('warehouse', 'supplier');
 
@@ -473,8 +490,8 @@ class ReportAPIController extends AppBaseController
         $supplier = Supplier::whereKey($supplierId)->firstOrFail();
 
         $data = [];
-        $purchases = $this->purchaseRepository->whereSupplierId($supplierId);
-        $purchaseReturns = $this->purchaseReturnRepository->whereSupplierId($supplierId);
+        $purchases = Purchase::whereSupplierId($supplierId)->lifecycleActive();
+        $purchaseReturns = PurchaseReturn::whereSupplierId($supplierId)->lifecycleActive();
         $summary = app(\App\Services\SupplierLedger\SupplierLedgerService::class)->computeSummary($supplier);
 
         $data['purchases_count'] = $purchases->count();
@@ -499,13 +516,19 @@ class ReportAPIController extends AppBaseController
         $topCustomers = Customer::withoutGlobalScope('tenant')
             ->where('customers.tenant_id', Auth::user()->tenant_id)
             ->leftJoin('sales', 'customers.id', '=', 'sales.customer_id')
+            ->when(\Illuminate\Support\Facades\Schema::hasColumn('sales', 'lifecycle_state'), function ($q) {
+                $q->where(function ($sub) {
+                    $sub->whereNotIn('sales.lifecycle_state', ['draft', 'pending_approval', 'voided', 'reversed'])
+                        ->orWhereNull('sales.lifecycle_state');
+                });
+            })
             ->whereMonth('sales.date', $month)
             ->select('customers.*', DB::raw('sum(sales.grand_total) as grand_total'))
             ->groupBy('customers.id')
             ->orderBy('grand_total', 'desc')
             ->latest()
             ->take(5)
-            ->withCount('sales')
+            ->withCount(['sales' => static fn ($q) => $q->lifecycleActive()])
             ->get();
 
         $totalRecords = $topCustomers->count();

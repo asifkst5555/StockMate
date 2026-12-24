@@ -73,6 +73,7 @@ class TransactionReversalEngineTest extends TestCase
             'manage_adjustments', 'delete_adjustments', 'manage_stock_adjustments',
             'manage_transfers', 'delete_transfers', 'reverse_inventory_transactions',
             'manage_expenses', 'delete_expenses', 'reverse_expenses', 'manage_reports', 'view_profit_loss_reports',
+            'view_dashboard', 'manage_dashboard',
         ];
         foreach ($perms as $p) {
             Permission::findOrCreate($p, 'web');
@@ -272,6 +273,53 @@ class TransactionReversalEngineTest extends TestCase
 
         $this->assertEquals(10.0, (float) ManageStock::where('warehouse_id', $this->whA->id)->value('quantity'));
         $this->assertDatabaseHas('adjustments', ['id' => $adj->id, 'lifecycle_state' => 'reversed']);
+    }
+
+    public function test_duplicate_reversal_is_blocked_sales_payment_reverses_idempotently_and_reports_exclude_reversed(): void
+    {
+        $sale = Sale::forceCreate([
+            'date' => now()->toDateString(), 'customer_id' => $this->customer->id, 'warehouse_id' => $this->whA->id,
+            'reference_code' => 'SA_DUP_1', 'grand_total' => 200, 'paid_amount' => 200, 'status' => 1,
+            'payment_status' => Sale::PAID, 'payment_type' => $this->cashMethod->id,
+            'user_id' => $this->admin->id, 'tenant_id' => $this->tenantId,
+        ]);
+        $sale->saleItems()->create([
+            'product_id' => $this->product->id, 'product_price' => 100, 'product_cost' => 60,
+            'net_unit_price' => 100, 'quantity' => 2, 'sub_total' => 200, 'sale_unit' => $this->product->sale_unit,
+        ]);
+        $payment = SalesPayment::create([
+            'sale_id' => $sale->id, 'reference' => 'SP-DUP-1', 'payment_date' => now()->toDateString(),
+            'payment_type' => $this->cashMethod->id, 'amount' => 200, 'received_amount' => 200,
+        ]);
+
+        // Individual payment reversal creates compensating entry and resets Sale payment status to UNPAID
+        $this->actingAs($this->admin)
+            ->postJson('/api/lifecycle/sales_payment/' . $payment->id . '/reverse', ['reason' => 'Bounced transfer'])
+            ->assertOk();
+
+        $this->assertDatabaseHas('sales_payments', ['id' => $payment->id, 'lifecycle_state' => 'reversed']);
+        $this->assertDatabaseHas('sales_payments', ['sale_id' => $sale->id, 'entry_type' => 'reversal', 'amount' => -200]);
+        $this->assertDatabaseHas('sales', ['id' => $sale->id, 'paid_amount' => 0, 'payment_status' => Sale::UNPAID]);
+
+        // Duplicate payment reversal is blocked
+        $this->actingAs($this->admin)
+            ->postJson('/api/lifecycle/sales_payment/' . $payment->id . '/reverse', ['reason' => 'Retry duplicate'])
+            ->assertStatus(422);
+
+        // Reverse sale once (10 -> 12), second reverse blocked (remains 12)
+        $this->actingAs($this->admin)
+            ->postJson('/api/lifecycle/sale/' . $sale->id . '/reverse', ['reason' => 'Full invoice reversal'])
+            ->assertOk();
+        $this->assertEquals(12.0, (float) ManageStock::where('warehouse_id', $this->whA->id)->value('quantity'));
+
+        $this->actingAs($this->admin)
+            ->postJson('/api/lifecycle/sale/' . $sale->id . '/reverse', ['reason' => 'Duplicate retry'])
+            ->assertStatus(422);
+        $this->assertEquals(12.0, (float) ManageStock::where('warehouse_id', $this->whA->id)->value('quantity'));
+
+        // Recent sales & Best customers exclude reversed sales
+        $recent = $this->actingAs($this->admin)->getJson('/api/recent-sales')->assertOk()->json('data');
+        $this->assertCount(0, $recent);
     }
 
     private function createSqliteSchema(): void

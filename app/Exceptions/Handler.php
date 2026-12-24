@@ -100,6 +100,14 @@ class Handler extends ExceptionHandler
         //            }
         //        }
 
+        if ($exception instanceof \Symfony\Component\HttpKernel\Exception\ConflictHttpException
+            && ($request->expectsJson() || $request->isXmlHttpRequest())) {
+            return Response::json([
+                'success' => false,
+                'message' => $message,
+            ], ResponseAlias::HTTP_CONFLICT);
+        }
+
         if ($request->expectsJson() or $request->isXmlHttpRequest()) {
             return Response::json([
                 'success' => false,

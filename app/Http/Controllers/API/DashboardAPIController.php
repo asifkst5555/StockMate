@@ -280,7 +280,7 @@ class DashboardAPIController extends AppBaseController
         [$startDate, $endDate] = $this->resolveValidatedDateRange($request, null, null);
         $warehouseId = $this->resolveValidatedWarehouseId($request);
 
-        $query = Sale::with([
+        $query = Sale::lifecycleActive()->with([
             'user',
             'customer',
             'warehouse',

@@ -64,7 +64,7 @@ class MasterLifecycleSafetyTest extends TestCase
             'manage_products', 'view_products', 'create_products', 'edit_products', 'delete_products',
             'archive_products', 'restore_products', 'manage_customers', 'delete_customers', 'archive_customers',
             'manage_suppliers', 'archive_suppliers', 'manage_users', 'manage_store',
-            'archive_master_data', 'restore_master_data',
+            'archive_master_data', 'restore_master_data', 'manage_setting',
         ];
         foreach ($perms as $p) {
             Permission::findOrCreate($p, 'web');
@@ -244,6 +244,73 @@ class MasterLifecycleSafetyTest extends TestCase
         $this->assertDatabaseHas('products', ['id' => $pLayer->id, 'is_active' => 1]);
     }
 
+    public function test_archived_products_excluded_from_barcode_and_catalog_and_used_payment_method_can_archive(): void
+    {
+        $mp = MainProduct::create(['name' => 'Barcode Item', 'code' => 'BC-99', 'product_unit' => $this->unit->id, 'product_type' => MainProduct::SINGLE_PRODUCT, 'tenant_id' => $this->tenantId]);
+        $product = Product::create([
+            'main_product_id' => $mp->id, 'name' => 'Barcode Item', 'code' => 'BC-99', 'product_code' => 'BC-99',
+            'product_category_id' => $this->category->id, 'brand_id' => $this->brand->id,
+            'product_price' => 50, 'product_cost' => 30, 'product_unit' => $this->unit->id, 'sale_unit' => $this->unit->id, 'purchase_unit' => $this->unit->id,
+            'tenant_id' => $this->tenantId, 'is_active' => true,
+        ]);
+
+        // Active product appears in barcode lookup & get-all-products
+        $this->actingAs($this->admin)
+            ->getJson('/api/products/by-barcode?barcode=BC-99')
+            ->assertOk()
+            ->assertJsonPath('data.id', $product->id);
+
+        $allBefore = collect($this->actingAs($this->admin)->getJson('/api/get-all-products')->json('data'))->pluck('id')->all();
+        $this->assertContains($product->id, $allBefore);
+
+        // Archive product -> barcode lookup returns 404, get-all-products excludes it
+        $this->actingAs($this->admin)
+            ->postJson('/api/lifecycle/product/' . $product->id . '/archive', ['reason' => 'Discontinued'])
+            ->assertOk();
+
+        $this->actingAs($this->admin)
+            ->getJson('/api/products/by-barcode?barcode=BC-99')
+            ->assertStatus(404);
+
+        $allAfter = collect($this->actingAs($this->admin)->getJson('/api/get-all-products')->json('data'))->pluck('id')->all();
+        $this->assertNotContains($product->id, $allAfter);
+
+        // Historically used payment method cannot be hard-deleted, but CAN be archived (fixes legacy blocker)
+        $customer = Customer::create(['name' => 'PM Cust', 'tenant_id' => $this->tenantId]);
+        Sale::create([
+            'date' => now()->toDateString(), 'customer_id' => $customer->id, 'warehouse_id' => $this->warehouse->id,
+            'reference_code' => 'SA_PM_1', 'grand_total' => 50, 'paid_amount' => 50, 'status' => 1,
+            'payment_status' => 1, 'payment_type' => $this->paymentMethod->id, 'user_id' => $this->admin->id, 'tenant_id' => $this->tenantId,
+        ]);
+
+        $this->actingAs($this->admin)
+            ->deleteJson('/api/payment-methods/' . $this->paymentMethod->id)
+            ->assertStatus(422)
+            ->assertJsonPath('data.recommended_action', 'archive');
+
+        $this->actingAs($this->admin)
+            ->postJson('/api/payment-methods/status-change/' . $this->paymentMethod->id, ['reason' => 'Retired terminal'])
+            ->assertOk();
+
+        $this->assertDatabaseHas('payment_methods', ['id' => $this->paymentMethod->id, 'status' => 0]);
+
+        // Archived customer / warehouse / product blocked on new transaction creation
+        $archivedCust = Customer::create(['name' => 'Archived Buyer', 'tenant_id' => $this->tenantId, 'is_active' => false]);
+        $archivedWh = Warehouse::create(['name' => 'Closed WH', 'tenant_id' => $this->tenantId, 'store_id' => $this->store->id, 'status' => 0]);
+
+        $this->expectException(\Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException::class);
+        app(\App\Repositories\SaleRepository::class)->storeSale([
+            'customer_id' => $archivedCust->id,
+            'warehouse_id' => $archivedWh->id,
+            'date' => now()->toDateString(),
+            'status' => 1,
+            'payment_status' => 1,
+            'grand_total' => 50,
+            'paid_amount' => 50,
+            'sale_items' => [['product_id' => $product->id, 'quantity' => 1, 'product_price' => 50]],
+        ]);
+    }
+
     private function createSqliteSchema(): void
     {
         if (DB::getDriverName() !== 'sqlite') {
@@ -296,14 +363,14 @@ class MasterLifecycleSafetyTest extends TestCase
         Schema::create('inventory_cost_layers', function (Blueprint $t) { $t->id(); $t->string('tenant_id')->nullable(); $t->unsignedBigInteger('warehouse_id'); $t->unsignedBigInteger('product_id'); $t->string('source_type'); $t->unsignedBigInteger('source_id'); $t->unsignedBigInteger('source_item_id')->nullable(); $t->float('unit_cost')->default(0); $t->float('quantity_initial')->default(0); $t->float('quantity_remaining')->default(0); $t->timestamp('received_at')->nullable(); $t->string('status')->default('active'); $t->timestamp('reversed_at')->nullable(); $t->timestamps(); });
         Schema::create('sales', function (Blueprint $t) { $t->id(); $t->date('date'); $t->unsignedBigInteger('customer_id'); $t->unsignedBigInteger('warehouse_id'); $t->string('reference_code')->nullable(); $t->float('grand_total')->default(0); $t->float('paid_amount')->default(0); $t->tinyInteger('status')->default(1); $t->tinyInteger('payment_status')->default(1); $t->tinyInteger('payment_type')->default(1); $t->unsignedBigInteger('user_id')->nullable(); $t->string('tenant_id')->nullable(); $t->string('lifecycle_state')->default('posted'); $t->timestamps(); });
         Schema::create('sale_items', function (Blueprint $t) { $t->id(); $t->unsignedBigInteger('sale_id'); $t->unsignedBigInteger('product_id'); $t->float('quantity')->default(0); $t->timestamps(); });
-        Schema::create('sales_payments', function (Blueprint $t) { $t->id(); $t->unsignedBigInteger('sale_id'); $t->float('amount')->default(0); $t->string('lifecycle_state')->default('posted'); $t->timestamps(); });
-        Schema::create('sales_return', function (Blueprint $t) { $t->id(); $t->date('date')->nullable(); $t->unsignedBigInteger('sale_id')->nullable(); $t->unsignedBigInteger('customer_id')->nullable(); $t->unsignedBigInteger('warehouse_id')->nullable(); $t->float('grand_total')->default(0); $t->string('tenant_id')->nullable(); $t->string('lifecycle_state')->default('posted'); $t->timestamps(); });
+        Schema::create('sales_payments', function (Blueprint $t) { $t->id(); $t->unsignedBigInteger('sale_id'); $t->tinyInteger('payment_type')->nullable(); $t->float('amount')->default(0); $t->string('lifecycle_state')->default('posted'); $t->timestamps(); });
+        Schema::create('sales_return', function (Blueprint $t) { $t->id(); $t->date('date')->nullable(); $t->unsignedBigInteger('sale_id')->nullable(); $t->unsignedBigInteger('customer_id')->nullable(); $t->unsignedBigInteger('warehouse_id')->nullable(); $t->tinyInteger('payment_type')->nullable(); $t->float('grand_total')->default(0); $t->string('tenant_id')->nullable(); $t->string('lifecycle_state')->default('posted'); $t->timestamps(); });
         Schema::create('sale_return_items', function (Blueprint $t) { $t->id(); $t->unsignedBigInteger('sale_return_id'); $t->unsignedBigInteger('product_id'); $t->float('quantity')->default(0); $t->timestamps(); });
-        Schema::create('purchases', function (Blueprint $t) { $t->id(); $t->unsignedBigInteger('supplier_id')->nullable(); $t->unsignedBigInteger('warehouse_id')->nullable(); $t->tinyInteger('status')->default(1); $t->string('tenant_id')->nullable(); $t->string('lifecycle_state')->default('posted'); $t->timestamps(); });
+        Schema::create('purchases', function (Blueprint $t) { $t->id(); $t->unsignedBigInteger('supplier_id')->nullable(); $t->unsignedBigInteger('warehouse_id')->nullable(); $t->tinyInteger('payment_type')->nullable(); $t->tinyInteger('status')->default(1); $t->string('tenant_id')->nullable(); $t->string('lifecycle_state')->default('posted'); $t->timestamps(); });
         Schema::create('purchase_items', function (Blueprint $t) { $t->id(); $t->unsignedBigInteger('purchase_id'); $t->unsignedBigInteger('product_id'); $t->float('quantity')->default(0); $t->timestamps(); });
-        Schema::create('purchases_return', function (Blueprint $t) { $t->id(); $t->unsignedBigInteger('supplier_id')->nullable(); $t->unsignedBigInteger('warehouse_id')->nullable(); $t->string('tenant_id')->nullable(); $t->string('lifecycle_state')->default('posted'); $t->timestamps(); });
+        Schema::create('purchases_return', function (Blueprint $t) { $t->id(); $t->unsignedBigInteger('supplier_id')->nullable(); $t->unsignedBigInteger('warehouse_id')->nullable(); $t->tinyInteger('payment_type')->nullable(); $t->string('tenant_id')->nullable(); $t->string('lifecycle_state')->default('posted'); $t->timestamps(); });
         Schema::create('purchase_return_items', function (Blueprint $t) { $t->id(); $t->unsignedBigInteger('purchase_return_id'); $t->unsignedBigInteger('product_id'); $t->float('quantity')->default(0); $t->timestamps(); });
-        Schema::create('purchase_payments', function (Blueprint $t) { $t->id(); $t->unsignedBigInteger('supplier_id')->nullable(); $t->string('tenant_id')->nullable(); $t->timestamps(); });
+        Schema::create('purchase_payments', function (Blueprint $t) { $t->id(); $t->unsignedBigInteger('supplier_id')->nullable(); $t->tinyInteger('payment_type')->nullable(); $t->string('tenant_id')->nullable(); $t->timestamps(); });
         Schema::create('purchase_payment_allocations', function (Blueprint $t) { $t->id(); $t->unsignedBigInteger('supplier_id')->nullable(); $t->unsignedBigInteger('purchase_id')->nullable(); $t->string('tenant_id')->nullable(); $t->timestamps(); });
         Schema::create('adjustments', function (Blueprint $t) { $t->id(); $t->unsignedBigInteger('warehouse_id')->nullable(); $t->string('tenant_id')->nullable(); $t->timestamps(); });
         Schema::create('adjustment_items', function (Blueprint $t) { $t->id(); $t->unsignedBigInteger('adjustment_id'); $t->unsignedBigInteger('product_id'); $t->timestamps(); });

@@ -11,9 +11,9 @@ class SaleReturnWarehouseReportExport implements FromView
     {
         $warehouseId = request()->get('warehouse_id');
         if (isset($warehouseId) && $warehouseId != 'null') {
-            $saleReturns = SaleReturn::whereWarehouseId($warehouseId)->with('warehouse', 'customer')->get();
+            $saleReturns = SaleReturn::lifecycleActive()->whereWarehouseId($warehouseId)->with('warehouse', 'customer')->get();
         } else {
-            $saleReturns = SaleReturn::with('warehouse', 'customer')->get();
+            $saleReturns = SaleReturn::lifecycleActive()->with('warehouse', 'customer')->get();
         }
 
         return view('excel.sale-return-report-excel', ['saleReturns' => $saleReturns]);

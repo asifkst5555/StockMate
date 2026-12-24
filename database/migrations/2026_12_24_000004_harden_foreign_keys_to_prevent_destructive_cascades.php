@@ -45,6 +45,7 @@ return new class extends Migration
         ['transfers', 'from_warehouse_id', 'warehouses', 'id'],
         ['transfers', 'to_warehouse_id', 'warehouses', 'id'],
         ['expenses', 'warehouse_id', 'warehouses', 'id'],
+        ['quotations', 'warehouse_id', 'warehouses', 'id'],
         ['stock_movements', 'warehouse_id', 'warehouses', 'id'],
 
         // Product -> Historical Transaction Items & Stock Ledger

@@ -12,11 +12,11 @@ class PurchaseReturnWarehouseReportExport implements FromView
         $warehouseId = request()->get('warehouse_id');
         $supplierId = request()->get('supplier_id');
         if (isset($warehouseId) && $warehouseId != 'null') {
-            $purchaseReturns = PurchaseReturn::whereWarehouseId($warehouseId)->with('warehouse', 'supplier')->get();
+            $purchaseReturns = PurchaseReturn::lifecycleActive()->whereWarehouseId($warehouseId)->with('warehouse', 'supplier')->get();
         } elseif (isset($supplierId) && $supplierId != 'null') {
-            $purchaseReturns = PurchaseReturn::whereSupplierId($supplierId)->with('warehouse', 'supplier')->get();
+            $purchaseReturns = PurchaseReturn::lifecycleActive()->whereSupplierId($supplierId)->with('warehouse', 'supplier')->get();
         } else {
-            $purchaseReturns = PurchaseReturn::with('warehouse', 'supplier')->get();
+            $purchaseReturns = PurchaseReturn::lifecycleActive()->with('warehouse', 'supplier')->get();
         }
 
         return view('excel.purchase-return-report-excel', ['purchaseReturns' => $purchaseReturns]);

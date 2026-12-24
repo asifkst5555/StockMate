@@ -11,7 +11,7 @@ class ProductPurchaseReturnReportExport implements FromView
     {
         $productId = request()->get('product_id');
 
-        $purchaseReturns = PurchaseReturn::whereHas('purchaseReturnItems', function ($q) use ($productId) {
+        $purchaseReturns = PurchaseReturn::lifecycleActive()->whereHas('purchaseReturnItems', function ($q) use ($productId) {
             $q->where('product_id', '=', $productId);
         })->with(['purchaseReturnItems.product', 'supplier'])->get();
 

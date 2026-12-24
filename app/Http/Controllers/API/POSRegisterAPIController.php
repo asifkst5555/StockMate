@@ -151,8 +151,23 @@ class POSRegisterAPIController extends AppBaseController
             ->pluck('id')
             ->toArray();
 
-        // Get all active payment methods dynamically
-        $paymentMethods = PaymentMethod::where('status', true)->get();
+        $usedMethodIds = ! empty($saleIds)
+            ? SalesPayment::whereIn('sale_id', $saleIds)
+                ->whereBetween('created_at', [$startDate, $endDate])
+                ->pluck('payment_type')
+                ->filter()
+                ->unique()
+                ->values()
+                ->all()
+            : [];
+
+        // Include all active payment methods plus any archived methods already used in this shift
+        $paymentMethods = PaymentMethod::where(function ($q) use ($usedMethodIds) {
+            $q->where('status', true);
+            if (! empty($usedMethodIds)) {
+                $q->orWhereIn('id', $usedMethodIds);
+            }
+        })->get();
 
         // Initialize payment methods array for dynamic display
         $data['payment_methods'] = [];

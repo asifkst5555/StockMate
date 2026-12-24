@@ -11,7 +11,7 @@ class ExpenseWarehouseReportExport implements FromView
     {
         $warehouseId = request()->get('warehouse_id');
 
-        $query = Expense::with('warehouse', 'expenseCategory', 'user')->has('warehouse');
+        $query = Expense::lifecycleActive()->with('warehouse', 'expenseCategory', 'user')->has('warehouse');
 
         if (isset($warehouseId) && $warehouseId != 'null') {
             $query->whereWarehouseId($warehouseId);

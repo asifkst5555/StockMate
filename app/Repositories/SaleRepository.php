@@ -101,13 +101,24 @@ class SaleRepository extends BaseRepository
                 || ! empty($input['hold_ref_no'])
                 || array_key_exists('payment_details', $input);
 
-            if ($isPosSale) {
-                $warehouse = \App\Models\Warehouse::whereKey((int) $saleInputArray['warehouse_id'])
-                    ->lockForUpdate()
-                    ->first();
+            $warehouse = \App\Models\Warehouse::whereKey((int) $saleInputArray['warehouse_id'])
+                ->lockForUpdate()
+                ->first();
 
+            if ($warehouse && $warehouse->status !== null && ! (bool) $warehouse->status) {
+                throw new UnprocessableEntityHttpException('The selected warehouse is archived/inactive.');
+            }
+
+            if ($isPosSale) {
                 if (! $warehouse || ! (bool) ($warehouse->pos_enabled ?? true)) {
                     throw new UnprocessableEntityHttpException('The selected warehouse is disabled for POS operations.');
+                }
+            }
+
+            if (! empty($saleInputArray['customer_id'])) {
+                $customerCheck = Customer::whereKey((int) $saleInputArray['customer_id'])->first();
+                if ($customerCheck && $customerCheck->is_active !== null && ! (bool) $customerCheck->is_active) {
+                    throw new UnprocessableEntityHttpException('Cannot create sale for an archived customer.');
                 }
             }
 
@@ -147,6 +158,9 @@ class SaleRepository extends BaseRepository
                 $warehouseId = (int) ($saleItem['warehouse_id'] ?? $saleInputArray['warehouse_id']);
                 $productModel = Product::whereKey($saleItem['product_id'])->first();
                 if ($productModel) {
+                    if ($productModel->is_active !== null && ! (bool) $productModel->is_active) {
+                        throw new UnprocessableEntityHttpException("Product '{$productModel->name}' is archived and cannot be sold.");
+                    }
                     $stockService->assertSupportedUnitParity($productModel, $saleItem['sale_unit'] ?? null, 'sale');
                 }
 
@@ -622,15 +636,16 @@ class SaleRepository extends BaseRepository
             $sale = $this->updateSaleCalculation($input, $id);
             if (\Illuminate\Support\Facades\Schema::hasTable('lifecycle_audit_logs') && \Illuminate\Support\Facades\Auth::check()) {
                 try {
-                    app(\App\Services\Lifecycle\LifecycleAuditService::class)->log(
+                    app(\App\Services\Lifecycle\LifecycleAuditService::class)->record(
                         entityType: 'sale',
                         entityId: $sale->id,
                         action: \App\Services\Lifecycle\LifecycleAction::CORRECT,
                         actor: \Illuminate\Support\Facades\Auth::user(),
+                        tenantId: $sale->tenant_id,
+                        entityReference: $sale->reference_code ?? ('#' . $sale->id),
                         reason: $input['reason'] ?? 'Sale controlled correction',
-                        beforeSnapshot: $beforeSnapshot,
-                        afterSnapshot: $sale->only(['customer_id', 'warehouse_id', 'grand_total', 'paid_amount', 'payment_status', 'status']),
-                        tenantId: $sale->tenant_id
+                        beforeValues: $beforeSnapshot,
+                        afterValues: $sale->only(['customer_id', 'warehouse_id', 'grand_total', 'paid_amount', 'payment_status', 'status'])
                     );
                 } catch (\Throwable) {
                 }

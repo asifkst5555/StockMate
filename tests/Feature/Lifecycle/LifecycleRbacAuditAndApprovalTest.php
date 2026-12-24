@@ -47,6 +47,7 @@ class LifecycleRbacAuditAndApprovalTest extends TestCase
     private Product $productA;
     private Customer $customerA;
     private int $paymentTypeA;
+    private int $planId;
 
     protected function setUp(): void
     {
@@ -107,6 +108,7 @@ class LifecycleRbacAuditAndApprovalTest extends TestCase
             $planAttrs['currency_id'] = \App\Models\Currency::first()?->id ?? 1;
         }
         $plan = Plan::create($planAttrs);
+        $this->planId = (int) $plan->id;
         PlanFeature::create(['plan_id' => $plan->id, 'inventory_management' => 1, 'pos_management' => 1, 'reports' => 1]);
         foreach ([$ownerA, $this->cashierA, $this->managerA] as $u) {
             UserStore::create(['user_id' => $u->id, 'store_id' => $storeA->id]);
@@ -203,7 +205,7 @@ class LifecycleRbacAuditAndApprovalTest extends TestCase
         ]);
         $approver2->assignRole($approver2Role);
         UserStore::create(['user_id' => $approver2->id, 'store_id' => Store::where('tenant_id', $this->tenantA)->value('id')]);
-        Subscription::create(['user_id' => $approver2->id, 'plan_id' => Plan::first()->id, 'status' => Subscription::ACTIVE, 'start_date' => now()->subDay(), 'end_date' => now()->addYear()]);
+        Subscription::create(['user_id' => $approver2->id, 'plan_id' => $this->planId, 'status' => Subscription::ACTIVE, 'start_date' => now()->subDay(), 'end_date' => now()->addYear()]);
 
         $this->actingAs($approver2)
             ->postJson('/api/lifecycle/approvals/' . $approvalId . '/approve', ['notes' => 'Verified shift tape'])
@@ -243,6 +245,67 @@ class LifecycleRbacAuditAndApprovalTest extends TestCase
         $this->assertSame('[REDACTED]', $sanitized['api_token']);
         $this->assertSame('[REDACTED]', $sanitized['nested']['client_secret']);
         $this->assertSame('safe note', $sanitized['nested']['note']);
+    }
+
+    public function test_stale_target_state_hash_causes_409_conflict_and_reject_works_with_note(): void
+    {
+        POSRegister::forceCreate([
+            'user_id' => $this->cashierA->id, 'tenant_id' => $this->tenantA,
+            'cash_in_hand' => 100, 'total_sale' => 50, 'total_amount' => 50,
+            'created_at' => now()->subHours(3), 'closed_at' => now()->subHour(),
+        ]);
+
+        $sale = Sale::forceCreate([
+            'date' => now()->toDateString(), 'customer_id' => $this->customerA->id, 'warehouse_id' => $this->whA->id,
+            'reference_code' => 'SA_HASH_1', 'grand_total' => 50, 'paid_amount' => 50, 'status' => 1,
+            'payment_status' => 1, 'payment_type' => $this->paymentTypeA, 'user_id' => $this->cashierA->id, 'tenant_id' => $this->tenantA,
+            'created_at' => now()->subHours(2),
+        ]);
+
+        $reqRes = $this->actingAs($this->managerA)
+            ->postJson('/api/lifecycle/sale/' . $sale->id . '/reverse', ['reason' => 'Closed register fix'])
+            ->assertStatus(202);
+        $approvalId = $reqRes->json('data.approval_request_id');
+
+        // Mutate sale while pending -> approval must return 409 Conflict
+        $sale->forceFill(['grand_total' => 75])->save();
+
+        $approverRole = Role::forceCreate(['name' => 'approver_hash_' . $this->tenantA, 'guard_name' => 'web', 'tenant_id' => $this->tenantA]);
+        $approverRole->syncPermissions(['view_sale', 'reverse_sales', 'approve_sensitive_operations', 'view_lifecycle_audit']);
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+        $approver = User::create([
+            'first_name' => 'Checker', 'email' => 'chk-' . $this->tenantA . '@test.local',
+            'password' => Hash::make('pass1234'), 'tenant_id' => $this->tenantA, 'status' => 1, 'email_verified_at' => now(),
+        ]);
+        $approver->assignRole($approverRole);
+        UserStore::create(['user_id' => $approver->id, 'store_id' => Store::where('tenant_id', $this->tenantA)->value('id')]);
+        Subscription::create(['user_id' => $approver->id, 'plan_id' => $this->planId, 'status' => Subscription::ACTIVE, 'start_date' => now()->subDay(), 'end_date' => now()->addYear()]);
+
+        $this->actingAs($approver)
+            ->postJson('/api/lifecycle/approvals/' . $approvalId . '/approve', ['note' => 'Trying stale approve'])
+            ->assertStatus(409);
+
+        // Reject works cleanly with `note`
+        $this->actingAs($approver)
+            ->postJson('/api/lifecycle/approvals/' . $approvalId . '/reject', ['note' => 'Sale amount changed; resubmit'])
+            ->assertOk();
+
+        $this->assertDatabaseHas('lifecycle_approval_requests', ['id' => $approvalId, 'status' => 'rejected']);
+    }
+
+    public function test_disabled_plan_feature_blocks_lifecycle_mutation_with_403(): void
+    {
+        $sale = Sale::forceCreate([
+            'date' => now()->toDateString(), 'customer_id' => $this->customerA->id, 'warehouse_id' => $this->whA->id,
+            'reference_code' => 'SA_PLAN_1', 'grand_total' => 50, 'paid_amount' => 50, 'status' => 1,
+            'payment_status' => 1, 'payment_type' => $this->paymentTypeA, 'user_id' => $this->cashierA->id, 'tenant_id' => $this->tenantA,
+        ]);
+
+        PlanFeature::where('plan_id', $this->planId)->update(['pos_management' => 0]);
+
+        $this->actingAs($this->managerA)
+            ->postJson('/api/lifecycle/sale/' . $sale->id . '/reverse', ['reason' => 'Plan feature disabled'])
+            ->assertStatus(403);
     }
 
     private function createSqliteSchema(): void

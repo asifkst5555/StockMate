@@ -103,15 +103,22 @@ class LifecycleController extends AppBaseController
     {
         $validated = $request->validate([
             'note' => 'nullable|string|max:500',
+            'notes' => 'nullable|string|max:500',
         ]);
 
+        $note = $validated['note'] ?? $validated['notes'] ?? null;
+
         return $this->orchestrator
-            ->approveRequest($approvalRequestId, Auth::user(), $validated['note'] ?? null)
+            ->approveRequest($approvalRequestId, Auth::user(), $note)
             ->toJsonResponse();
     }
 
     public function reject(Request $request, int $approvalRequestId): JsonResponse
     {
+        if (! $request->filled('note') && $request->filled('notes')) {
+            $request->merge(['note' => $request->input('notes')]);
+        }
+
         $validated = $request->validate([
             'note' => 'required|string|min:2|max:500',
         ]);

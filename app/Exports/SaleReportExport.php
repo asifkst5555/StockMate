@@ -12,6 +12,10 @@ class SaleReportExport implements FromView
     {
         $query = Sale::with(['saleItems', 'warehouse', 'customer', 'payments'])->latest('id');
         SalesReportQueryService::applyFilters($query, request());
+        $lf = strtolower(trim((string) request()->get('lifecycle_filter', '')));
+        if (! in_array($lf, ['voided', 'reversed', 'all'], true)) {
+            $query->lifecycleActive();
+        }
         $sales = $query->get();
 
         return view('excel.all-sale-report-excel', ['sales' => $sales]);

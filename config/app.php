@@ -59,6 +59,8 @@ return [
 
     'asset_url' => env('ASSET_URL', null),
 
+    'public_path' => env('PUBLIC_PATH', env('APP_PUBLIC_PATH')),
+
     'media_disc' => env('MEDIA_DISK', 'public'),
     'upgrade_mode' => env('UPGRADE_MODE'),
     'demo_quick_login_enabled' => filter_var(env('DEMO_QUICK_LOGIN_ENABLED', false), FILTER_VALIDATE_BOOLEAN),

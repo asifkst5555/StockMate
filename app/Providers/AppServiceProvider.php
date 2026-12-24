@@ -12,8 +12,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        if ($publicPath = env('PUBLIC_PATH')) {
-            $this->app->usePublicPath($publicPath);
+        $publicPath = config('app.public_path') ?: ($_ENV['PUBLIC_PATH'] ?? $_SERVER['PUBLIC_PATH'] ?? null);
+        if (is_string($publicPath) && $publicPath !== '' && is_dir($publicPath)) {
+            $this->app->usePublicPath(rtrim($publicPath, DIRECTORY_SEPARATOR));
         }
 
         if ($this->app->isLocal() && class_exists(\Barryvdh\LaravelIdeHelper\IdeHelperServiceProvider::class)) {

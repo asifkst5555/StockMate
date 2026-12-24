@@ -12,7 +12,7 @@ import DeletePaymentMethod from './DeletePaymentMethod'
 import { changePaymentMethodStatus, fetchPaymentMethods } from '../../store/action/paymentMethodAction'
 
 const PaymentMethod = () => {
-    const { isLoading, paymentMethods } = useSelector(state => state);
+    const { isLoading, paymentMethods, isCallFetchDataApi } = useSelector(state => state);
     const dispatch = useDispatch();
     const [showEditModal, setShowEditModal] = useState(false);
     const [editData, setEditData] = useState();
@@ -103,6 +103,7 @@ const PaymentMethod = () => {
                 AddButton={<CreatePaymentMethod />}
                 isShowSearch
                 pagination={false}
+                isCallFetchDataApi={isCallFetchDataApi}
                 title={"payment.methods.title"}
             />
             <PaymentMethodForm

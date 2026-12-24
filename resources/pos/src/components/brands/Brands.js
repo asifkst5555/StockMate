@@ -12,6 +12,7 @@ import TabTitle from '../../shared/tab-title/TabTitle';
 import {getFormattedMessage, getPermission, placeholderText} from '../../shared/sharedMethod';
 import { Permissions, Tokens } from '../../constants';
 import TopProgressBar from "../../shared/components/loaders/TopProgressBar";
+import LifecycleStatusBadge from '../../shared/lifecycle/LifecycleStatusBadge';
 
 const Brands = () => {
     const {brands, totalRecord, isLoading, isCallFetchDataApi, allConfigData } = useSelector(state => state);
@@ -40,7 +41,9 @@ const Brands = () => {
         name: item.attributes.name,
         image: item.attributes.image,
         product_count: item.attributes.product_count ?? 0,
-        id: item.id
+        id: item.id,
+        is_active: item.attributes.is_active ?? true,
+        archived_at: item.attributes.archived_at ?? null,
     }));
 
     const columns = [
@@ -57,8 +60,11 @@ const Brands = () => {
                             <img src={imageUrl} height='50' width='50' alt='Brand Image'
                                  className='image image-circle image-mini'/>
                         </div>
-                        <div className='d-flex flex-column'>
+                        <div className='d-flex align-items-center gap-2 flex-wrap'>
                             <span>{row.name}</span>
+                            {row.is_active === false && (
+                                <LifecycleStatusBadge record={row} mode='master' />
+                            )}
                         </div>
                     </div>
                 )
@@ -101,6 +107,8 @@ const Brands = () => {
                 AddButton={getPermission(allConfigData?.permissions, Permissions.CREATE_BRANDS) && <CreateBrands />}
                 totalRows={totalRecord}
                 isLoading={isLoading}
+                isLifecycleFilter
+                lifecycleMode="master"
                 isCallFetchDataApi={isCallFetchDataApi}
             />
             <EditBrands handleClose={handleClose} show={edit} brand={brand}/>

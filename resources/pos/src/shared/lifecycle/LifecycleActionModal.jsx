@@ -177,7 +177,9 @@ const LifecycleActionModal = ({
     const canRestore = Boolean(inspection?.can_restore);
     const canVoid = Boolean(inspection?.can_void);
     const canReverse = Boolean(inspection?.can_reverse);
-    const requiresApproval = Boolean(inspection?.requires_approval);
+    const requiresApproval = Boolean(
+        inspection?.requires_approval || inspection?.requires_approval_for_reverse
+    );
 
     const permissions = Array.isArray(allConfigData?.permissions)
         ? allConfigData.permissions

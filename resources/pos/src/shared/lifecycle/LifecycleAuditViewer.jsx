@@ -88,8 +88,8 @@ const LifecycleAuditViewer = () => {
             const { request, mode } = reviewModal;
             const res =
                 mode === "approve"
-                    ? await approveLifecycleRequest(request.id, { notes: reviewNotes })
-                    : await rejectLifecycleRequest(request.id, { notes: reviewNotes });
+                    ? await approveLifecycleRequest(request.id, { note: reviewNotes })
+                    : await rejectLifecycleRequest(request.id, { note: reviewNotes });
 
             dispatch(
                 addToast({
@@ -379,20 +379,43 @@ const LifecycleAuditViewer = () => {
                     </Modal.Title>
                 </Modal.Header>
                 <Modal.Body>
+                    {selectedLog && (
+                        <div className="mb-3 small text-muted d-flex flex-wrap gap-3">
+                            {selectedLog.actor_name && (
+                                <span>
+                                    <strong>Actor:</strong> {selectedLog.actor_name}
+                                    {selectedLog.actor_role ? ` (${selectedLog.actor_role})` : ""}
+                                </span>
+                            )}
+                            {selectedLog.correlation_id && (
+                                <span>
+                                    <strong>Correlation ID:</strong> {selectedLog.correlation_id}
+                                </span>
+                            )}
+                        </div>
+                    )}
                     <div className="row g-3 small">
                         <div className="col-md-6">
                             <div className="fw-bold mb-1">Before Snapshot</div>
                             <pre className="bg-light p-2 rounded" style={{ maxHeight: 280, overflow: "auto" }}>
-                                {JSON.stringify(selectedLog?.before_snapshot || {}, null, 2)}
+                                {JSON.stringify(selectedLog?.before_values ?? selectedLog?.before_snapshot ?? {}, null, 2)}
                             </pre>
                         </div>
                         <div className="col-md-6">
                             <div className="fw-bold mb-1">After Snapshot</div>
                             <pre className="bg-light p-2 rounded" style={{ maxHeight: 280, overflow: "auto" }}>
-                                {JSON.stringify(selectedLog?.after_snapshot || {}, null, 2)}
+                                {JSON.stringify(selectedLog?.after_values ?? selectedLog?.after_snapshot ?? {}, null, 2)}
                             </pre>
                         </div>
                     </div>
+                    {selectedLog?.related_transaction_ids && (
+                        <div className="mt-3 small">
+                            <div className="fw-bold mb-1">Related Transaction IDs</div>
+                            <pre className="bg-light p-2 rounded mb-0" style={{ maxHeight: 160, overflow: "auto" }}>
+                                {JSON.stringify(selectedLog.related_transaction_ids, null, 2)}
+                            </pre>
+                        </div>
+                    )}
                 </Modal.Body>
                 <Modal.Footer>
                     <Button variant="secondary" onClick={() => setSelectedLog(null)}>

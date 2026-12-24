@@ -18,6 +18,7 @@ import TopProgressBar from "../../../shared/components/loaders/TopProgressBar";
 import moment from "moment";
 import useSelectedWarehouse from "../../../utils/useSelectedWarehouse";
 import ReportCustomizationPanel from "../../../shared/reports/ReportCustomizationPanel";
+import LifecycleStatusBadge from "../../../shared/lifecycle/LifecycleStatusBadge";
 
 const EMPTY_SUMMARY = {
     sales_count: 0,
@@ -134,6 +135,7 @@ const SaleReport = (props) => {
                     paid_amount: paidAmount,
                     due_amount: dueAmount,
                     currency: currencySymbol,
+                    lifecycle_state: attrs.lifecycle_state || "posted",
                     id: sale?.id,
                 };
             }),
@@ -231,6 +233,11 @@ const SaleReport = (props) => {
                     }
                     return <span className="badge bg-light-secondary">-</span>;
                 },
+            },
+            {
+                name: "Lifecycle",
+                sortable: false,
+                cell: (row) => <LifecycleStatusBadge record={row} mode="transaction" />,
             },
             {
                 name: getFormattedMessage("globally.detail.discount"),
@@ -481,6 +488,8 @@ const SaleReport = (props) => {
                 isShowFilterField
                 isStatus
                 isPaymentStatus
+                isLifecycleFilter
+                lifecycleMode="transaction"
                 onExcelClick={onExcelClick}
             />
             <ReportCustomizationPanel

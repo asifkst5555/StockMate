@@ -11,6 +11,7 @@ import { getFormattedMessage, getPermission, placeholderText } from '../../share
 import ActionButton from '../../shared/action-buttons/ActionButton';
 import TopProgressBar from "../../shared/components/loaders/TopProgressBar";
 import { Permissions } from '../../constants';
+import LifecycleStatusBadge from '../../shared/lifecycle/LifecycleStatusBadge';
 
 const ExpenseCategory = (props) => {
     const { fetchExpenseCategories, expenseCategories, totalRecord, isLoading, isCallFetchDataApi, allConfigData } = props;
@@ -35,7 +36,9 @@ const ExpenseCategory = (props) => {
 
     const itemsValue = expenseCategories.length >= 0 && expenseCategories.map(expense => ({
         name: expense.attributes.name,
-        id: expense.id
+        id: expense.id,
+        is_active: expense.attributes.is_active ?? true,
+        archived_at: expense.attributes.archived_at ?? null,
     }));
 
     const columns = [
@@ -44,6 +47,14 @@ const ExpenseCategory = (props) => {
             selector: row => row.name,
             sortField: 'name',
             sortable: true,
+            cell: row => (
+                <div className="d-flex align-items-center gap-2 flex-wrap">
+                    <span>{row.name}</span>
+                    {row.is_active === false && (
+                        <LifecycleStatusBadge record={row} mode="master" />
+                    )}
+                </div>
+            ),
         },
         ...(getPermission(allConfigData?.permissions, Permissions.EDIT_EXPENSE_CATEGORIES) ||
         getPermission(allConfigData?.permissions, Permissions.DELETE_EXPENSE_CATEGORIES) ? [{
@@ -74,6 +85,8 @@ const ExpenseCategory = (props) => {
                 isLoading={isLoading}
                 AddButton={getPermission(allConfigData?.permissions, Permissions.CREATE_EXPENSE_CATEGORIES) && <CreateExpenseCategory />}
                 isCallFetchDataApi={isCallFetchDataApi}
+                isLifecycleFilter
+                lifecycleMode="master"
                 totalRows={totalRecord}
             />
             <EditExpenseCategory handleClose={handleClose} show={editModel} expenseCategory={expenseCategory} />

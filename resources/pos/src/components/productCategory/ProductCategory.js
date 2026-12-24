@@ -15,6 +15,7 @@ import user from '../../assets/images/productCategory_logo.jpeg';
 import ActionButton from '../../shared/action-buttons/ActionButton';
 import { Permissions } from '../../constants';
 import TopProgressBar from '../../shared/components/loaders/TopProgressBar';
+import LifecycleStatusBadge from '../../shared/lifecycle/LifecycleStatusBadge';
 
 const ProductCategory = (props) => {
     const {
@@ -52,6 +53,8 @@ const ProductCategory = (props) => {
                 image: category.attributes?.image || '',
                 products_count: Number(category.attributes?.products_count ?? 0),
                 id: category.id,
+                is_active: category.attributes?.is_active ?? true,
+                archived_at: category.attributes?.archived_at ?? null,
             })),
         [productCategories]
     );
@@ -96,9 +99,14 @@ const ProductCategory = (props) => {
                             />
                         </Link>
                         <div className="d-flex flex-column">
-                            <Link to={categoryUrl} className="sm-category-name-link fw-semibold text-decoration-none">
-                                {row.name}
-                            </Link>
+                            <div className="d-flex align-items-center gap-2 flex-wrap">
+                                <Link to={categoryUrl} className="sm-category-name-link fw-semibold text-decoration-none">
+                                    {row.name}
+                                </Link>
+                                {row.is_active === false && (
+                                    <LifecycleStatusBadge record={row} mode="master" />
+                                )}
+                            </div>
                             <span className="text-muted small">
                                 {row.products_count} {row.products_count === 1 ? 'product' : 'products'}
                             </span>
@@ -225,6 +233,8 @@ const ProductCategory = (props) => {
                     )
                 }
                 isCallFetchDataApi={isCallFetchDataApi}
+                isLifecycleFilter
+                lifecycleMode="master"
                 totalRows={totalRecord}
             />
 

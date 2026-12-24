@@ -15,10 +15,10 @@ Seeded via `2026_12_24_000005_seed_lifecycle_permissions.php` and synchronized i
 | `void_purchases` | Void pending/draft purchases | Yes | Yes | Yes | No | No | No |
 | `reverse_purchases` | Reverse eligible posted purchases & returns | Yes | Yes | Yes | No | No | No |
 | `void_sales` | Void eligible sales & quotations | Yes | Yes | Yes | No | No | No |
-| `reverse_sales` | Reverse posted sales, payments & returns | Yes | Yes | Yes | Yes | No | No |
+| `reverse_sales` | Reverse posted sales, payments & returns | Yes | Yes | Yes | No | No | No |
 | `reverse_expenses` | Reverse posted expense entries | Yes | Yes | Yes | Yes | No | No |
 | `manage_stock_adjustments` | Create/manage compensating stock adjustments | Yes | Yes | Yes | No | Yes | No |
-| `approve_sensitive_operations` | Approve/reject Maker-Checker requests | Yes | Yes | Yes | Yes | No | No |
+| `approve_sensitive_operations` | Approve/reject Maker-Checker requests | Yes | Yes | No | No | No | No |
 | `view_lifecycle_audit` | View immutable lifecycle audit trail | Yes | Yes | Yes | Yes | No | No |
 
 ## Enforcement Guarantees

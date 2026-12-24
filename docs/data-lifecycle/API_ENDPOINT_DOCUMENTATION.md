@@ -38,6 +38,6 @@ All endpoints reside under `/api/lifecycle` with `auth:sanctum`, `verified`, `us
 ## 3. Approvals & Governance
 
 - `GET /api/lifecycle/approvals?status=pending&entity_type=sale` — Lists tenant-scoped approval requests.
-- `POST /api/lifecycle/approvals/{approvalRequestId}/approve` — Body `{ "notes": "optional" }`. Executes queued lifecycle action transactionally after verifying `requested_by != reviewer_id` and unchanged `target_state_hash`.
-- `POST /api/lifecycle/approvals/{approvalRequestId}/reject` — Body `{ "notes": "required string (2..500)" }`. Marks request rejected and logs rejection.
+- `POST /api/lifecycle/approvals/{approvalRequestId}/approve` — Body `{ "note": "optional" }` (also accepts `notes`). Executes queued lifecycle action transactionally after verifying `requested_by != reviewer_id` and unchanged `target_state_hash`.
+- `POST /api/lifecycle/approvals/{approvalRequestId}/reject` — Body `{ "note": "required string (2..500)" }` (also accepts `notes`). Marks request rejected and logs rejection.
 - `GET /api/lifecycle/audit-logs?entity_type=&action=` — Lists append-only tenant-scoped audit history.

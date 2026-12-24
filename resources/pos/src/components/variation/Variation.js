@@ -11,6 +11,7 @@ import ActionButton from '../../shared/action-buttons/ActionButton';
 import EditVariation from './EditVariation';
 import DeleteVariation from './DeleteVariation';
 import { Permissions } from '../../constants';
+import LifecycleStatusBadge from '../../shared/lifecycle/LifecycleStatusBadge';
 
 
 const Variation = (props) => {
@@ -48,6 +49,8 @@ const Variation = (props) => {
         name: variation.attributes.name,
         id: variation.id,
         variation_types: variation.attributes.variation_types,
+        is_active: variation.attributes.is_active ?? true,
+        archived_at: variation.attributes.archived_at ?? null,
     }));
 
     const columns = [
@@ -56,6 +59,14 @@ const Variation = (props) => {
             selector: row => row.name,
             sortField: 'name',
             sortable: true,
+            cell: row => (
+                <div className="d-flex align-items-center gap-2 flex-wrap">
+                    <span>{row.name}</span>
+                    {row.is_active === false && (
+                        <LifecycleStatusBadge record={row} mode="master" />
+                    )}
+                </div>
+            ),
         },
         {
             name: placeholderText('variation.types.title'),
@@ -90,6 +101,8 @@ const Variation = (props) => {
                 isLoading={isLoading}
                 AddButton={getPermission(allConfigData?.permissions, Permissions.CREATE_VARIATIONS) && <CreateVariation />}
                 isCallFetchDataApi={isCallFetchDataApi}
+                isLifecycleFilter
+                lifecycleMode="master"
                 totalRows={totalRecord}
             />
             <EditVariation handleClose={handleClose} show={editModel} variation={variation} />

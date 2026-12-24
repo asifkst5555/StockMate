@@ -12,6 +12,7 @@ import {getFormattedDate, getFormattedMessage, getPermission, placeholderText} f
 import ActionButton from '../../shared/action-buttons/ActionButton';
 import TopProgressBar from "../../shared/components/loaders/TopProgressBar";
 import { Permissions } from '../../constants';
+import LifecycleStatusBadge from '../../shared/lifecycle/LifecycleStatusBadge';
 
 const Units = (props) => {
     const {fetchUnits, units, totalRecord, isLoading, allConfigData, isCallFetchDataApi} = props;
@@ -42,7 +43,9 @@ const Units = (props) => {
                 name: unit.attributes.name,
                 short_name: unit.attributes.short_name,
                 base_unit: unit.attributes.base_unit_name?.name ? unit.attributes.base_unit_name?.name : 'N/A',
-                id: unit.id
+                id: unit.id,
+                is_active: unit.attributes.is_active ?? true,
+                archived_at: unit.attributes.archived_at ?? null,
             }
         )
     });
@@ -53,6 +56,14 @@ const Units = (props) => {
             selector: row => row.name,
             sortField: 'name',
             sortable: true,
+            cell: row => (
+                <div className="d-flex align-items-center gap-2 flex-wrap">
+                    <span>{row.name}</span>
+                    {row.is_active === false && (
+                        <LifecycleStatusBadge record={row} mode="master" />
+                    )}
+                </div>
+            ),
         },
         {
             name: getFormattedMessage('unit.modal.input.short-name.label'),
@@ -124,7 +135,10 @@ const Units = (props) => {
                 title={getFormattedMessage('base-unit.title')}
                 totalRows={totalRecord}
                 isShowFilterField
-                isUnitFilter isCallFetchDataApi={isCallFetchDataApi}
+                isUnitFilter
+                isLifecycleFilter
+                lifecycleMode="master"
+                isCallFetchDataApi={isCallFetchDataApi}
             />
             <EditUnits handleClose={handleClose} show={editModel} unit={unit}/>
             <DeleteUnits onClickDeleteModel={onClickDeleteModel} deleteModel={deleteModel}

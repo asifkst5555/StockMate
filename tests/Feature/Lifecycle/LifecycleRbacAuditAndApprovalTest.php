@@ -26,6 +26,7 @@ use App\Models\User;
 use App\Models\UserStore;
 use App\Models\Warehouse;
 use App\Services\Lifecycle\AuditPayloadSanitizer;
+use App\Services\Rbac\RoleTemplateRegistry;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -308,6 +309,131 @@ class LifecycleRbacAuditAndApprovalTest extends TestCase
             ->assertStatus(403);
     }
 
+    public function test_all_five_predefined_role_templates_enforce_lifecycle_rbac_and_audit_fields(): void
+    {
+        $templates = RoleTemplateRegistry::templates();
+        $storeAId = (int) Store::where('tenant_id', $this->tenantA)->value('id');
+        $unitId = (int) $this->productA->product_unit;
+        $catId = (int) $this->productA->product_category_id;
+        $brandId = (int) $this->productA->brand_id;
+
+        foreach (array_unique(array_merge(...array_values(array_map(fn ($t) => $t['permissions'], $templates)))) as $permName) {
+            Permission::findOrCreate($permName, 'web');
+        }
+
+        $roleUsers = [];
+        foreach ($templates as $roleName => $meta) {
+            $role = Role::withoutGlobalScopes()->firstOrCreate(
+                ['name' => $roleName, 'guard_name' => 'web'],
+                ['display_name' => $meta['display_name'], 'is_system' => true, 'is_system_preset' => true, 'is_active' => true]
+            );
+            $role->syncPermissions($meta['permissions']);
+
+            $user = User::create([
+                'first_name' => $meta['template_key'],
+                'email' => $meta['template_key'] . '-' . $this->tenantA . '@test.local',
+                'password' => Hash::make('pass1234'),
+                'tenant_id' => $this->tenantA,
+                'status' => 1,
+                'email_verified_at' => now(),
+            ]);
+            $user->assignRole($role);
+            UserStore::create(['user_id' => $user->id, 'store_id' => $storeAId]);
+            Subscription::create([
+                'user_id' => $user->id,
+                'plan_id' => $this->planId,
+                'status' => Subscription::ACTIVE,
+                'start_date' => now()->subDay(),
+                'end_date' => now()->addYear(),
+            ]);
+            $roleUsers[$roleName] = $user;
+        }
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+
+        $makeCleanProduct = function (string $code) use ($unitId, $catId, $brandId): Product {
+            $mp = MainProduct::create([
+                'name' => 'RoleProd ' . $code,
+                'code' => $code,
+                'product_unit' => $unitId,
+                'product_type' => MainProduct::SINGLE_PRODUCT,
+                'tenant_id' => $this->tenantA,
+            ]);
+
+            return Product::create([
+                'main_product_id' => $mp->id,
+                'name' => 'RoleProd ' . $code,
+                'code' => $code,
+                'product_category_id' => $catId,
+                'brand_id' => $brandId,
+                'product_price' => 25,
+                'product_cost' => 15,
+                'product_unit' => $unitId,
+                'sale_unit' => $unitId,
+                'purchase_unit' => $unitId,
+                'tenant_id' => $this->tenantA,
+            ]);
+        };
+
+        $prod1 = $makeCleanProduct('RP1-' . $this->tenantA);
+        $prod2 = $makeCleanProduct('RP2-' . $this->tenantA);
+        $openSale = Sale::forceCreate([
+            'date' => now()->toDateString(),
+            'customer_id' => $this->customerA->id,
+            'warehouse_id' => $this->whA->id,
+            'reference_code' => 'SA_5ROLE_1',
+            'grand_total' => 50,
+            'paid_amount' => 50,
+            'status' => 1,
+            'payment_status' => 1,
+            'payment_type' => $this->paymentTypeA,
+            'user_id' => $roleUsers[RoleTemplateRegistry::PRESET_POS_OPERATOR]->id,
+            'tenant_id' => $this->tenantA,
+        ]);
+
+        // 1. POS Operator: cannot archive, delete, reverse sale, or view lifecycle audit
+        $posUser = $roleUsers[RoleTemplateRegistry::PRESET_POS_OPERATOR];
+        $this->actingAs($posUser)->postJson('/api/lifecycle/product/' . $prod1->id . '/archive', ['reason' => 'Unauthorized'])->assertStatus(403);
+        $this->actingAs($posUser)->postJson('/api/lifecycle/sale/' . $openSale->id . '/reverse', ['reason' => 'Unauthorized'])->assertStatus(403);
+        $this->actingAs($posUser)->getJson('/api/lifecycle/audit-logs')->assertStatus(403);
+
+        // 2. Inventory Staff: can archive product, CANNOT restore, delete product, reverse sale, or view audit
+        $invUser = $roleUsers[RoleTemplateRegistry::PRESET_INVENTORY_STAFF];
+        $this->actingAs($invUser)->postJson('/api/lifecycle/product/' . $prod1->id . '/archive', ['reason' => 'Seasonal hold'])->assertOk();
+        $this->actingAs($invUser)->postJson('/api/lifecycle/product/' . $prod1->id . '/restore', ['reason' => 'Unauthorized restore'])->assertStatus(403);
+        $this->actingAs($invUser)->deleteJson('/api/products/' . $prod2->id)->assertStatus(403);
+        $this->actingAs($invUser)->postJson('/api/lifecycle/sale/' . $openSale->id . '/reverse', ['reason' => 'Unauthorized'])->assertStatus(403);
+        $this->actingAs($invUser)->getJson('/api/lifecycle/audit-logs')->assertStatus(403);
+
+        // 3. Accountant: can view lifecycle audit, CANNOT archive/restore products or reverse sales
+        $accUser = $roleUsers[RoleTemplateRegistry::PRESET_ACCOUNTANT];
+        $this->actingAs($accUser)->getJson('/api/lifecycle/audit-logs')->assertOk();
+        $this->actingAs($accUser)->postJson('/api/lifecycle/product/' . $prod1->id . '/restore', ['reason' => 'Unauthorized'])->assertStatus(403);
+        $this->actingAs($accUser)->postJson('/api/lifecycle/sale/' . $openSale->id . '/reverse', ['reason' => 'Unauthorized'])->assertStatus(403);
+
+        // 4. Manager: can restore product, reverse open sale, view audit; CANNOT permanently delete product
+        $mgrUser = $roleUsers[RoleTemplateRegistry::PRESET_MANAGER];
+        $this->actingAs($mgrUser)->postJson('/api/lifecycle/product/' . $prod1->id . '/restore', ['reason' => 'Restored by manager'])->assertOk();
+        $this->actingAs($mgrUser)->deleteJson('/api/products/' . $prod2->id)->assertStatus(403);
+        $this->actingAs($mgrUser)->postJson('/api/lifecycle/sale/' . $openSale->id . '/reverse', ['reason' => 'Reversed by manager'])->assertOk();
+        $this->actingAs($mgrUser)->getJson('/api/lifecycle/audit-logs')->assertOk();
+
+        // 5. Delegated Store Admin: can permanently delete clean unreferenced product and inspect audit with full attribution
+        $adminUser = $roleUsers[RoleTemplateRegistry::PRESET_ADMIN];
+        $this->actingAs($adminUser)->deleteJson('/api/products/' . $prod2->id)->assertOk();
+        $this->assertDatabaseMissing('products', ['id' => $prod2->id]);
+
+        $auditRow = LifecycleAuditLog::where('entity_type', 'product')
+            ->where('entity_id', (string) $prod1->id)
+            ->where('action', 'restore')
+            ->firstOrFail();
+        $this->assertSame((int) $mgrUser->id, (int) $auditRow->actor_user_id);
+        $this->assertSame('Restored by manager', $auditRow->reason);
+        $this->assertNotEmpty($auditRow->correlation_id);
+        $this->assertNotEmpty($auditRow->actor_role);
+        $this->assertNotNull($auditRow->before_values);
+        $this->assertNotNull($auditRow->after_values);
+    }
+
     private function createSqliteSchema(): void
     {
         if (DB::getDriverName() !== 'sqlite') {
@@ -315,7 +441,7 @@ class LifecycleRbacAuditAndApprovalTest extends TestCase
         }
 
         $tables = [
-            'lifecycle_approval_requests', 'lifecycle_audit_logs', 'pos_register', 'stock_movements',
+            'media', 'variation_products', 'lifecycle_approval_requests', 'lifecycle_audit_logs', 'pos_register', 'stock_movements',
             'inventory_cost_layers', 'sale_return_items', 'sales_return', 'sales_payments',
             'sale_items', 'sales', 'manage_stocks', 'products', 'main_products',
             'units', 'base_units', 'brands', 'product_categories', 'payment_methods', 'customers', 'warehouses',
@@ -335,7 +461,7 @@ class LifecycleRbacAuditAndApprovalTest extends TestCase
         Schema::create('plan_features', function (Blueprint $t) { $t->id(); $t->unsignedBigInteger('plan_id'); $t->tinyInteger('inventory_management')->default(1); $t->tinyInteger('pos_management')->default(1); $t->tinyInteger('reports')->default(1); $t->timestamps(); });
         Schema::create('subscriptions', function (Blueprint $t) { $t->id(); $t->unsignedBigInteger('user_id'); $t->unsignedBigInteger('plan_id'); $t->tinyInteger('status')->default(1); $t->timestamp('start_date')->nullable(); $t->timestamp('end_date')->nullable(); $t->timestamps(); });
         Schema::create('users', function (Blueprint $t) { $t->id(); $t->string('first_name'); $t->string('last_name')->nullable(); $t->string('email')->unique(); $t->string('password'); $t->string('tenant_id')->nullable(); $t->tinyInteger('status')->default(1); $t->timestamp('email_verified_at')->nullable(); $t->timestamps(); });
-        Schema::create('roles', function (Blueprint $t) { $t->id(); $t->string('name'); $t->string('guard_name')->default('web'); $t->string('display_name')->nullable(); $t->string('tenant_id')->nullable(); $t->timestamps(); });
+        Schema::create('roles', function (Blueprint $t) { $t->id(); $t->string('name'); $t->string('guard_name')->default('web'); $t->string('display_name')->nullable(); $t->string('template_key', 50)->nullable(); $t->string('tenant_id')->nullable(); $t->unsignedBigInteger('owner_user_id')->nullable(); $t->unsignedBigInteger('store_id')->nullable(); $t->tinyInteger('is_active')->default(1); $t->timestamp('archived_at')->nullable(); $t->tinyInteger('is_system')->default(0); $t->tinyInteger('is_system_preset')->default(0); $t->timestamps(); });
         Schema::create('permissions', function (Blueprint $t) { $t->id(); $t->string('name'); $t->string('guard_name')->default('web'); $t->string('display_name')->nullable(); $t->timestamps(); });
         Schema::create('role_has_permissions', function (Blueprint $t) { $t->unsignedBigInteger('permission_id'); $t->unsignedBigInteger('role_id'); });
         Schema::create('model_has_roles', function (Blueprint $t) { $t->unsignedBigInteger('role_id'); $t->string('model_type'); $t->unsignedBigInteger('model_id'); });
@@ -347,8 +473,10 @@ class LifecycleRbacAuditAndApprovalTest extends TestCase
         Schema::create('product_categories', function (Blueprint $t) { $t->id(); $t->string('name'); $t->string('tenant_id')->nullable(); $t->timestamps(); });
         Schema::create('base_units', function (Blueprint $t) { $t->id(); $t->string('name'); $t->tinyInteger('is_default')->default(1); $t->string('tenant_id')->nullable(); $t->timestamps(); });
         Schema::create('units', function (Blueprint $t) { $t->id(); $t->string('name'); $t->string('short_name')->default('pc'); $t->unsignedBigInteger('base_unit')->default(1); $t->string('tenant_id')->nullable(); $t->timestamps(); });
-        Schema::create('main_products', function (Blueprint $t) { $t->id(); $t->string('name'); $t->string('code'); $t->unsignedBigInteger('product_unit')->default(1); $t->tinyInteger('product_type')->default(1); $t->string('tenant_id')->nullable(); $t->timestamps(); });
-        Schema::create('products', function (Blueprint $t) { $t->id(); $t->unsignedBigInteger('main_product_id')->nullable(); $t->string('name'); $t->string('code'); $t->unsignedBigInteger('product_category_id')->nullable(); $t->unsignedBigInteger('brand_id')->nullable(); $t->float('product_price')->default(0); $t->float('product_cost')->default(0); $t->unsignedBigInteger('product_unit')->default(1); $t->unsignedBigInteger('sale_unit')->default(1); $t->unsignedBigInteger('purchase_unit')->default(1); $t->string('tenant_id')->nullable(); $t->timestamps(); });
+        Schema::create('main_products', function (Blueprint $t) { $t->id(); $t->string('name'); $t->string('code'); $t->unsignedBigInteger('product_unit')->default(1); $t->tinyInteger('product_type')->default(1); $t->string('tenant_id')->nullable(); $t->tinyInteger('is_active')->default(1); $t->timestamp('archived_at')->nullable(); $t->unsignedBigInteger('archived_by')->nullable(); $t->string('archive_reason')->nullable(); $t->timestamps(); });
+        Schema::create('products', function (Blueprint $t) { $t->id(); $t->unsignedBigInteger('main_product_id')->nullable(); $t->string('name'); $t->string('code'); $t->unsignedBigInteger('product_category_id')->nullable(); $t->unsignedBigInteger('brand_id')->nullable(); $t->float('product_price')->default(0); $t->float('product_cost')->default(0); $t->unsignedBigInteger('product_unit')->default(1); $t->unsignedBigInteger('sale_unit')->default(1); $t->unsignedBigInteger('purchase_unit')->default(1); $t->string('tenant_id')->nullable(); $t->tinyInteger('is_active')->default(1); $t->timestamp('archived_at')->nullable(); $t->unsignedBigInteger('archived_by')->nullable(); $t->string('archive_reason')->nullable(); $t->timestamps(); });
+        Schema::create('media', function (Blueprint $t) { $t->id(); $t->string('model_type'); $t->unsignedBigInteger('model_id'); $t->string('collection_name')->nullable(); $t->string('name')->nullable(); $t->string('file_name')->nullable(); $t->timestamps(); });
+        Schema::create('variation_products', function (Blueprint $t) { $t->id(); $t->unsignedBigInteger('main_product_id')->nullable(); $t->unsignedBigInteger('product_id'); $t->unsignedBigInteger('variation_id')->default(1); $t->unsignedBigInteger('variation_type_id')->default(1); $t->timestamps(); });
         Schema::create('manage_stocks', function (Blueprint $t) { $t->id(); $t->unsignedBigInteger('warehouse_id'); $t->unsignedBigInteger('product_id'); $t->float('quantity')->default(0); $t->tinyInteger('alert')->default(0); $t->string('tenant_id')->nullable(); $t->timestamps(); });
         Schema::create('inventory_cost_layers', function (Blueprint $t) { $t->id(); $t->string('tenant_id')->nullable(); $t->unsignedBigInteger('warehouse_id'); $t->unsignedBigInteger('product_id'); $t->string('source_type'); $t->unsignedBigInteger('source_id'); $t->unsignedBigInteger('source_item_id')->nullable(); $t->float('unit_cost')->default(0); $t->float('quantity_initial')->default(0); $t->float('quantity_remaining')->default(0); $t->timestamp('received_at')->nullable(); $t->string('status')->default('active'); $t->timestamp('reversed_at')->nullable(); $t->timestamps(); });
         Schema::create('stock_movements', function (Blueprint $t) { $t->id(); $t->unsignedBigInteger('warehouse_id'); $t->unsignedBigInteger('product_id'); $t->string('type'); $t->float('quantity_change'); $t->float('quantity_before')->default(0); $t->float('quantity_after')->default(0); $t->float('unit_cost')->nullable(); $t->string('reference_type')->nullable(); $t->unsignedBigInteger('reference_id')->nullable(); $t->unsignedBigInteger('user_id')->nullable(); $t->string('note')->nullable(); $t->string('tenant_id')->nullable(); $t->timestamps(); });

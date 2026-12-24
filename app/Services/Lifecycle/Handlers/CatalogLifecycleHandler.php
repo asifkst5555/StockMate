@@ -254,8 +254,8 @@ class CatalogLifecycleHandler extends BaseLifecycleHandler
         match ($action) {
             'view' => $this->assertAnyPermission($actor, ['view_products', 'manage_products']),
             LifecycleAction::HARD_DELETE => $this->assertAnyPermission($actor, ['delete_products']),
-            LifecycleAction::ARCHIVE => $this->assertAnyPermission($actor, ['archive_products', 'edit_products', 'manage_products']),
-            LifecycleAction::RESTORE => $this->assertAnyPermission($actor, ['restore_products', 'edit_products', 'manage_products']),
+            LifecycleAction::ARCHIVE => $this->assertAnyPermission($actor, ['archive_products', 'manage_products']),
+            LifecycleAction::RESTORE => $this->assertAnyPermission($actor, ['restore_products', 'manage_products']),
             default => $this->assertAnyPermission($actor, ['edit_products', 'manage_products']),
         };
     }

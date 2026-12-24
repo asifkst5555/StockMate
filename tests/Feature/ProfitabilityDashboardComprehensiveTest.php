@@ -447,8 +447,17 @@ class ProfitabilityDashboardComprehensiveTest extends TestCase
             ->sum('quantity_remaining');
         $this->assertEquals(3.0, $wh1Remaining);
 
-        // Delete the subtraction adjustment => restores 1.0 layer back to 4.0 in WH1
-        $this->deleteJson("/api/adjustments/{$adj->id}")->assertStatus(200);
+        // Destructive DELETE on posted adjustment is blocked (422); reversing restores 1.0 layer back to 4.0 in WH1 cleanly
+        $this->deleteJson("/api/adjustments/{$adj->id}")
+            ->assertStatus(422)
+            ->assertJsonPath('data.recommended_action', 'reverse');
+        $this->postJson("/api/lifecycle/adjustment/{$adj->id}/reverse", [
+            'reason' => 'Reverting test subtraction adjustment',
+        ])->assertStatus(200);
+        $this->assertDatabaseHas('adjustments', [
+            'id' => $adj->id,
+            'lifecycle_state' => 'reversed',
+        ]);
         $wh1AfterDelete = (float) InventoryCostLayer::withoutGlobalScope('tenant')
             ->where('warehouse_id', $this->whA1->id)
             ->where('product_id', $product->id)

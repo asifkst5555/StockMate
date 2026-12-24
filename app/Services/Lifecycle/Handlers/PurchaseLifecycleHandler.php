@@ -179,6 +179,17 @@ class PurchaseLifecycleHandler extends BaseLifecycleHandler
             }
 
             $this->costingService->markSourceLayersReversed(Purchase::class, (int) $purchase->id);
+
+            if (Schema::hasTable('purchases_return')) {
+                $reversedReturnIds = PurchaseReturn::withoutGlobalScope('tenant')
+                    ->where('purchase_id', $purchase->id)
+                    ->where('lifecycle_state', 'reversed')
+                    ->pluck('id')
+                    ->all();
+                foreach ($reversedReturnIds as $revRetId) {
+                    $this->costingService->markSourceLayersReversed('purchase_return_reversal', (int) $revRetId);
+                }
+            }
         }
 
         $targetState = $action === LifecycleAction::VOID ? 'voided' : 'reversed';

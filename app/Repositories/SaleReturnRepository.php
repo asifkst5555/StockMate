@@ -19,6 +19,7 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Validator;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
@@ -337,8 +338,13 @@ class SaleReturnRepository extends BaseRepository
             throw new UnprocessableEntityHttpException('At least one return item is required.');
         }
 
-        // Lock existing SaleReturn rows for this sale to serialize quota checks (S1)
+        // Lock existing active SaleReturn rows for this sale to serialize quota checks (S1); voided/reversed returns free quota
         $otherReturnsQuery = SaleReturn::where('sale_id', $sale->id);
+        if (Schema::hasColumn('sales_return', 'lifecycle_state')) {
+            $otherReturnsQuery->where(static function ($q): void {
+                $q->whereNotIn('lifecycle_state', ['voided', 'reversed'])->orWhereNull('lifecycle_state');
+            });
+        }
         if ($existingReturn) {
             $otherReturnsQuery->where('id', '!=', $existingReturn->id);
         }

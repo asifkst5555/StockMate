@@ -490,7 +490,10 @@ class PhaseC2Batch4BackendIntegrityTest extends TestCase
         $res = $this->postJson('/api/transfers', $this->defaultTransferPayload(Transfer::PENDING, 5.0));
         $id = $res->json('data.id');
 
-        $del = $this->deleteJson("/api/transfers/{$id}");
+        $this->deleteJson("/api/transfers/{$id}")
+            ->assertStatus(422)
+            ->assertJsonPath('data.recommended_action', 'void');
+        $del = $this->postJson("/api/lifecycle/transfer/{$id}/void", ['reason' => 'Void pending transfer']);
         $del->assertStatus(200);
 
         $this->assertEquals(0, $this->countMovements(Transfer::class, $id));
@@ -504,7 +507,10 @@ class PhaseC2Batch4BackendIntegrityTest extends TestCase
         $res = $this->postJson('/api/transfers', $this->defaultTransferPayload(Transfer::SENT, 5.0));
         $id = $res->json('data.id');
 
-        $del = $this->deleteJson("/api/transfers/{$id}");
+        $this->deleteJson("/api/transfers/{$id}")
+            ->assertStatus(422)
+            ->assertJsonPath('data.recommended_action', 'reverse');
+        $del = $this->postJson("/api/lifecycle/transfer/{$id}/reverse", ['reason' => 'Reverse sent transfer']);
         $del->assertStatus(200);
 
         $this->assertEquals(2, $this->countMovements(Transfer::class, $id)); // 1 orig + 1 restore
@@ -518,7 +524,10 @@ class PhaseC2Batch4BackendIntegrityTest extends TestCase
         $res = $this->postJson('/api/transfers', $this->defaultTransferPayload(Transfer::COMPLETED, 5.0));
         $id = $res->json('data.id');
 
-        $del = $this->deleteJson("/api/transfers/{$id}");
+        $this->deleteJson("/api/transfers/{$id}")
+            ->assertStatus(422)
+            ->assertJsonPath('data.recommended_action', 'reverse');
+        $del = $this->postJson("/api/lifecycle/transfer/{$id}/reverse", ['reason' => 'Reverse completed transfer']);
         $del->assertStatus(200);
 
         $this->assertEquals(4, $this->countMovements(Transfer::class, $id)); // 2 orig + 2 reversals
@@ -619,8 +628,9 @@ class PhaseC2Batch4BackendIntegrityTest extends TestCase
         ManageStock::withoutGlobalScope('tenant')->where('warehouse_id', $this->warehouseA1->id)->where('product_id', $this->productA1->id)->update(['quantity' => 45.0]);
         ManageStock::withoutGlobalScope('tenant')->where('warehouse_id', $this->warehouseA2->id)->where('product_id', $this->productA1->id)->update(['quantity' => 15.0]);
 
-        // When deleting, inspectAndValidateLegacyState detects 2 movements for Sent status and safely reconciles both
-        $del = $this->deleteJson("/api/transfers/{$t->id}");
+        // Legacy DELETE is blocked (422); reversing via lifecycle detects 2 movements for Sent status and safely reconciles both
+        $this->deleteJson("/api/transfers/{$t->id}")->assertStatus(422);
+        $del = $this->postJson("/api/lifecycle/transfer/{$t->id}/reverse", ['reason' => 'Reverse legacy sent transfer']);
         $del->assertStatus(200);
 
         $this->assertEquals(50.0, $this->getStock($this->warehouseA1->id, $this->productA1->id));

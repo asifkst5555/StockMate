@@ -831,17 +831,49 @@ class DependencyInspectorService
             $deps[] = $this->dep('payment_allocations', 'Active supplier payment allocations', $activeAllocs, null, true);
         }
 
-        // Check if RECEIVED purchase cost layers were already consumed downstream
+        // Check if RECEIVED purchase cost layers were already consumed downstream.
+        // If a linked PurchaseReturn consumed from this purchase and was later reversed, its intact
+        // `purchase_return_reversal` layer still holds the unconsumed stock for that return and counts toward intact remaining qty.
         $consumedQty = 0.0;
         if ((int) $purchase->status === Purchase::RECEIVED && Schema::hasTable('inventory_cost_layers')) {
             $layers = InventoryCostLayer::withoutGlobalScope('tenant')
                 ->where('source_type', Purchase::class)
                 ->where('source_id', $purchase->id)
-                ->get(['quantity_initial', 'quantity_remaining']);
+                ->get(['product_id', 'quantity_initial', 'quantity_remaining']);
+
+            $consumedByProduct = [];
             foreach ($layers as $layer) {
                 $diff = (float) $layer->quantity_initial - (float) $layer->quantity_remaining;
                 if ($diff > 1e-6) {
-                    $consumedQty += $diff;
+                    $pid = (int) $layer->product_id;
+                    $consumedByProduct[$pid] = ($consumedByProduct[$pid] ?? 0.0) + $diff;
+                }
+            }
+
+            if (! empty($consumedByProduct) && Schema::hasTable('purchases_return')) {
+                $reversedReturnIds = PurchaseReturn::withoutGlobalScope('tenant')
+                    ->where('purchase_id', $purchase->id)
+                    ->where('lifecycle_state', 'reversed')
+                    ->pluck('id')
+                    ->all();
+                if (! empty($reversedReturnIds)) {
+                    $restoredByProduct = InventoryCostLayer::withoutGlobalScope('tenant')
+                        ->where('source_type', 'purchase_return_reversal')
+                        ->whereIn('source_id', $reversedReturnIds)
+                        ->where('warehouse_id', $purchase->warehouse_id)
+                        ->selectRaw('product_id, SUM(quantity_remaining) as intact_qty')
+                        ->groupBy('product_id')
+                        ->pluck('intact_qty', 'product_id');
+                    foreach ($consumedByProduct as $pid => $diff) {
+                        $restored = (float) ($restoredByProduct[$pid] ?? 0.0);
+                        $consumedByProduct[$pid] = max(0.0, $diff - min($diff, $restored));
+                    }
+                }
+            }
+
+            foreach ($consumedByProduct as $remainingDiff) {
+                if ($remainingDiff > 1e-6) {
+                    $consumedQty += $remainingDiff;
                 }
             }
             if ($consumedQty > 1e-6) {

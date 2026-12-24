@@ -80,8 +80,11 @@ class ProductDeleteAdminComparisonTest extends TestCase
     {
         parent::setUp();
         $this->createSchema();
+        if (DB::getDriverName() !== 'sqlite') {
+            DB::beginTransaction();
+        }
         app(PermissionRegistrar::class)->forgetCachedPermissions();
-        SadminSetting::create(['key' => 'email_verification', 'value' => '0']);
+        SadminSetting::updateOrCreate(['key' => 'email_verification'], ['value' => '0']);
         isEmailVerificationEnabled(true);
 
         $suffix = Str::lower(Str::random(6));
@@ -90,9 +93,9 @@ class ProductDeleteAdminComparisonTest extends TestCase
         $this->tenantB2Id = 'hishna-agro-' . $suffix;
 
         DB::table('tenants')->insert([
-            ['id' => $this->tenantAId, 'store_id' => '1', 'created_at' => now(), 'updated_at' => now(), 'data' => '{}'],
-            ['id' => $this->tenantB1Id, 'store_id' => '2', 'created_at' => now(), 'updated_at' => now(), 'data' => '{}'],
-            ['id' => $this->tenantB2Id, 'store_id' => '3', 'created_at' => now(), 'updated_at' => now(), 'data' => '{}'],
+            ['id' => $this->tenantAId, 'store_id' => 'pda_s1_' . $suffix, 'created_at' => now(), 'updated_at' => now(), 'data' => '{}'],
+            ['id' => $this->tenantB1Id, 'store_id' => 'pda_s2_' . $suffix, 'created_at' => now(), 'updated_at' => now(), 'data' => '{}'],
+            ['id' => $this->tenantB2Id, 'store_id' => 'pda_s3_' . $suffix, 'created_at' => now(), 'updated_at' => now(), 'data' => '{}'],
         ]);
 
         $adminPerms = [
@@ -178,7 +181,17 @@ class ProductDeleteAdminComparisonTest extends TestCase
         UserStore::create(['user_id' => $this->cashierUser->id, 'store_id' => $this->storeB1->id]);
 
         // Subscriptions: Plan A enables everything; Plan B (mirroring Hishna Plan id=85) disables email/sms, enables inventory_management
-        $planA = Plan::create(['name' => 'Default Plan', 'price' => 100, 'no_of_stores' => 10, 'status' => 1]);
+        $currencyId = (Schema::hasColumn('plans', 'currency_id') && Schema::hasTable('currencies'))
+            ? (\App\Models\Currency::first()?->id ?? 1)
+            : 1;
+        $planAAttrs = ['name' => 'Default Plan ' . $suffix, 'price' => 100, 'no_of_stores' => 10];
+        if (Schema::hasColumn('plans', 'currency_id')) {
+            $planAAttrs['currency_id'] = $currencyId;
+        }
+        if (Schema::hasColumn('plans', 'status')) {
+            $planAAttrs['status'] = 1;
+        }
+        $planA = Plan::create($planAAttrs);
         PlanFeature::create([
             'plan_id' => $planA->id, 'inventory_management' => 1, 'pos_management' => 1,
             'reports' => 1, 'emails_support' => 1, 'sms_support' => 1, 'adjustments' => 1, 'roles_permission' => 1,
@@ -188,7 +201,14 @@ class ProductDeleteAdminComparisonTest extends TestCase
             'status' => Subscription::ACTIVE, 'start_date' => now()->subDay(), 'end_date' => now()->addYear(),
         ]);
 
-        $planB = Plan::create(['name' => 'Hishna Plan', 'price' => 1000, 'no_of_stores' => 2, 'status' => 1]);
+        $planBAttrs = ['name' => 'Hishna Plan ' . $suffix, 'price' => 1000, 'no_of_stores' => 2];
+        if (Schema::hasColumn('plans', 'currency_id')) {
+            $planBAttrs['currency_id'] = $currencyId;
+        }
+        if (Schema::hasColumn('plans', 'status')) {
+            $planBAttrs['status'] = 1;
+        }
+        $planB = Plan::create($planBAttrs);
         PlanFeature::create([
             'plan_id' => $planB->id, 'inventory_management' => 1, 'pos_management' => 1,
             'reports' => 1, 'emails_support' => 0, 'sms_support' => 0, 'adjustments' => 1, 'roles_permission' => 1,
@@ -444,6 +464,14 @@ class ProductDeleteAdminComparisonTest extends TestCase
             ->deleteJson('/api/main-products/' . $createdProduct->main_product_id)
             ->assertStatus(200);
         $this->assertDatabaseMissing('main_products', ['id' => $createdProduct->main_product_id]);
+    }
+
+    protected function tearDown(): void
+    {
+        if (DB::getDriverName() !== 'sqlite') {
+            DB::rollBack();
+        }
+        parent::tearDown();
     }
 
     private function createSchema(): void

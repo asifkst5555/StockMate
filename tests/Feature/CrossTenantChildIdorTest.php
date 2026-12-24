@@ -188,6 +188,18 @@ class CrossTenantChildIdorTest extends TestCase
 
         $purchaseIds = array_filter([$this->purchaseA?->id, $this->purchaseB?->id]);
         if (! empty($purchaseIds)) {
+            if (\Illuminate\Support\Facades\Schema::hasTable('purchase_payment_allocations')) {
+                DB::table('purchase_payment_allocations')->whereIn('purchase_id', $purchaseIds)->delete();
+            }
+            if (\Illuminate\Support\Facades\Schema::hasTable('purchase_payments')) {
+                DB::table('purchase_payments')->whereIn('tenant_id', [$this->tenantAId, $this->tenantBId])->delete();
+            }
+            if (\Illuminate\Support\Facades\Schema::hasTable('inventory_cost_layers')) {
+                DB::table('inventory_cost_layers')->whereIn('tenant_id', [$this->tenantAId, $this->tenantBId])->delete();
+            }
+            if (\Illuminate\Support\Facades\Schema::hasTable('stock_movements')) {
+                DB::table('stock_movements')->whereIn('tenant_id', [$this->tenantAId, $this->tenantBId])->delete();
+            }
             PurchaseItem::whereIn('purchase_id', $purchaseIds)->delete();
             Purchase::withoutGlobalScope('tenant')->whereIn('id', $purchaseIds)->forceDelete();
         }
@@ -239,16 +251,17 @@ class CrossTenantChildIdorTest extends TestCase
             Subscription::whereIn('id', $this->cleanupSubscriptionIds)->delete();
         }
 
+        $storeIds = array_filter([$this->storeA?->id, $this->storeB?->id]);
+        if (! empty($storeIds)) {
+            UserStore::whereIn('store_id', $storeIds)->delete();
+            Store::whereIn('id', $storeIds)->delete();
+        }
+
         $userIds = array_filter([$this->adminA?->id, $this->adminB?->id]);
         if (! empty($userIds)) {
             UserStore::whereIn('user_id', $userIds)->delete();
             DB::table('model_has_roles')->whereIn('model_id', $userIds)->where('model_type', User::class)->delete();
             User::withoutGlobalScope('tenant')->whereIn('id', $userIds)->forceDelete();
-        }
-
-        $storeIds = array_filter([$this->storeA?->id, $this->storeB?->id]);
-        if (! empty($storeIds)) {
-            Store::whereIn('id', $storeIds)->delete();
         }
 
         DB::table('tenants')->whereIn('id', [$this->tenantAId, $this->tenantBId])->delete();
@@ -785,11 +798,26 @@ class CrossTenantChildIdorTest extends TestCase
             ->assertStatus(200);
         $this->assertDatabaseMissing('media', ['id' => $this->mediaA->id]);
 
-        // 6. Tenant A deletes its own sale payment -> 200
+        // 6. Tenant A payment deletion routes through lifecycle reversal (blocks destructive delete, reverses cleanly with compensating entry)
         $this->actingAs($this->adminA, 'sanctum')
             ->deleteJson("/api/sales/{$this->paymentA->id}/payment")
+            ->assertStatus(422)
+            ->assertJsonPath('data.recommended_action', 'reverse');
+
+        $this->actingAs($this->adminA, 'sanctum')
+            ->postJson("/api/lifecycle/sales_payment/{$this->paymentA->id}/reverse", [
+                'reason' => 'Misapplied tender on IDOR authorization check',
+            ])
             ->assertStatus(200);
-        $this->assertDatabaseMissing('sales_payments', ['id' => $this->paymentA->id]);
+
+        $this->assertDatabaseHas('sales_payments', [
+            'id' => $this->paymentA->id,
+            'lifecycle_state' => 'reversed',
+        ]);
+        $this->assertDatabaseHas('sales_payments', [
+            'reverses_payment_id' => $this->paymentA->id,
+            'entry_type' => 'reversal',
+        ]);
 
         // 7. Authorized Super Admin operations continue working -> 200
         $superAdmin = User::withoutGlobalScope('tenant')

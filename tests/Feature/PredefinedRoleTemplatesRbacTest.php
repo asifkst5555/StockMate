@@ -53,8 +53,11 @@ class PredefinedRoleTemplatesRbacTest extends TestCase
     {
         parent::setUp();
         $this->createSchema();
+        if (DB::getDriverName() !== 'sqlite') {
+            DB::beginTransaction();
+        }
         app(PermissionRegistrar::class)->forgetCachedPermissions();
-        SadminSetting::create(['key' => 'email_verification', 'value' => '0']);
+        SadminSetting::updateOrCreate(['key' => 'email_verification'], ['value' => '0']);
         isEmailVerificationEnabled(true);
 
         $this->seedAllLivePermissions();
@@ -64,28 +67,30 @@ class PredefinedRoleTemplatesRbacTest extends TestCase
         $this->tenantBId = 'rbac-b-' . $suffix;
 
         DB::table('tenants')->insert([
-            ['id' => $this->tenantAId, 'store_id' => '1', 'created_at' => now(), 'updated_at' => now(), 'data' => '{}'],
-            ['id' => $this->tenantBId, 'store_id' => '2', 'created_at' => now(), 'updated_at' => now(), 'data' => '{}'],
+            ['id' => $this->tenantAId, 'store_id' => 'rbact_s1_' . $suffix, 'created_at' => now(), 'updated_at' => now(), 'data' => '{}'],
+            ['id' => $this->tenantBId, 'store_id' => 'rbact_s2_' . $suffix, 'created_at' => now(), 'updated_at' => now(), 'data' => '{}'],
         ]);
 
-        $superRole = Role::create([
-            'name' => Role::SUPER_ADMIN,
-            'display_name' => 'Super Admin',
-            'guard_name' => 'web',
-            'is_system' => true,
-            'is_system_preset' => false,
-            'is_active' => true,
-        ]);
+        $superRole = Role::firstOrCreate(
+            ['name' => Role::SUPER_ADMIN, 'guard_name' => 'web', 'owner_user_id' => null, 'store_id' => null],
+            [
+                'display_name' => 'Super Admin',
+                'is_system' => true,
+                'is_system_preset' => false,
+                'is_active' => true,
+            ]
+        );
         $superRole->syncPermissions(Permission::pluck('id')->all());
 
-        $adminRole = Role::create([
-            'name' => Role::ADMIN,
-            'display_name' => 'Admin',
-            'guard_name' => 'web',
-            'is_system' => true,
-            'is_system_preset' => false,
-            'is_active' => true,
-        ]);
+        $adminRole = Role::firstOrCreate(
+            ['name' => Role::ADMIN, 'guard_name' => 'web', 'owner_user_id' => null, 'store_id' => null],
+            [
+                'display_name' => 'Admin',
+                'is_system' => true,
+                'is_system_preset' => false,
+                'is_active' => true,
+            ]
+        );
         $adminRole->syncPermissions(Permission::pluck('id')->all());
 
         $this->superAdmin = User::create([
@@ -119,7 +124,15 @@ class PredefinedRoleTemplatesRbacTest extends TestCase
         UserStore::create(['user_id' => $this->ownerA->id, 'store_id' => $this->storeA->id]);
         UserStore::create(['user_id' => $this->ownerB->id, 'store_id' => $this->storeB->id]);
 
-        $plan = Plan::create(['name' => 'Pro', 'price' => 100, 'no_of_stores' => 5, 'status' => 1]);
+        $currency = Currency::first() ?: Currency::create(['name' => 'USD', 'code' => 'USD', 'symbol' => '$']);
+        $planAttrs = ['name' => 'Pro ' . $suffix, 'price' => 100, 'no_of_stores' => 5];
+        if (Schema::hasColumn('plans', 'currency_id')) {
+            $planAttrs['currency_id'] = $currency->id;
+        }
+        if (Schema::hasColumn('plans', 'status')) {
+            $planAttrs['status'] = 1;
+        }
+        $plan = Plan::create($planAttrs);
         PlanFeature::create([
             'plan_id' => $plan->id, 'inventory_management' => 1, 'pos_management' => 1,
             'reports' => 1, 'emails_support' => 1, 'sms_support' => 1, 'adjustments' => 1, 'roles_permission' => 1,
@@ -139,9 +152,16 @@ class PredefinedRoleTemplatesRbacTest extends TestCase
         $this->catA = ProductCategory::create(['name' => 'Beverages', 'tenant_id' => $this->tenantAId]);
         $this->brandA = Brand::create(['name' => 'BrandA', 'tenant_id' => $this->tenantAId]);
         $this->supplierA = Supplier::create(['name' => 'SupA', 'tenant_id' => $this->tenantAId]);
-        Currency::create(['name' => 'USD', 'code' => 'USD', 'symbol' => '$']);
 
         app(RoleResolutionService::class)->ensureAssignableSystemPresets();
+    }
+
+    protected function tearDown(): void
+    {
+        if (DB::getDriverName() !== 'sqlite') {
+            DB::rollBack();
+        }
+        parent::tearDown();
     }
 
     public function test_all_five_predefined_templates_exist_once_idempotently_and_superadmin_never_exposed(): void

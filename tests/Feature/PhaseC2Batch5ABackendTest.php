@@ -472,13 +472,21 @@ class PhaseC2Batch5ABackendTest extends TestCase
         // But still CANNOT delete purchase (403)
         $this->deleteJson("/api/purchases/{$createdPurchase}")->assertStatus(403);
 
-        // 4. User with manage_purchase can delete
+        // 4. User with manage_purchase is blocked from destructive DELETE (422) and voids pending purchase via lifecycle (200)
         $roleManagePurchase = Role::firstOrCreate(['name' => "RoleManagePurchase_{$this->token}", 'guard_name' => 'web']);
         $managePerm = Permission::firstOrCreate(['name' => 'manage_purchase', 'guard_name' => 'web']);
         $roleManagePurchase->syncPermissions([$managePerm]);
         $this->subUserA->syncRoles([$roleManagePurchase]);
 
-        $this->deleteJson("/api/purchases/{$createdPurchase}")->assertStatus(200);
+        $this->deleteJson("/api/purchases/{$createdPurchase}")
+            ->assertStatus(422)
+            ->assertJsonPath('data.recommended_action', 'void');
+        $this->postJson("/api/lifecycle/purchase/{$createdPurchase}/void", ['reason' => 'Void pending purchase under RBAC test'])
+            ->assertStatus(200);
+        $this->assertDatabaseHas('purchases', [
+            'id' => $createdPurchase,
+            'lifecycle_state' => 'voided',
+        ]);
     }
 
     /**

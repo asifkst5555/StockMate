@@ -12,6 +12,7 @@ use Exception;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Validator;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
@@ -99,12 +100,16 @@ class PurchaseReturnRepository extends BaseRepository
         $warehouseId = (int) ($input['warehouse_id'] ?? 0);
         $purchaseId = ! empty($input['purchase_id']) ? (int) $input['purchase_id'] : null;
 
-        // Deterministic S1 lock on all matching RECEIVED supplier+warehouse purchases (plus explicit purchase_id if given)
-        $lockIds = Purchase::where('supplier_id', $supplierId)
+        // Deterministic S1 lock on all active matching RECEIVED supplier+warehouse purchases (plus explicit purchase_id if given)
+        $lockQuery = Purchase::where('supplier_id', $supplierId)
             ->where('warehouse_id', $warehouseId)
-            ->where('status', Purchase::RECEIVED)
-            ->pluck('id')
-            ->all();
+            ->where('status', Purchase::RECEIVED);
+        if (Schema::hasColumn('purchases', 'lifecycle_state')) {
+            $lockQuery->where(static function ($q): void {
+                $q->whereNotIn('lifecycle_state', ['voided', 'reversed'])->orWhereNull('lifecycle_state');
+            });
+        }
+        $lockIds = $lockQuery->pluck('id')->all();
         if ($purchaseId !== null) {
             $lockIds[] = $purchaseId;
         }
@@ -121,6 +126,9 @@ class PurchaseReturnRepository extends BaseRepository
             if (! $linkedPurchase) {
                 throw new UnprocessableEntityHttpException('Purchase Does Not exist');
             }
+            if (Schema::hasColumn('purchases', 'lifecycle_state') && in_array((string) ($linkedPurchase->lifecycle_state ?? ''), ['voided', 'reversed'], true)) {
+                throw new UnprocessableEntityHttpException('Cannot return items from a voided or reversed purchase.');
+            }
             if ((int) $linkedPurchase->status !== Purchase::RECEIVED) {
                 throw new UnprocessableEntityHttpException('Cannot return items from a purchase that has not been received.');
             }
@@ -129,7 +137,12 @@ class PurchaseReturnRepository extends BaseRepository
             }
         }
 
-        $eligiblePurchases = $lockedPurchases->filter(static function (Purchase $p) use ($supplierId, $warehouseId): bool {
+        $hasLifecycleCol = Schema::hasColumn('purchases', 'lifecycle_state');
+        $eligiblePurchases = $lockedPurchases->filter(static function (Purchase $p) use ($supplierId, $warehouseId, $hasLifecycleCol): bool {
+            if ($hasLifecycleCol && in_array((string) ($p->lifecycle_state ?? ''), ['voided', 'reversed'], true)) {
+                return false;
+            }
+
             return (int) $p->supplier_id === $supplierId
                 && (int) $p->warehouse_id === $warehouseId
                 && (int) $p->status === Purchase::RECEIVED;
@@ -141,9 +154,14 @@ class PurchaseReturnRepository extends BaseRepository
 
         $eligiblePurchaseIds = $eligiblePurchases->keys()->all();
 
-        // Lock all PurchaseReturn rows for this supplier+warehouse (linked & unlinked share one quota per D2)
+        // Lock all active PurchaseReturn rows for this supplier+warehouse (voided/reversed returns release quota)
         $poolReturnsQuery = PurchaseReturn::where('supplier_id', $supplierId)
             ->where('warehouse_id', $warehouseId);
+        if (Schema::hasColumn('purchases_return', 'lifecycle_state')) {
+            $poolReturnsQuery->where(static function ($q): void {
+                $q->whereNotIn('lifecycle_state', ['voided', 'reversed'])->orWhereNull('lifecycle_state');
+            });
+        }
         if ($existingReturn) {
             $poolReturnsQuery->where('id', '!=', $existingReturn->id);
         }

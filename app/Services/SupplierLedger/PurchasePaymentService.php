@@ -12,6 +12,7 @@ use App\Models\User;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 
@@ -596,7 +597,16 @@ class PurchasePaymentService
             return;
         }
 
-        if (PurchaseReturn::withoutGlobalScopes()->where('purchase_id', $purchase->id)->exists()) {
+        $activeLinkedReturnExists = PurchaseReturn::withoutGlobalScopes()
+            ->where('purchase_id', $purchase->id)
+            ->when(Schema::hasColumn('purchases_return', 'lifecycle_state'), static function ($q): void {
+                $q->where(static function ($inner): void {
+                    $inner->whereNotIn('lifecycle_state', ['voided', 'reversed'])->orWhereNull('lifecycle_state');
+                });
+            })
+            ->exists();
+
+        if ($activeLinkedReturnExists) {
             throw new UnprocessableEntityHttpException(
                 'Cannot revert purchase from RECEIVED while a purchase return is linked to it.'
             );

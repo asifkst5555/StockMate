@@ -486,16 +486,26 @@ class PhaseC2Batch3ReturnsIntegrityTest extends TestCase
         $this->assertEquals(45.0, $this->stockQty($this->productA1->id));
         $this->assertDatabaseHas('stock_movements', ['reference_type' => SaleReturn::class, 'reference_id' => $srId, 'type' => 'sale_return_status_reversal']);
 
-        // 6 & 24: Deleting PENDING Sale Return does not change stock (stays 45) and releases all quota (5 remaining)
-        $this->deleteJson("/api/sales-return/{$srId}")->assertStatus(200);
+        // 6 & 24: Legacy DELETE on PENDING Sale Return is blocked (422); voiding via lifecycle keeps stock at 45 and releases all quota (5 remaining)
+        $this->deleteJson("/api/sales-return/{$srId}")
+            ->assertStatus(422)
+            ->assertJsonPath('data.recommended_action', 'void');
+        $this->postJson("/api/lifecycle/sale_return/{$srId}/void", ['reason' => 'Voiding pending return'])
+            ->assertStatus(200);
+        $this->assertDatabaseHas('sales_return', ['id' => $srId, 'lifecycle_state' => 'voided']);
         $this->assertEquals(45.0, $this->stockQty($this->productA1->id));
 
-        // 7: Deleting RECEIVED Sale Return reverses stock once (45 -> 50 -> 45)
+        // 7: Reversing RECEIVED Sale Return via lifecycle reverses stock once (45 -> 50 -> 45)
         $sr2Id = (int) $this->postJson('/api/sales-return', $this->saleReturnPayload($saleId, SaleReturn::RECEIVED, 5))->assertStatus(201)->json('data.id');
         $this->assertEquals(50.0, $this->stockQty($this->productA1->id));
-        $this->deleteJson("/api/sales-return/{$sr2Id}")->assertStatus(200);
+        $this->deleteJson("/api/sales-return/{$sr2Id}")
+            ->assertStatus(422)
+            ->assertJsonPath('data.recommended_action', 'reverse');
+        $this->postJson("/api/lifecycle/sale_return/{$sr2Id}/reverse", ['reason' => 'Reversing received return'])
+            ->assertStatus(200);
         $this->assertEquals(45.0, $this->stockQty($this->productA1->id));
-        $this->assertDatabaseHas('stock_movements', ['reference_type' => SaleReturn::class, 'reference_id' => $sr2Id, 'type' => 'sale_return_delete_reversal']);
+        $this->assertDatabaseHas('sales_return', ['id' => $sr2Id, 'lifecycle_state' => 'reversed']);
+        $this->assertDatabaseHas('stock_movements', ['reference_type' => SaleReturn::class, 'reference_id' => $sr2Id, 'type' => 'sale_return_reversal']);
 
         // --- Purchase Return Lifecycle (Tests 2, 3, 4, 5, 6, 7) ---
         $purchaseId = $this->createPurchaseForA(Purchase::RECEIVED);
@@ -527,16 +537,26 @@ class PhaseC2Batch3ReturnsIntegrityTest extends TestCase
         $this->assertEquals(50.0, $this->stockQty($this->productA1->id));
         $this->assertDatabaseHas('stock_movements', ['reference_type' => PurchaseReturn::class, 'reference_id' => $prId, 'type' => 'purchase_return_status_reversal']);
 
-        // Deleting PENDING Purchase Return does not mutate stock
-        $this->deleteJson("/api/purchases-return/{$prId}")->assertStatus(200);
+        // Voiding PENDING Purchase Return via lifecycle does not mutate stock
+        $this->deleteJson("/api/purchases-return/{$prId}")
+            ->assertStatus(422)
+            ->assertJsonPath('data.recommended_action', 'void');
+        $this->postJson("/api/lifecycle/purchase_return/{$prId}/void", ['reason' => 'Voiding pending purchase return'])
+            ->assertStatus(200);
+        $this->assertDatabaseHas('purchases_return', ['id' => $prId, 'lifecycle_state' => 'voided']);
         $this->assertEquals(50.0, $this->stockQty($this->productA1->id));
 
-        // Deleting COMPLETED Purchase Return reverses stock once (50 -> 47 -> 50)
+        // Reversing COMPLETED Purchase Return via lifecycle reverses stock once (50 -> 47 -> 50)
         $pr2Id = (int) $this->postJson('/api/purchases-return', $this->purchaseReturnPayload($purchaseId, PurchaseReturn::COMPLETED, 3))->assertStatus(201)->json('data.id');
         $this->assertEquals(47.0, $this->stockQty($this->productA1->id));
-        $this->deleteJson("/api/purchases-return/{$pr2Id}")->assertStatus(200);
+        $this->deleteJson("/api/purchases-return/{$pr2Id}")
+            ->assertStatus(422)
+            ->assertJsonPath('data.recommended_action', 'reverse');
+        $this->postJson("/api/lifecycle/purchase_return/{$pr2Id}/reverse", ['reason' => 'Reversing completed purchase return'])
+            ->assertStatus(200);
         $this->assertEquals(50.0, $this->stockQty($this->productA1->id));
-        $this->assertDatabaseHas('stock_movements', ['reference_type' => PurchaseReturn::class, 'reference_id' => $pr2Id, 'type' => 'purchase_return_delete_reversal']);
+        $this->assertDatabaseHas('purchases_return', ['id' => $pr2Id, 'lifecycle_state' => 'reversed']);
+        $this->assertDatabaseHas('stock_movements', ['reference_type' => PurchaseReturn::class, 'reference_id' => $pr2Id, 'type' => 'purchase_return_reversal']);
     }
 
     /** Tests 8-9: Parent Sale/Purchase deletion blocked when returns exist; succeeds when no returns exist */
@@ -554,23 +574,25 @@ class PhaseC2Batch3ReturnsIntegrityTest extends TestCase
         $this->assertDatabaseHas('sales_return', ['id' => $srId]);
         $this->assertEquals(47.0, $this->stockQty($this->productA1->id));
 
-        // Delete return first -> then Sale delete succeeds cleanly (47 -> 45 -> 50)
-        $this->deleteJson("/api/sales-return/{$srId}")->assertStatus(200);
-        $this->deleteJson("/api/sales/{$saleId}")->assertStatus(200);
-        $this->assertDatabaseMissing('sales', ['id' => $saleId]);
+        // Reverse return first -> then Sale reversal succeeds cleanly while preserving audit history (47 -> 45 -> 50)
+        $this->postJson("/api/lifecycle/sale_return/{$srId}/reverse", ['reason' => 'Reverse return before parent sale'])->assertStatus(200);
+        $this->postJson("/api/lifecycle/sale/{$saleId}/reverse", ['reason' => 'Reverse parent sale'])->assertStatus(200);
+        $this->assertDatabaseHas('sales', ['id' => $saleId, 'lifecycle_state' => 'reversed']);
         $this->assertEquals(50.0, $this->stockQty($this->productA1->id));
 
-        // Purchase with linked PurchaseReturn blocked -> then allowed after return deletion
+        // Purchase with linked PurchaseReturn blocked -> then allowed after return reversal
         $purchaseId = $this->createPurchaseForA(Purchase::RECEIVED);
         $prId = (int) $this->postJson('/api/purchases-return', $this->purchaseReturnPayload($purchaseId, PurchaseReturn::COMPLETED, 2))->assertStatus(201)->json('data.id');
 
         $this->deleteJson("/api/purchases/{$purchaseId}")->assertStatus(422);
+        $this->postJson("/api/lifecycle/purchase/{$purchaseId}/reverse", ['reason' => 'Should be blocked while return active'])->assertStatus(422);
         $this->assertDatabaseHas('purchases', ['id' => $purchaseId]);
         $this->assertDatabaseHas('purchases_return', ['id' => $prId]);
 
-        $this->deleteJson("/api/purchases-return/{$prId}")->assertStatus(200);
-        $this->deleteJson("/api/purchases/{$purchaseId}")->assertStatus(200);
-        $this->assertDatabaseMissing('purchases', ['id' => $purchaseId]);
+        $this->postJson("/api/lifecycle/purchase_return/{$prId}/reverse", ['reason' => 'Reverse return before parent purchase'])->assertStatus(200);
+        $revPurchase = $this->postJson("/api/lifecycle/purchase/{$purchaseId}/reverse", ['reason' => 'Reverse parent purchase']);
+        $this->assertEquals(200, $revPurchase->status(), $revPurchase->getContent());
+        $this->assertDatabaseHas('purchases', ['id' => $purchaseId, 'lifecycle_state' => 'reversed']);
         $this->assertEquals(50.0, $this->stockQty($this->productA1->id));
     }
 
@@ -914,20 +936,22 @@ class PhaseC2Batch3ReturnsIntegrityTest extends TestCase
         // Standalone unlinked Purchase Return against Supplier A for Product A1 (qty 3)
         $this->postJson('/api/purchases-return', $this->purchaseReturnPayload(null, PurchaseReturn::COMPLETED, 3))->assertStatus(201);
 
-        // Unrelated RECEIVED Purchase from Supplier A for Product A2 (qty 5) CAN be deleted cleanly
+        // Unrelated RECEIVED Purchase from Supplier A for Product A2 (qty 5) CAN be reversed cleanly (while destructive DELETE is blocked 422)
         $pUnrelatedId = $this->createPurchaseForA(Purchase::RECEIVED, [['product_id' => $this->productA2->id, 'product_cost' => 15.00, 'quantity' => 5, 'purchase_unit' => $this->unitA1->id]]);
-        $this->deleteJson("/api/purchases/{$pUnrelatedId}")->assertStatus(200);
-        $this->assertDatabaseMissing('purchases', ['id' => $pUnrelatedId]);
+        $this->deleteJson("/api/purchases/{$pUnrelatedId}")->assertStatus(422);
+        $this->postJson("/api/lifecycle/purchase/{$pUnrelatedId}/reverse", ['reason' => 'Unrelated purchase reversal'])->assertStatus(200);
+        $this->assertDatabaseHas('purchases', ['id' => $pUnrelatedId, 'lifecycle_state' => 'reversed']);
 
-        // Deleting P1 MUST BE BLOCKED 422 because remaining Supplier A received qty for Product A1 would become 0 (< 3 unlinked returned)!
+        // Reversing P1 MUST BE BLOCKED 422 because remaining Supplier A received qty for Product A1 would become 0 (< 3 unlinked returned)!
         $this->deleteJson("/api/purchases/{$p1Id}")->assertStatus(422);
-        $this->assertDatabaseHas('purchases', ['id' => $p1Id]);
+        $this->postJson("/api/lifecycle/purchase/{$p1Id}/reverse", ['reason' => 'Blocked pool breach'])->assertStatus(422);
+        $this->assertDatabaseHas('purchases', ['id' => $p1Id, 'lifecycle_state' => 'posted']);
 
-        // Create second RECEIVED Purchase P2 from Supplier A for Product A1 (qty 5) -> now removing P1 still leaves P2 (5 >= 3), so P1 CAN be deleted!
+        // Create second RECEIVED Purchase P2 from Supplier A for Product A1 (qty 5) -> now reversing P1 still leaves P2 (5 >= 3), so P1 CAN be reversed!
         $p2Id = $this->createPurchaseForA(Purchase::RECEIVED, [['product_id' => $this->productA1->id, 'product_cost' => 10.00, 'quantity' => 5, 'purchase_unit' => $this->unitA1->id]]);
-        $this->deleteJson("/api/purchases/{$p1Id}")->assertStatus(200);
-        $this->assertDatabaseMissing('purchases', ['id' => $p1Id]);
-        $this->assertDatabaseHas('purchases', ['id' => $p2Id]);
+        $this->postJson("/api/lifecycle/purchase/{$p1Id}/reverse", ['reason' => 'Pool covered by P2'])->assertStatus(200);
+        $this->assertDatabaseHas('purchases', ['id' => $p1Id, 'lifecycle_state' => 'reversed']);
+        $this->assertDatabaseHas('purchases', ['id' => $p2Id, 'lifecycle_state' => 'posted']);
     }
 
     /** Microfix 2: Sale Return PAID creation/update consistency, strict overpayment rejection (+0.01/+0.02), partial & unpaid preservation */

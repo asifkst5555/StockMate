@@ -1,8 +1,10 @@
 # Regression Report — Global Data Lifecycle & Transaction Correction Engine
 
-## 1. Backend PHPUnit Regression Results (SQLite In-Memory CI Baseline)
+## 1. Backend PHPUnit Regression Results
 
-All 16 targeted CI and lifecycle feature suites passed after the final edit (`php -d memory_limit=512M vendor/bin/phpunit --do-not-cache-result <file>`):
+### A. SQLite In-Memory CI & Lifecycle Baseline (16 Suites)
+
+Executed after all final edits (`php -d memory_limit=1G vendor/bin/phpunit --no-interaction <file>`):
 
 | Suite | Tests | Assertions | Status |
 | --- | --- | --- | --- |
@@ -21,26 +23,58 @@ All 16 targeted CI and lifecycle feature suites passed after the final edit (`ph
 | `tests/Feature/SaleDeleteSafetyTest.php` | 1 | 15 | PASS |
 | `tests/Feature/Lifecycle/MasterLifecycleSafetyTest.php` | 4 | 44 | PASS |
 | `tests/Feature/Lifecycle/TransactionReversalEngineTest.php` | 4 | 38 | PASS |
-| `tests/Feature/Lifecycle/LifecycleRbacAuditAndApprovalTest.php` | 5 | 27 | PASS |
-| **SQLite Total** | **52** | **459** | **PASS** |
+| `tests/Feature/Lifecycle/LifecycleRbacAuditAndApprovalTest.php` | 6 | 50 | PASS |
+| **SQLite CI Total (16 suites)** | **53** | **482** | **PASS** |
 
-*(Note: Running the entire `tests/` directory unfiltered under SQLite `:memory:` produces pre-existing errors/failures in MySQL-dependent suites whose schemas are not provisioned in SQLite. On MySQL 8.0, legacy tests in `CrossTenantChildIdorTest`, `ProfitabilityDashboardComprehensiveTest`, `PhaseC2Batch3ReturnsIntegrityTest`, `PhaseC2Batch4BackendIntegrityTest`, and `PhaseC2Batch5ABackendTest` that assert `DELETE` on posted transactions returns `200` and deletes the row fail with `422` by design under the non-destructive reversal contract, plus 3 pre-existing `403` RBAC tests in `PhaseC2Batch4BackendIntegrityTest` due to `model_has_permissions` vs role-based permissions, and `ProductDeleteAdminComparisonTest`/`PredefinedRoleTemplatesRbacTest` require SQLite due to `tenants.tenants_email_unique`.)*
+- **Unit Suite (`tests/Unit`, SQLite):** `143` tests, `615` assertions — `140` passed, `1` pre-existing error (`SubscriptionStatusResolverTest` missing `currencies` table), `2` pre-existing failures (`ShadowPathSecurityTest` macOS `/var -> /private/var` symlink message, `SubscriptionPhase2DomainServicesTest` eligibility message mismatch). Zero lines changed in those unit files relative to `main` (`e7dacd22`).
+- **Full Unfiltered `vendor/bin/phpunit` under SQLite `:memory:`:** `1061` tests, `2812` assertions (`542` errors, `93` failures, `6` skipped) due to MySQL-dependent feature suites whose full migrations/tables are not provisioned in SQLite `:memory:` (plus `WarehouseInventoryValuationTest`, which drops/recreates a minimal SQLite schema without `roles.tenant_id`).
 
-## 2. Behavioral Test Updates Required by Policy Change
+### B. MySQL 8.0 Suites (16 Suites)
 
-Legacy tests that previously asserted hard-deletion of posted transactions via `DELETE` (`200`) and row erasure were updated to reflect the non-destructive reversal contract (`DELETE -> 422` recommending `reverse`, followed by `POST /api/lifecycle/{entity}/{id}/reverse -> 200` and verifying identical downstream FIFO, stock, profit, and ledger invariants):
+- **Result:** `115/118` tests passed across `16` MySQL 8.0 feature suites (`15/16` suites passed 100%).
+- **Pre-existing `main` failures (3 tests in `PhaseC2Batch4BackendIntegrityTest`):** `test_26_server_authoritative_transfer_pricing`, `test_30_transfer_granular_rbac`, and `test_38_adjustment_granular_rbac` fail with `403` because `d4b6f97` (already on `main`) rejects direct `model_has_permissions` grants on staff accounts, while these legacy tests call `$user->givePermissionTo(...)` instead of granting permissions on the role. Left untouched so RBAC safeguards are not weakened.
+
+## 2. Intentional Legacy Test Contract & Isolation Updates
+
+Legacy tests whose destructive `DELETE -> 200` expectations conflicted with the non-destructive void/reversal contract were updated to verify `DELETE -> 422` (`recommended_action: void|reverse`) followed by `/api/lifecycle/{entity}/{id}/void|reverse -> 200` and full stock/FIFO/ledger reconciliation:
 - `tests/Feature/SaleDeleteSafetyTest.php`
-- `tests/Feature/ProfitCalculationRegressionTest.php` (`sale_update_and_deletion_preserve_and_restore_fifo_cost_layers`)
-- `tests/Feature/FifoLifecycleAndCacheIntegrityTest.php` (purchase return, sale return, expense, and adjustment reversal steps)
-- `tests/Feature/Phase33SupplierLedgerTest.php` (reversed PO ledger invariant check & quarantined `purchase_items` FK `422` + archive step)
+- `tests/Feature/ProfitCalculationRegressionTest.php`
+- `tests/Feature/FifoLifecycleAndCacheIntegrityTest.php`
+- `tests/Feature/Phase33SupplierLedgerTest.php`
+- `tests/Feature/CrossTenantChildIdorTest.php` (also updated `tearDown()` delete order for `stores_user_id_foreign RESTRICT` and `ppa_tenant_po_fk RESTRICT`)
+- `tests/Feature/ProfitabilityDashboardComprehensiveTest.php`
+- `tests/Feature/PhaseC2Batch3ReturnsIntegrityTest.php`
+- `tests/Feature/PhaseC2Batch4BackendIntegrityTest.php` (transfer lifecycle tests `13`, `14`, `15`, `17`)
+- `tests/Feature/PhaseC2Batch5ABackendTest.php`
+
+MySQL 8.0 isolation fixes (using unique `tenants.store_id` values matching `tenants_email_unique`, existing `superadmin`/`admin` roles, `currency_id` checks on `plans`, and DB transaction rollbacks while keeping full SQLite compatibility):
+- `tests/Feature/ProductDeleteAdminComparisonTest.php`
+- `tests/Feature/PredefinedRoleTemplatesRbacTest.php`
 
 ## 3. Frontend Jest & Build Verification
 
-- **Lifecycle, Sales, & Report Jest Suites (`--runInBand`):**
+- **Targeted Lifecycle, Sales, RBAC & Report Jest Suites (`--runInBand`, CSS `moduleNameMapper`):**
   - `resources/pos/src/__tests__/lifecycleActionModal.test.js` — PASS
   - `resources/pos/src/__tests__/salesDeleteConfirmation.test.js` — PASS
+  - `resources/pos/src/__tests__/predefinedRoleTemplatesUi.test.js` — PASS
+  - `resources/pos/src/__tests__/profitabilityDashboard.test.js` — PASS
   - `resources/pos/src/__tests__/saleReportCrashAndFlow.test.js` — PASS
-  - `resources/pos/src/__tests__/phaseC2Batch3B1Core.test.js` — PASS
-  - `resources/pos/src/__tests__/phaseC2Batch4BFrontend.test.js` — PASS
-  - Total: **5/5 suites, 35/35 tests PASSED**.
-- **Production Mix Build:** Compiled cleanly via Node v18 (`npm run prod`), updating `public/mix-manifest.json` (`webpack compiled with 4 warnings`, 0 errors). Note: System default Node v26 triggers a `yargs` `ERR_REQUIRE_ESM` error on legacy `laravel-mix`; running `npm run prod` with Node 18 avoids touching `node_modules` or `package.json`.
+  - Total: **5/5 suites, 21/21 tests PASSED**.
+- **Full Jest Suite (`--roots resources/pos/src`, CSS `moduleNameMapper`):**
+  - **86/92 suites passed, 434/445 tests passed**.
+  - **6 pre-existing `main` suite failures (0 diff lines vs `e7dacd22`):**
+    1. `storeSettingsLogoUpload.test.js` — missing `<Router>` context wrapper in test.
+    2. `productActionAndQuickPriceUi.test.js` — missing mock intl message `globally.view.tooltip.label`.
+    3. `salesStickyAction.test.js` — legacy static delete-modal text assertions after `DeleteSale` delegated to `InteractionProvider` in `d85d76d`.
+    4. `hishnaProductEditWarehouseStock.test.js` — pre-existing warehouse dropdown text assertion from `25bd4b0`.
+    5. `phase3ProductImageGallery.test.js` — `jest.mock()` factory scope restriction (`File` reference).
+    6. `phase2AnalyticsDashboard.test.js` — ESM `echarts/core.js` import under CJS Jest transform.
+- **Production Mix Build:** Compiled cleanly on Node v18 (`webpack compiled with 4 warnings`, 0 errors; `public/js/app.js` and `public/mix-manifest.json` unchanged/up-to-date). Default Node v26 hits legacy `laravel-mix`/`yargs` `ERR_REQUIRE_ESM`.
+
+## 4. Release Hygiene & Known Limitations
+
+- **Syntax & Secret Scans:** `php -l` passed across `app`, `routes`, `config`, `database`, and `tests`; `git diff --check` passed cleanly; source diff scan detected zero leaked secrets or credentials.
+- **Known Environment Limitations:**
+  - `npm run prod` and Jest require Node v18 (`~/.nvm/versions/node/v18.20.8`) rather than system Node v26.
+  - Unfiltered `vendor/bin/phpunit` on SQLite fails on MySQL-dependent feature tests whose full migrations only run on MySQL 8.0.
+  - Pre-existing `PhaseC2Batch4BackendIntegrityTest` (`test_26`, `test_30`, `test_38`) and `6` legacy Jest suites listed above remain unfixed from `main`.

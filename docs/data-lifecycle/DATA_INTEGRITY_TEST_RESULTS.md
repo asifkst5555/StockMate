@@ -2,24 +2,39 @@
 
 ## 1. MySQL 8.0 Real-Database Verification (`digital_inventory_pos_test`)
 
-Verified against real MySQL 8.0 InnoDB foreign keys, full production migration stack (including `2026_12_24_000001..000005`), and `seed --force`:
+Verified against isolated disposable MySQL 8.0 InnoDB with full production migration stack (including `2026_12_24_000001`–`2026_12_24_000005`), foreign key constraints, and `db:seed --force`:
 
-| Test Suite | Tests | Assertions | Status | Integrity Areas Covered |
+| Test Suite | Passed | Failed | Status | Integrity & Lifecycle Coverage |
 | --- | --- | --- | --- | --- |
-| `tests/Feature/ProfitCalculationRegressionTest.php` | 5 | 42 | PASS | FIFO COGS, discounted sales, return-date COGS reversal, transfers, sale update & compensating reversal layer restoration (`10.0` qty preserved) |
-| `tests/Feature/FifoLifecycleAndCacheIntegrityTest.php` | 7 | 117 | PASS | Purchase/sale return reversals, dashboard/P&L cache invalidation, adjustment addition/subtraction batch snapshot restoration, partial consumed batch blocking |
-| `tests/Feature/Phase33SupplierLedgerTest.php` | 4 | 89 | PASS | Option B+ supplier ledger invariants (`verifyInvariants` = 0 violations), unscoped FK quarantine + archive flow, reversed PO accounting integrity |
-| `tests/Feature/Lifecycle/MasterLifecycleSafetyTest.php` | 4 | 44 | PASS | P0 cascade blocks on `Customer`, `User`, `Store`/`MultiTenant`, negative stock & `InventoryCostLayer` product guards, parent-child catalog archive/restore sync, archived barcode/catalog/transaction guards, used payment method archiving |
-| `tests/Feature/Lifecycle/TransactionReversalEngineTest.php` | 4 | 38 | PASS | Consumed-FIFO purchase reversal block, unconsumed PO reversal, compensating negative `SalesPayment` rows, duplicate reversal idempotency block, expense reversal, immutable closed POS register snapshot, P&L & report exclusion accuracy |
-| `tests/Feature/Lifecycle/LifecycleRbacAuditAndApprovalTest.php` | 5 | 27 | PASS | RBAC `403`, cross-tenant IDOR isolation, plan feature `403` enforcement, closed-shift Maker-Checker (`202` queue -> self-approve block -> stale hash `409` -> second reviewer `approve`/`reject` -> `reversed`), append-only audit log `LogicException`, secret redaction |
-| `tests/Feature/SaleDeleteSafetyTest.php` | 1 | 15 | PASS | `DELETE /api/sales/{id}` blocked `422` (`recommended_action: reverse`), non-destructive reversal preserving DB row & restoring stock (`8 -> 10`), idempotent duplicate reversal block |
-| `tests/Feature/PhaseC2Batch2PurchasingIntegrityTest.php` | 7 | 41 | PASS | Purchase creation, status transition, supplier ledger & costing integrity under MySQL 8.0 |
-| **MySQL Total** | **37** | **413** | **PASS** | Zero InnoDB FK violations, zero orphan rows, zero double counting |
+| `tests/Feature/Lifecycle/MasterLifecycleSafetyTest.php` | 4 | 0 | PASS | P0 cascade blocks on `Customer`, `User`, `Store`/`MultiTenant`; negative stock & `InventoryCostLayer` product guards; parent-child catalog archive/restore sync; archived product exclusion from POS/barcode/transactions |
+| `tests/Feature/Lifecycle/TransactionReversalEngineTest.php` | 4 | 0 | PASS | Consumed-FIFO purchase reversal block, unconsumed PO reversal, compensating negative `SalesPayment` rows, duplicate reversal idempotency block, expense reversal, immutable closed POS register snapshot, P&L & report exclusion accuracy |
+| `tests/Feature/Lifecycle/LifecycleRbacAuditAndApprovalTest.php` | 6 | 0 | PASS | All 5 predefined role templates (`Admin`, `Manager`, `POS Operator`, `Inventory Staff`, `Accountant`), cross-tenant IDOR isolation, plan feature `403`, closed-shift Maker-Checker (`202` queue -> self-approve block -> stale hash `409` -> second reviewer `approve`/`reject`), append-only audit immutability, secret redaction, audit attribution fields |
+| `tests/Feature/ProfitCalculationRegressionTest.php` | 5 | 0 | PASS | FIFO COGS, discounted sales, return-date COGS reversal, transfers, sale update & compensating reversal layer restoration |
+| `tests/Feature/FifoLifecycleAndCacheIntegrityTest.php` | 7 | 0 | PASS | Purchase/sale return reversals, dashboard/P&L cache invalidation, adjustment batch snapshot restoration, partial consumed batch blocking |
+| `tests/Feature/Phase33SupplierLedgerTest.php` | 4 | 0 | PASS | Option B+ supplier ledger invariants (`verifyInvariants` = 0 violations), unscoped FK quarantine + archive flow, reversed PO accounting integrity |
+| `tests/Feature/SaleDeleteSafetyTest.php` | 1 | 0 | PASS | `DELETE /api/sales/{id}` blocked `422` (`recommended_action: reverse`), non-destructive reversal preserving DB row & restoring stock |
+| `tests/Feature/SalesReportRegressionTest.php` | 2 | 0 | PASS | Historical sales report queries & visibility integrity |
+| `tests/Feature/ProfitabilityDashboardComprehensiveTest.php` | 3 | 0 | PASS | Dashboard/P&L manual formula parity, decimal partial FIFO layers, adjustment reversal restoring FIFO layer |
+| `tests/Feature/CrossTenantChildIdorTest.php` | 5 | 0 | PASS | Cross-tenant IDOR prevention on sales payments, child items, media/files, FK-safe cleanup, compensating `sales_payment` reversal |
+| `tests/Feature/ProductDeleteAdminComparisonTest.php` | 5 | 0 | PASS | Delegated Store Admin vs Manager/Cashier `delete_products`, multi-store switch isolation, stock/history delete blocks |
+| `tests/Feature/PredefinedRoleTemplatesRbacTest.php` | 5 | 0 | PASS | All 5 predefined templates seeded idempotently, Super Admin hidden, roleless user rejected, cross-tenant escalation blocked |
+| `tests/Feature/PhaseC2Batch2PurchasingIntegrityTest.php` | 7 | 0 | PASS | Purchase creation, status transition, supplier ledger & costing integrity |
+| `tests/Feature/PhaseC2Batch3ReturnsIntegrityTest.php` | 10 | 0 | PASS | Pending return void releasing quota, received/completed return reversal freeing parent PO/Sale reversal while reversing FIFO & stock (`sale_return_reversal`/`purchase_return_reversal`), cumulative return pool protection |
+| `tests/Feature/PhaseC2Batch5ABackendTest.php` | 9 | 0 | PASS | Tenant-scoped SKU uniqueness, unit deletion protection, granular purchase RBAC with non-destructive pending PO `void`, report exports |
+| `tests/Feature/PhaseC2Batch4BackendIntegrityTest.php` | 38 | 3 | PARTIAL (3 pre-existing) | Transfer & adjustment state transitions, movement counts, void/reversal (`tests 13–17` all PASS); 3 failures (`test_26`, `test_30`, `test_38`) are pre-existing `main` (`d4b6f97`) RBAC mismatches where direct `$user->givePermissionTo(...)` is ignored by single-role resolution |
+| **MySQL 8.0 Total (16 suites)** | **115** | **3** | **15/16 PASS** | **0 lifecycle/data-integrity regressions; 3 pre-existing RBAC fixture mismatches only** |
 
-## 2. Schema Migration & FK Hardening Preflight (MySQL 8.0)
+## 2. Lifecycle Fixes Identified and Verified During Closure
 
-- Executed full migration forward pass (`php artisan migrate --force`) + `db:seed --force` on disposable MySQL 8.0 databases (`digital_inventory_pos_test` and `digital_inventory_pos_testing`).
-- Ran read-only orphan scan on staging MySQL clone (`stockmate_staging_p2`): `0` orphans across `sales.customer_id`, `sales.user_id`, `pos_register.user_id`, `sale_items.product_id`, `purchase_items.product_id`, `stock_movements.product_id`, `stock_movements.warehouse_id`, and `sales_payments.sale_id`.
-- Queried `information_schema.REFERENTIAL_CONSTRAINTS` confirming `DELETE_RULE = 'RESTRICT'` across all hardened FKs including `sales_customer_id_foreign`, `sales_user_id_foreign`, `pos_register_user_id_foreign`, `sales_return_customer_id_foreign`, `quotations_customer_id_foreign`, `quotations_warehouse_id_foreign`, `holds_customer_id_foreign`, `purchases_*`, `stock_movements_*`, `stores_user_id_foreign`, and `subscriptions_*`.
-- Executed clean rollback (`php artisan migrate:rollback --step=5 --force`) and forward re-migration on `digital_inventory_pos_testing`, verifying existing seeded `users` (`2`) and base `permissions` (`117`) were preserved intact.
-- Dropped disposable MySQL test databases after verification; production & local dev databases untouched.
+1. **Product restore permission hardening (`CatalogLifecycleHandler::authorizeProduct`):** Tightened `restore` to require `['restore_products', 'manage_products']` instead of falling back to `edit_products`, preventing `Inventory Staff` (who has `edit_products` and `archive_products` but intentionally lacks `restore_products`) from restoring archived products.
+2. **Return quota & parent purchase reversal alignment after void/reversal:**
+   - `SaleReturnRepository` and `PurchaseReturnRepository` now exclude `voided`/`reversed` returns (and voided/reversed purchases) when computing active returnable quotas.
+   - `DependencyInspectorService::inspectPurchase` and `PurchaseLifecycleHandler::executePurchase` offset consumed purchase quantities against still-intact `purchase_return_reversal` FIFO layers from reversed linked returns (blocking reversal if those restored layers were later consumed downstream, and marking them reversed alongside the parent purchase when unconsumed).
+   - `PurchasePaymentService::guardPurchaseStatusTransitionToOpen` excludes `voided`/`reversed` linked purchase returns.
+
+## 3. Schema Migration & FK Hardening Verification (`digital_inventory_pos_testing`)
+
+- Executed clean `php artisan migrate --force` + `db:seed --force` on disposable MySQL 8.0 `digital_inventory_pos_testing`.
+- Executed `php artisan migrate:rollback --step=5 --force` across `2026_12_24_000001`–`2026_12_24_000005` followed by clean re-migration (`php artisan migrate --force`).
+- Post-re-migrate check verified `2` seeded users, `1` store, `5` checked lifecycle permissions, and both `lifecycle_audit_logs` and `lifecycle_approval_requests` tables intact without data loss.
+- Dropped all disposable test databases (`digital_inventory_pos_test`, `digital_inventory_pos_testing`); local `digital_inventory_pos` and production environments were untouched.

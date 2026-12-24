@@ -73,17 +73,19 @@ find /home/u776743488/pos_ddgbd_app/app /home/u776743488/pos_ddgbd_app/config /h
 find /home/u776743488/pos_ddgbd_app/app /home/u776743488/pos_ddgbd_app/config /home/u776743488/pos_ddgbd_app/database /home/u776743488/pos_ddgbd_app/routes -type f -exec chmod 644 {} +
 test -L /home/u776743488/domains/ddgbd.com/public_html/pos/storage
 
-# 5. Execute the 5 additive/FK-hardening lifecycle migrations (order: 2026_12_24_000001 -> 000005)
+# 5. Clear stale e7dacd2 bootstrap cache BEFORE running migrations so config/lifecycle.php & new providers load cleanly
+php artisan optimize:clear
+
+# 6. Execute the 5 additive/FK-hardening lifecycle migrations (order: 2026_12_24_000001 -> 000005)
 php artisan migrate --force
 
-# 6. Clear & rebuild Laravel caches cleanly
-php artisan optimize:clear
+# 7. Rebuild Laravel & Spatie caches cleanly
 php artisan permission:cache-reset
 php artisan config:cache
 php artisan route:cache
 php artisan view:cache
 
-# 7. Exit maintenance mode
+# 8. Exit maintenance mode
 php artisan up
 ```
 

@@ -31,8 +31,10 @@ Executed after all final edits (`php -d memory_limit=1G vendor/bin/phpunit --no-
 
 ### B. MySQL 8.0 Suites (16 Suites)
 
-- **Result:** `115/118` tests passed across `16` MySQL 8.0 feature suites (`15/16` suites passed 100%).
-- **Pre-existing `main` failures (3 tests in `PhaseC2Batch4BackendIntegrityTest`):** `test_26_server_authoritative_transfer_pricing`, `test_30_transfer_granular_rbac`, and `test_38_adjustment_granular_rbac` fail with `403` because `d4b6f97` (already on `main`) rejects direct `model_has_permissions` grants on staff accounts, while these legacy tests call `$user->givePermissionTo(...)` instead of granting permissions on the role. Left untouched so RBAC safeguards are not weakened.
+- **Result:** **`118/118` tests (`1,020` assertions) passed across all `16` MySQL 8.0 feature suites (`16/16` suites passed `100%`)**.
+- **Root Cause & Closure of `PhaseC2Batch4BackendIntegrityTest` (`test_26`, `test_30`, `test_38`):**
+  - **Root cause (Classification: A + B — Test setup anti-pattern + intentional single-effective-role security policy):** `App\Models\User::hasPermissionTo()` and `App\Services\Rbac\RoleResolutionService::resolveEffectiveRole()` intentionally resolve permissions strictly from the user's single active store-compatible role and ignore direct `model_has_permissions` assignments on non-admin staff accounts. Legacy tests `test_26_server_authoritative_transfer_pricing`, `test_30_transfer_granular_rbac`, and `test_38_adjustment_granular_rbac` attached permissions via direct `$user->givePermissionTo(...)` instead of `$role->syncPermissions(...)`, causing `PermissionMiddleware` and `AppBaseController::authorizeModuleAction()` to return `403` as designed.
+  - **Fix applied (`tests/Feature/PhaseC2Batch4BackendIntegrityTest.php`):** Updated `test_26`, `test_30`, and `test_38` to grant permissions through their store-scoped custom roles (`owner_user_id`, `store_id`, `is_active = 1`) via `syncPermissions(...)`, and added explicit negative assertions in `test_30` and `test_38` verifying that direct `model_has_permissions` grants still return `403` when absent from the active effective role. No production RBAC rules or `RoleTemplateRegistry` boundaries were loosened.
 
 ## 2. Intentional Legacy Test Contract & Isolation Updates
 
@@ -74,7 +76,8 @@ MySQL 8.0 isolation fixes (using unique `tenants.store_id` values matching `tena
 ## 4. Release Hygiene & Known Limitations
 
 - **Syntax & Secret Scans:** `php -l` passed across `app`, `routes`, `config`, `database`, and `tests`; `git diff --check` passed cleanly; source diff scan detected zero leaked secrets or credentials.
-- **Known Environment Limitations:**
+- **Known Environment Limitations & Remaining Baseline Failures:**
   - `npm run prod` and Jest require Node v18 (`~/.nvm/versions/node/v18.20.8`) rather than system Node v26.
-  - Unfiltered `vendor/bin/phpunit` on SQLite fails on MySQL-dependent feature tests whose full migrations only run on MySQL 8.0.
-  - Pre-existing `PhaseC2Batch4BackendIntegrityTest` (`test_26`, `test_30`, `test_38`) and `6` legacy Jest suites listed above remain unfixed from `main`.
+  - Unfiltered `vendor/bin/phpunit` on SQLite fails on MySQL-dependent feature tests whose full migrations only run on MySQL 8.0; `tests/Unit` has `3` unchanged pre-existing SQLite/macOS failures (`SubscriptionStatusResolverTest`, `ShadowPathSecurityTest`, `SubscriptionPhase2DomainServicesTest`).
+  - `6` untouched pre-existing legacy Jest suites (`storeSettingsLogoUpload.test.js`, `productActionAndQuickPriceUi.test.js`, `salesStickyAction.test.js`, `hishnaProductEditWarehouseStock.test.js`, `phase3ProductImageGallery.test.js`, `phase2AnalyticsDashboard.test.js`) fail identically to `main`.
+  - All `16` MySQL 8.0 lifecycle, FIFO, ledger, RBAC, IDOR, returns, and transfer/adjustment feature suites now pass `100%` (`118/118` tests, `1,020` assertions).

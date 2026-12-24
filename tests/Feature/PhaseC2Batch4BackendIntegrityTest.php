@@ -804,14 +804,17 @@ class PhaseC2Batch4BackendIntegrityTest extends TestCase
             'display_name' => 'Staff Role',
             'guard_name' => 'web',
             'tenant_id' => $this->tenantAId,
+            'owner_user_id' => $this->adminA->id,
+            'store_id' => $this->storeA->id,
+            'is_active' => 1,
         ]);
-        $staff = $this->makeUser("StaffA_{$this->token}", "staff.a.{$this->token}@stockmate.test", $this->tenantAId, $staffRole->name);
-        UserStore::create(['user_id' => $staff->id, 'store_id' => $this->storeA->id]);
-
         $permCreate = Permission::firstOrCreate(['name' => 'create_transfers', 'guard_name' => 'web']);
         $permView = Permission::firstOrCreate(['name' => 'view_transfers', 'guard_name' => 'web']);
-        $staff->givePermissionTo($permCreate);
-        $staff->givePermissionTo($permView);
+        $staffRole->syncPermissions([$permCreate, $permView]);
+
+        $staff = $this->makeUser("StaffA_{$this->token}", "staff.a.{$this->token}@stockmate.test", $this->tenantAId, $staffRole->name);
+        UserStore::create(['user_id' => $staff->id, 'store_id' => $this->storeA->id]);
+        app(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
 
         Sanctum::actingAs($staff);
 
@@ -907,19 +910,29 @@ class PhaseC2Batch4BackendIntegrityTest extends TestCase
             'display_name' => 'Viewer Role',
             'guard_name' => 'web',
             'tenant_id' => $this->tenantAId,
+            'owner_user_id' => $this->adminA->id,
+            'store_id' => $this->storeA->id,
+            'is_active' => 1,
         ]);
+        $permView = Permission::firstOrCreate(['name' => 'view_transfers', 'guard_name' => 'web']);
+        $permCreate = Permission::firstOrCreate(['name' => 'create_transfers', 'guard_name' => 'web']);
+        $viewerRole->syncPermissions([$permView]);
+
         $viewer = $this->makeUser("Viewer_{$this->token}", "viewer.{$this->token}@stockmate.test", $this->tenantAId, $viewerRole->name);
         UserStore::create(['user_id' => $viewer->id, 'store_id' => $this->storeA->id]);
-
-        $permView = Permission::firstOrCreate(['name' => 'view_transfers', 'guard_name' => 'web']);
-        $viewer->givePermissionTo($permView);
+        app(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
 
         Sanctum::actingAs($viewer);
 
-        // Allowed to view
+        // Allowed to view via active effective role
         $this->getJson('/api/transfers')->assertStatus(200);
 
         // Denied create (403)
+        $this->postJson('/api/transfers', $this->defaultTransferPayload(Transfer::PENDING))->assertStatus(403);
+
+        // Single-effective-role guard: direct model_has_permissions bypass on staff remains blocked (403)
+        $viewer->givePermissionTo($permCreate);
+        app(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
         $this->postJson('/api/transfers', $this->defaultTransferPayload(Transfer::PENDING))->assertStatus(403);
     }
 
@@ -1153,16 +1166,26 @@ class PhaseC2Batch4BackendIntegrityTest extends TestCase
             'display_name' => 'Adj Viewer Role',
             'guard_name' => 'web',
             'tenant_id' => $this->tenantAId,
+            'owner_user_id' => $this->adminA->id,
+            'store_id' => $this->storeA->id,
+            'is_active' => 1,
         ]);
+        $permView = Permission::firstOrCreate(['name' => 'view_adjustments', 'guard_name' => 'web']);
+        $permCreate = Permission::firstOrCreate(['name' => 'create_adjustments', 'guard_name' => 'web']);
+        $viewerRole->syncPermissions([$permView]);
+
         $viewer = $this->makeUser("AdjViewer_{$this->token}", "adjviewer.{$this->token}@stockmate.test", $this->tenantAId, $viewerRole->name);
         UserStore::create(['user_id' => $viewer->id, 'store_id' => $this->storeA->id]);
-
-        $permView = Permission::firstOrCreate(['name' => 'view_adjustments', 'guard_name' => 'web']);
-        $viewer->givePermissionTo($permView);
+        app(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
 
         Sanctum::actingAs($viewer);
 
         $this->getJson('/api/adjustments')->assertStatus(200);
+        $this->postJson('/api/adjustments', $this->defaultAdjustmentPayload(1, 5.0))->assertStatus(403);
+
+        // Single-effective-role guard: direct model_has_permissions bypass on staff remains blocked (403)
+        $viewer->givePermissionTo($permCreate);
+        app(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
         $this->postJson('/api/adjustments', $this->defaultAdjustmentPayload(1, 5.0))->assertStatus(403);
     }
 

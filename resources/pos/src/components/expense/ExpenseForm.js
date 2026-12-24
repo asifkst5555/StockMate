@@ -1,250 +1,442 @@
-import React, { useEffect, useState } from 'react';
-import Form from 'react-bootstrap/Form';
-import { connect } from 'react-redux';
-import { useNavigate } from 'react-router-dom';
-import moment from 'moment';
-import { InputGroup } from 'react-bootstrap-v5';
-import { decimalValidate, getFormattedMessage, placeholderText } from '../../shared/sharedMethod';
-import { editExpense } from '../../store/action/expenseAction';
-import ModelFooter from '../../shared/components/modelFooter';
-import ReactSelect from '../../shared/select/reactSelect';
-import ReactDatePicker from '../../shared/datepicker/ReactDatePicker';
-import { fetchUsers } from '../../store/action/userAction';
+import React, { useEffect, useState } from "react";
+import Form from "react-bootstrap/Form";
+import { connect } from "react-redux";
+import { useNavigate } from "react-router-dom";
+import moment from "moment";
+import { InputGroup } from "react-bootstrap-v5";
+import { decimalValidate, getFormattedMessage, placeholderText } from "../../shared/sharedMethod";
+import { editExpense } from "../../store/action/expenseAction";
+import ModelFooter from "../../shared/components/modelFooter";
+import ReactSelect from "../../shared/select/reactSelect";
+import ReactDatePicker from "../../shared/datepicker/ReactDatePicker";
+import { fetchUsers } from "../../store/action/userAction";
+import useFormFieldConfig from "../../hooks/useFormFieldConfig";
 
-const ExpenseForm = ( props ) => {
-    const { addExpenseData, id, editExpense, singleExpense, warehouses, expenseCategories, frontSetting, fetchUsers, users } = props;
+const ExpenseForm = (props) => {
+    const {
+        addExpenseData,
+        id,
+        editExpense,
+        singleExpense,
+        warehouses,
+        expenseCategories,
+        frontSetting,
+        fetchUsers,
+        users,
+    } = props;
     const navigate = useNavigate();
+    const { isVisible, isRequired, getLabel, getHelpText } = useFormFieldConfig("expense");
+
     const [usersData, setUsersData] = useState([]);
-    const [ expenseValue, setExpenseValue ] = useState( {
-        date: singleExpense ? moment( singleExpense[ 0 ].date ).toDate() : new Date(),
-        warehouse_id: singleExpense ? singleExpense[ 0 ].warehouse_id : '',
-        expense_category_id: singleExpense ? singleExpense[ 0 ].expense_category_id : '',
-        amount: singleExpense ? singleExpense[ 0 ].amount : '',
-        details: singleExpense ? singleExpense[ 0 ].details : '',
-        title: singleExpense ? singleExpense[ 0 ].title : '',
-        user_id: singleExpense ? singleExpense[0].user_id : "",
-    } );
+    const [expenseValue, setExpenseValue] = useState({
+        date: singleExpense ? moment(singleExpense[0].date).toDate() : new Date(),
+        warehouse_id: singleExpense && singleExpense[0].warehouse_id?.value
+            ? singleExpense[0].warehouse_id
+            : null,
+        expense_category_id: singleExpense && singleExpense[0].expense_category_id?.value
+            ? singleExpense[0].expense_category_id
+            : null,
+        amount: singleExpense ? (singleExpense[0].amount ?? "") : "",
+        details: singleExpense ? (singleExpense[0].details || "") : "",
+        title: singleExpense ? (singleExpense[0].title || "") : "",
+        user_id: singleExpense && singleExpense[0].user_id?.value
+            ? singleExpense[0].user_id
+            : null,
+    });
 
-    const [ errors, setErrors ] = useState( {
-        date: '', title: '', warehouse_id: '', expense_category_id: '', amount: '', details: ''
-    } );
-    const [ selectedWarehouse ] = useState( singleExpense ? ( [ {
-        label: singleExpense[ 0 ].warehouse_id.label, value: singleExpense[ 0 ].warehouse_id.value
-    } ] ) : null );
-    const [ selectExpenseCategory ] = useState( singleExpense ? ( [ {
-        label: singleExpense[ 0 ].expense_category_id.label, value: singleExpense[ 0 ].expense_category_id.value
-    } ] ) : null );
+    const [errors, setErrors] = useState({
+        date: "",
+        title: "",
+        warehouse_id: "",
+        expense_category_id: "",
+        user_id: "",
+        amount: "",
+        details: "",
+    });
 
-    const [selectedUser] = useState(
-        singleExpense && singleExpense[0].user_id?.value
-            ? [
-                {
-                    label: singleExpense[0].user_id?.label,
-                    value: singleExpense[0].user_id?.value,
-                },
-            ]
-            : null
+    const disabled = Boolean(
+        singleExpense &&
+            (singleExpense[0].title || "") === (expenseValue.title || "") &&
+            (singleExpense[0].expense_category_id?.value ?? null) ===
+                (expenseValue.expense_category_id?.value ?? null) &&
+            (singleExpense[0].warehouse_id?.value ?? null) ===
+                (expenseValue.warehouse_id?.value ?? null) &&
+            String(singleExpense[0].amount ?? "") === String(expenseValue.amount ?? "") &&
+            (singleExpense[0].details || "") === (expenseValue.details || "") &&
+            (singleExpense[0].user_id?.value ?? null) === (expenseValue.user_id?.value ?? null) &&
+            moment(singleExpense[0].date).format("YYYY-MM-DD") ===
+                moment(expenseValue.date).format("YYYY-MM-DD")
     );
 
-    const disabled = 
-        singleExpense && 
-        singleExpense[ 0 ].title === expenseValue.title && 
-        singleExpense[ 0 ].expense_category_id.value === expenseValue.expense_category_id.value && 
-        singleExpense[ 0 ].warehouse_id.value === expenseValue.warehouse_id.value && 
-        singleExpense[ 0 ].amount === expenseValue.amount && 
-        singleExpense[ 0 ].details === expenseValue.details && 
-        singleExpense[0].user_id?.value === expenseValue.user_id?.value &&
-        moment( singleExpense[ 0 ].date ).toDate().toString() === expenseValue.date.toString()
-
     const handleValidation = () => {
-        let errorss = {};
-        let isValid = false;
-        if ( !expenseValue[ 'warehouse_id' ] ) {
-            errorss[ 'warehouse_id' ] = getFormattedMessage( 'product.input.warehouse.validate.label' );
-        } else if ( !expenseValue[ 'title' ] ) {
-            errorss[ 'title' ] = getFormattedMessage( 'expense.input.title.validate.label' );
-        } else if ( !expenseValue[ 'expense_category_id' ] ) {
-            errorss[ 'expense_category_id' ] = getFormattedMessage( 'expense.input.expense-category.validate.label' );
-        } else if ( !expenseValue[ 'amount' ] ) {
-            errorss[ 'amount' ] = getFormattedMessage( 'expense.input.amount.validate.label' );
-        } else {
-            isValid = true;
+        const errorss = {};
+        let isValid = true;
+
+        if (!expenseValue.date) {
+            errorss.date = "Please select a valid date";
+            isValid = false;
         }
-        setErrors( errorss );
+
+        if (
+            isVisible("title") &&
+            isRequired("title") &&
+            !String(expenseValue.title || "").trim()
+        ) {
+            errorss.title = getFormattedMessage("expense.input.title.validate.label");
+            isValid = false;
+        }
+
+        if (
+            isVisible("warehouse_id") &&
+            isRequired("warehouse_id") &&
+            !expenseValue.warehouse_id?.value
+        ) {
+            errorss.warehouse_id = getFormattedMessage("product.input.warehouse.validate.label");
+            isValid = false;
+        }
+
+        if (!expenseValue.expense_category_id?.value) {
+            errorss.expense_category_id = getFormattedMessage(
+                "expense.input.expense-category.validate.label"
+            );
+            isValid = false;
+        }
+
+        if (
+            isVisible("user_id") &&
+            isRequired("user_id") &&
+            !expenseValue.user_id?.value
+        ) {
+            errorss.user_id = "Please select a user";
+            isValid = false;
+        }
+
+        const numericAmount = Number(expenseValue.amount);
+        if (
+            expenseValue.amount === "" ||
+            expenseValue.amount === null ||
+            expenseValue.amount === undefined ||
+            Number.isNaN(numericAmount) ||
+            numericAmount <= 0
+        ) {
+            errorss.amount = getFormattedMessage("expense.input.amount.validate.label");
+            isValid = false;
+        }
+
+        if (
+            isVisible("details") &&
+            isRequired("details") &&
+            !String(expenseValue.details || "").trim()
+        ) {
+            errorss.details = "Please enter expense details";
+            isValid = false;
+        }
+
+        setErrors(errorss);
         return isValid;
     };
 
     useEffect(() => {
         fetchUsers({}, true, "?page[size]=0");
-    }, []);
+    }, [fetchUsers]);
 
     useEffect(() => {
         if (users?.length > 0) {
-            setUsersData(() =>
-                users?.map((user) => ({
+            setUsersData(
+                users.map((user) => ({
                     id: user?.id,
-                    label: `${user?.attributes?.first_name} ${user?.attributes?.last_name !== "" &&
-                            user?.attributes?.last_name !== null &&
-                            user?.attributes?.last_name !== undefined
+                    label: `${user?.attributes?.first_name || ""} ${
+                        user?.attributes?.last_name !== "" &&
+                        user?.attributes?.last_name !== null &&
+                        user?.attributes?.last_name !== undefined
                             ? user?.attributes?.last_name
                             : ""
-                        }`,
+                    }`.trim(),
                 }))
             );
         }
     }, [users]);
 
-    const onWarehouseChange = ( obj ) => {
-        setExpenseValue( inputs => ( { ...inputs, warehouse_id: obj } ) )
-        setErrors( '' );
+    const onWarehouseChange = (obj) => {
+        setExpenseValue((inputs) => ({ ...inputs, warehouse_id: obj || null }));
+        setErrors((prev) => ({ ...prev, warehouse_id: "" }));
     };
 
-    const onExpenseChange = ( obj ) => {
-        setExpenseValue( inputs => ( { ...inputs, expense_category_id: obj } ) )
-        setErrors( '' );
+    const onExpenseChange = (obj) => {
+        setExpenseValue((inputs) => ({ ...inputs, expense_category_id: obj || null }));
+        setErrors((prev) => ({ ...prev, expense_category_id: "" }));
     };
 
     const onUserChange = (obj) => {
-        setExpenseValue((inputs) => ({ ...inputs, user_id: obj }));
-        setErrors("");
+        setExpenseValue((inputs) => ({ ...inputs, user_id: obj || null }));
+        setErrors((prev) => ({ ...prev, user_id: "" }));
     };
 
-    const onChangeInput = ( e ) => {
+    const onChangeInput = (e) => {
         e.preventDefault();
-        setExpenseValue( inputs => ( { ...inputs, [ e.target.name ]: e.target.value } ) )
-        setErrors( '' );
+        const { name, value } = e.target;
+        setExpenseValue((inputs) => ({ ...inputs, [name]: value }));
+        setErrors((prev) => ({ ...prev, [name]: "" }));
     };
 
-    const handleCallback = ( date ) => {
-        setExpenseValue( previousState => {
-            return { ...previousState, date: date }
-        } );
+    const handleCallback = (date) => {
+        setExpenseValue((previousState) => ({ ...previousState, date }));
+        setErrors((prev) => ({ ...prev, date: "" }));
     };
 
-    const prepareData = ( prepareData ) => {
+    const prepareData = (data) => {
         const formValue = {
-            date: moment( prepareData.date ).locale('en').toDate(),
-            title: prepareData.title,
-            warehouse_id: prepareData.warehouse_id.value,
-            expense_category_id: prepareData.expense_category_id.value,
-            user_id: prepareData.user_id ? prepareData.user_id.value : null,
-            amount: prepareData.amount,
-            details: prepareData.details,
+            date: moment(data.date).locale("en").toDate(),
+            expense_category_id: data.expense_category_id?.value || "",
+            amount: data.amount,
+        };
+
+        if (isVisible("title")) {
+            formValue.title = data.title || "";
         }
-        return formValue
+        if (isVisible("warehouse_id")) {
+            formValue.warehouse_id = data.warehouse_id?.value || null;
+        }
+        if (isVisible("user_id")) {
+            formValue.user_id = data.user_id?.value || null;
+        }
+        if (isVisible("details")) {
+            formValue.details = data.details || "";
+        }
+
+        return formValue;
     };
 
-    const onSubmit = ( event ) => {
+    const onSubmit = (event) => {
         event.preventDefault();
         const valid = handleValidation();
-        if ( singleExpense && valid ) {
-            if ( !disabled ) {
-                editExpense( id, prepareData( expenseValue ), navigate );
+        if (singleExpense && valid) {
+            if (!disabled) {
+                editExpense(id, prepareData(expenseValue), navigate);
             }
-        } else {
-            if ( valid ) {
-                setExpenseValue( expenseValue );
-                addExpenseData( prepareData( expenseValue ) );
-            }
+        } else if (valid) {
+            addExpenseData(prepareData(expenseValue));
         }
     };
 
+    const dateLabel = getLabel("date", getFormattedMessage("react-data-table.date.column.label"));
+    const titleLabel = getLabel("title", getFormattedMessage("expense.input.title.label"));
+    const warehouseLabel = getLabel("warehouse_id", getFormattedMessage("warehouse.title"));
+    const categoryLabel = getLabel("expense_category_id", getFormattedMessage("expense-category.title"));
+    const userLabel = getLabel("user_id", getFormattedMessage("users.table.user.column.title"));
+    const amountLabel = getLabel("amount", getFormattedMessage("amount.title"));
+    const detailsLabel = getLabel("details", getFormattedMessage("expense.input.details.label"));
+
     return (
-        <div className='card'>
-            <div className='card-body'>
-                <Form>
-                    <div className='row'>
-                        <div className='col-md-6 mb-3'>
-                            <label className='form-label'>
-                                {getFormattedMessage( 'react-data-table.date.column.label' )}:
+        <div className="card">
+            <div className="card-body">
+                <Form onSubmit={onSubmit}>
+                    <div className="row g-3">
+                        {/* Date (Protected Mandatory) */}
+                        <div className="col-md-6 mb-2">
+                            <label className="form-label" htmlFor="expense-date">
+                                {dateLabel}:
                             </label>
-                            <span className='required' />
-                            <div className='position-relative'>
-                                <ReactDatePicker onChangeDate={handleCallback} newStartDate={expenseValue.date} />
+                            <span className="required" />
+                            <div className="position-relative">
+                                <ReactDatePicker
+                                    onChangeDate={handleCallback}
+                                    newStartDate={expenseValue.date}
+                                />
                             </div>
-                            <span
-                                className='text-danger d-block fw-400 fs-small mt-2'>{errors[ 'date' ] ? errors[ 'date' ] : null}</span>
+                            {getHelpText("date") && (
+                                <small className="text-muted d-block mt-1 fs-8">
+                                    {getHelpText("date")}
+                                </small>
+                            )}
+                            {errors.date ? (
+                                <span className="text-danger d-block fw-400 fs-small mt-2">
+                                    {errors.date}
+                                </span>
+                            ) : null}
                         </div>
 
-                        <div className='col-md-6 mb-3'>
-                            <label
-                                className='form-label'>
-                                {getFormattedMessage( 'expense.input.title.label' )}:
-                            </label>
-                            <span className='required' />
-                            <input type='type' name='title' className='form-control'
-                                placeholder={placeholderText( 'expense.input.title.placeholder.label' )}
-                                onChange={( e ) => onChangeInput( e )}
-                                value={expenseValue.title || ''} />
-                            <span
-                                className='text-danger d-block fw-400 fs-small mt-2'>{errors[ 'title' ] ? errors[ 'title' ] : null}</span>
-                        </div>
-                        <div className='col-md-6 mb-3'>
-                            <ReactSelect title={getFormattedMessage( 'warehouse.title' )}
-                                placeholder={placeholderText( 'product.input.warehouse.placeholder.label' )}
-                                defaultValue={selectedWarehouse} errors={errors[ 'warehouse_id' ]}
-                                data={warehouses} onChange={onWarehouseChange} />
-                        </div>
-                        <div className='col-md-6 mb-3'>
-                            <ReactSelect title={getFormattedMessage( 'expense-category.title' )}
-                                placeholder={placeholderText( 'expense.input.expense-category.placeholder.label' )}
-                                defaultValue={selectExpenseCategory} errors={errors[ 'expense_category_id' ]}
-                                data={expenseCategories} onChange={onExpenseChange} />
-                        </div>
-                        <div className="col-md-6 mb-3">
+                        {/* Expense Title */}
+                        {isVisible("title") && (
+                            <div className="col-md-6 mb-2">
+                                <label className="form-label" htmlFor="expense-title">
+                                    {titleLabel}:
+                                </label>
+                                {isRequired("title") && <span className="required" />}
+                                <input
+                                    id="expense-title"
+                                    type="text"
+                                    name="title"
+                                    className="form-control"
+                                    placeholder={placeholderText("expense.input.title.placeholder.label")}
+                                    onChange={onChangeInput}
+                                    value={expenseValue.title || ""}
+                                />
+                                {getHelpText("title") && (
+                                    <small className="text-muted d-block mt-1 fs-8">
+                                        {getHelpText("title")}
+                                    </small>
+                                )}
+                                {errors.title ? (
+                                    <span className="text-danger d-block fw-400 fs-small mt-2">
+                                        {errors.title}
+                                    </span>
+                                ) : null}
+                            </div>
+                        )}
+
+                        {/* Warehouse (Optional by default -> Store-level when blank) */}
+                        {isVisible("warehouse_id") && (
+                            <div className="col-md-6 mb-2">
+                                <ReactSelect
+                                    inputId="expense-warehouse"
+                                    title={warehouseLabel}
+                                    placeholder={
+                                        isRequired("warehouse_id")
+                                            ? placeholderText("product.input.warehouse.placeholder.label")
+                                            : "Store-level expense (no warehouse)"
+                                    }
+                                    value={expenseValue.warehouse_id}
+                                    errors={errors.warehouse_id}
+                                    data={warehouses}
+                                    onChange={onWarehouseChange}
+                                    isRequired={!isRequired("warehouse_id")}
+                                    isClearable={!isRequired("warehouse_id")}
+                                />
+                                {getHelpText("warehouse_id") && (
+                                    <small className="text-muted d-block mt-1 fs-8">
+                                        {getHelpText("warehouse_id")}
+                                    </small>
+                                )}
+                            </div>
+                        )}
+
+                        {/* Expense Category (Protected Mandatory) */}
+                        <div className="col-md-6 mb-2">
                             <ReactSelect
-                                title={getFormattedMessage(
-                                    "users.table.user.column.title"
-                                )}
-                                placeholder={placeholderText(
-                                    "select.user.label"
-                                )}
-                                defaultValue={selectedUser}
-                                data={usersData}
-                                onChange={onUserChange}
-                                isRequired
+                                inputId="expense-category"
+                                title={categoryLabel}
+                                placeholder={placeholderText("expense.input.expense-category.placeholder.label")}
+                                value={expenseValue.expense_category_id}
+                                errors={errors.expense_category_id}
+                                data={expenseCategories}
+                                onChange={onExpenseChange}
+                                isRequired={!isRequired("expense_category_id")}
                             />
+                            {getHelpText("expense_category_id") && (
+                                <small className="text-muted d-block mt-1 fs-8">
+                                    {getHelpText("expense_category_id")}
+                                </small>
+                            )}
                         </div>
-                        <div className='col-md-6 mb-3'>
-                            <label
-                                className='form-label'>
-                                {getFormattedMessage( 'amount.title' )}:
+
+                        {/* User */}
+                        {isVisible("user_id") && (
+                            <div className="col-md-6 mb-2">
+                                <ReactSelect
+                                    inputId="expense-user"
+                                    title={userLabel}
+                                    placeholder={placeholderText("select.user.label")}
+                                    value={expenseValue.user_id}
+                                    errors={errors.user_id}
+                                    data={usersData}
+                                    onChange={onUserChange}
+                                    isRequired={!isRequired("user_id")}
+                                    isClearable={!isRequired("user_id")}
+                                />
+                                {getHelpText("user_id") && (
+                                    <small className="text-muted d-block mt-1 fs-8">
+                                        {getHelpText("user_id")}
+                                    </small>
+                                )}
+                            </div>
+                        )}
+
+                        {/* Amount (Protected Mandatory) */}
+                        <div className="col-md-6 mb-2">
+                            <label className="form-label" htmlFor="expense-amount">
+                                {amountLabel}:
                             </label>
-                            <span className='required' />
+                            <span className="required" />
                             <InputGroup>
-                                <input type='text' name='amount' value={expenseValue.amount || ''}
-                                    placeholder={placeholderText( 'expense.input.amount.placeholder.label' )}
-                                    pattern='[0-9]*' min={0} className='form-control'
-                                    onKeyPress={( event ) => decimalValidate( event )}
-                                    onChange={( e ) => onChangeInput( e )} />
-                                <InputGroup.Text>{frontSetting.value && frontSetting.value.currency_symbol}</InputGroup.Text>
+                                <input
+                                    id="expense-amount"
+                                    type="text"
+                                    name="amount"
+                                    value={expenseValue.amount ?? ""}
+                                    placeholder={placeholderText("expense.input.amount.placeholder.label")}
+                                    pattern="[0-9]*"
+                                    min={0}
+                                    className="form-control"
+                                    onKeyPress={(event) => decimalValidate(event)}
+                                    onChange={onChangeInput}
+                                />
+                                <InputGroup.Text>
+                                    {frontSetting?.value?.currency_symbol}
+                                </InputGroup.Text>
                             </InputGroup>
-                            <span
-                                className='text-danger d-block fw-400 fs-small mt-2'>{errors[ 'amount' ] ? errors[ 'amount' ] : null}</span>
+                            {getHelpText("amount") && (
+                                <small className="text-muted d-block mt-1 fs-8">
+                                    {getHelpText("amount")}
+                                </small>
+                            )}
+                            {errors.amount ? (
+                                <span className="text-danger d-block fw-400 fs-small mt-2">
+                                    {errors.amount}
+                                </span>
+                            ) : null}
                         </div>
-                        <div className='col-md-6 mb-3'>
-                            <label
-                                className='form-label'>{getFormattedMessage( 'expense.input.details.label' )}: </label>
-                            <textarea name='details' className='form-control' rows='3'
-                                placeholder={placeholderText( 'expense.input.details.placeholder.label' )}
-                                onChange={( e ) => onChangeInput( e )}
-                                value={expenseValue.details || ''} />
-                            <span
-                                className='text-danger d-block fw-400 fs-small mt-2'>{errors[ 'detail' ] ? errors[ 'detail' ] : null}</span>
-                        </div>
-                        <ModelFooter onEditRecord={singleExpense} onSubmit={onSubmit} editDisabled={disabled}
-                            link='/user/expenses'
-                            addDisabled={!expenseValue.warehouse_id || !expenseValue.expense_category_id || !expenseValue.amount} />
+
+                        {/* Details */}
+                        {isVisible("details") && (
+                            <div className="col-12 mb-2">
+                                <label className="form-label" htmlFor="expense-details">
+                                    {detailsLabel}:
+                                </label>
+                                {isRequired("details") && <span className="required" />}
+                                <textarea
+                                    id="expense-details"
+                                    name="details"
+                                    className="form-control"
+                                    rows="3"
+                                    placeholder={placeholderText("expense.input.details.placeholder.label")}
+                                    onChange={onChangeInput}
+                                    value={expenseValue.details || ""}
+                                />
+                                {getHelpText("details") && (
+                                    <small className="text-muted d-block mt-1 fs-8">
+                                        {getHelpText("details")}
+                                    </small>
+                                )}
+                                {errors.details ? (
+                                    <span className="text-danger d-block fw-400 fs-small mt-2">
+                                        {errors.details}
+                                    </span>
+                                ) : null}
+                            </div>
+                        )}
+
+                        <ModelFooter
+                            onEditRecord={singleExpense}
+                            onSubmit={onSubmit}
+                            editDisabled={disabled}
+                            link="/user/expenses"
+                            addDisabled={
+                                !expenseValue.date ||
+                                !expenseValue.expense_category_id ||
+                                !expenseValue.amount
+                            }
+                        />
                     </div>
                 </Form>
             </div>
         </div>
-    )
+    );
 };
 
-const mapStateToProps = ( state ) => {
+const mapStateToProps = (state) => {
     const { frontSetting, users } = state;
     return { frontSetting, users };
 };
 
-export default connect( mapStateToProps, { editExpense, fetchUsers } )( ExpenseForm );
+export default connect(mapStateToProps, { editExpense, fetchUsers })(ExpenseForm);

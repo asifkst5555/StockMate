@@ -42,6 +42,11 @@ class BrandAPIController extends AppBaseController
             $sort,
             function ($q) use ($sort) {
                 $q->orderBy('products_count', $sort);
+            },
+            function ($q) use ($request) {
+                if (! $request->filled('sort')) {
+                    $q->orderBy('brands.id', 'asc');
+                }
             }
         )->paginate($perPage);
 

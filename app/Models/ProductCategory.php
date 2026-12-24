@@ -98,13 +98,21 @@ class ProductCategory extends BaseModel implements HasMedia, JsonResourceful
 
     public function prepareAttributes(): array
     {
+        $productsCount = array_key_exists('products_count', $this->attributes)
+            ? (int) $this->attributes['products_count']
+            : $this->products()->count();
+
         $fields = [
             'name' => $this->name,
             'image' => $this->image_url,
-            'products_count' => $this->products()->count(),
+            'products_count' => $productsCount,
             'is_active' => $this->is_active ?? true,
             'archived_at' => $this->archived_at,
         ];
+
+        if (array_key_exists('main_products_count', $this->attributes)) {
+            $fields['catalog_products_count'] = (int) $this->attributes['main_products_count'];
+        }
 
         return $fields;
     }

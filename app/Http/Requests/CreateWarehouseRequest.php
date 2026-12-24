@@ -2,8 +2,9 @@
 
 namespace App\Http\Requests;
 
-use App\Models\Warehouse;
+use App\Services\DynamicForm\DynamicFormValidationService;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Facades\Auth;
 
 /**
  * Class CreateWarehouseRequest
@@ -19,10 +20,40 @@ class CreateWarehouseRequest extends FormRequest
     }
 
     /**
+     * Normalize optional blank values and uppercase warehouse code prior to uniqueness validation.
+     */
+    protected function prepareForValidation(): void
+    {
+        $normalized = [];
+        if ($this->has('code')) {
+            $trimmedCode = trim((string) $this->input('code'));
+            $normalized['code'] = $trimmedCode !== '' ? strtoupper($trimmedCode) : null;
+        }
+        foreach (['phone', 'email', 'address', 'city', 'zip_code', 'country', 'warehouse_type'] as $key) {
+            if ($this->has($key) && $this->input($key) === '') {
+                $normalized[$key] = null;
+            }
+        }
+        if (! empty($normalized)) {
+            $this->merge($normalized);
+        }
+    }
+
+    /**
      * Get the validation rules that apply to the request.
      */
     public function rules(): array
     {
-        return Warehouse::rules();
+        /** @var DynamicFormValidationService $validationService */
+        $validationService = app(DynamicFormValidationService::class);
+        $storeId = $this->input('store_id') ? (int) $this->input('store_id') : null;
+        $tenantId = Auth::user()?->tenant_id;
+
+        $rules = $validationService->getRules('warehouse', $storeId, ['tenant_id' => $tenantId]);
+        $rules['store_id'] = 'nullable|integer|exists:stores,id';
+        $rules['status'] = ['sometimes', 'boolean'];
+        $rules['pos_enabled'] = ['sometimes', 'boolean'];
+
+        return $rules;
     }
 }

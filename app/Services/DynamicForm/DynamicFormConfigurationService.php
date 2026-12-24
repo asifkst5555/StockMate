@@ -54,7 +54,7 @@ class DynamicFormConfigurationService
             $isProtected = DynamicFormFieldRegistry::isProtected($formKey, $fieldKey);
 
             $isVisible = $isProtected ? true : (bool)($setting['is_visible'] ?? true);
-            $isRequired = $isProtected ? true : (bool)($setting['is_required'] ?? false);
+            $isRequired = $isProtected ? true : ($isVisible ? (bool)($setting['is_required'] ?? false) : false);
             $customLabel = !empty($setting['custom_label']) ? trim($setting['custom_label']) : null;
             $helpText = isset($setting['help_text']) ? trim($setting['help_text']) : null;
             $defaultValue = isset($setting['default_value']) ? trim($setting['default_value']) : null;

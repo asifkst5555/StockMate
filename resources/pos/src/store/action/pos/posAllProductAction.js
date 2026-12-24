@@ -7,48 +7,86 @@ import apiConfig from "../../../config/apiConfig";
 import { addToast } from "../toastAction";
 import { setLoading } from "../loadingAction";
 import { setTotalProductRecord, setTotalRecord } from "../totalRecordAction";
+import { loadPaginatedProducts } from "../../../shared/utils/paginatedProductLoader";
+
+let latestPosAllProductActionRequestId = 0;
 
 export const posAllProductAction = () => async (dispatch) => {
-    apiConfig
-        .get(`products?page[size]=0`)
-        .then((response) => {
-            dispatch({
-                type: posProductActionType.POS_ALL_PRODUCT,
-                payload: response.data.data,
-            });
-        })
-        .catch(({ response }) => {
-            dispatch(
-                addToast({ text: response?.data?.message, type: toastType.ERROR })
-            );
+    const requestId = ++latestPosAllProductActionRequestId;
+
+    try {
+        const products = await loadPaginatedProducts({
+            client: apiConfig,
+            endpoint: "products",
         });
+
+        if (requestId !== latestPosAllProductActionRequestId) {
+            return;
+        }
+
+        dispatch({
+            type: posProductActionType.POS_ALL_PRODUCT,
+            payload: products,
+        });
+        return products;
+    } catch (error) {
+        if (requestId !== latestPosAllProductActionRequestId) {
+            return;
+        }
+        dispatch(
+            addToast({
+                text: error?.response?.data?.message,
+                type: toastType.ERROR,
+            })
+        );
+    }
 };
+
+let latestPosAllProductRequestId = 0;
 
 export const posAllProduct =
     (warehouse, isLoading = true) =>
         async (dispatch) => {
+            const requestId = ++latestPosAllProductRequestId;
+            const params = {};
+            if (warehouse !== undefined && warehouse !== null) {
+                params.warehouse_id = warehouse;
+            }
+
             if (isLoading) {
                 dispatch(setLoading(true));
             }
-            apiConfig
-                .get(`products?page[size]=0&warehouse_id=${warehouse}`)
-                .then((response) => {
-                    dispatch({
-                        type: posProductActionType.POS_ALL_PRODUCTS,
-                        payload: response.data.data,
-                    });
-                    if (isLoading) {
-                        dispatch(setLoading(false));
-                    }
-                })
-                .catch(({ response }) => {
-                    dispatch(
-                        addToast({
-                            text: response?.data?.message,
-                            type: toastType.ERROR,
-                        })
-                    );
+
+            try {
+                const products = await loadPaginatedProducts({
+                    client: apiConfig,
+                    endpoint: "products",
+                    params,
                 });
+
+                if (requestId !== latestPosAllProductRequestId) {
+                    return;
+                }
+
+                dispatch({
+                    type: posProductActionType.POS_ALL_PRODUCTS,
+                    payload: products,
+                });
+                if (isLoading) {
+                    dispatch(setLoading(false));
+                }
+                return products;
+            } catch (error) {
+                if (requestId !== latestPosAllProductRequestId) {
+                    return;
+                }
+                dispatch(
+                    addToast({
+                        text: error?.response?.data?.message,
+                        type: toastType.ERROR,
+                    })
+                );
+            }
         };
 
 export const POS_PRODUCT_PAGE_SIZE = 24;

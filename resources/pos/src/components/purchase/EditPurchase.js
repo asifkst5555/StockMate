@@ -90,7 +90,11 @@ const EditPurchase = ( props ) => {
     return (
         <MasterLayout>
             <TopProgressBar />
-            <HeaderTitle title={getFormattedMessage( 'purchase.edit.title' )} to='/user/purchases' />
+            <HeaderTitle
+                title={getFormattedMessage( 'purchase.edit.title' )}
+                subtitle="Update purchase items, unit costs, quantities, or payment details for this order."
+                to='/user/purchases'
+            />
             {isLoading ? <Spinner /> :
                 <PurchaseForm singlePurchase={itemsValue} id={id} warehouses={warehouses} suppliers={suppliers} paymentMethods={paymentMethods} />}
         </MasterLayout>

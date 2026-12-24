@@ -165,7 +165,13 @@ class PurchaseAPIController extends AppBaseController
 
     public function edit(Purchase $purchase): PurchaseResource
     {
-        $purchase = $purchase->load('purchaseItems.product.stocks', 'warehouse');
+        $purchase = $purchase->load([
+            'purchaseItems.product.stocks',
+            'purchaseItems.product.media',
+            'purchaseItems.product.mainProduct.media',
+            'purchaseItems.product.productCategory',
+            'warehouse',
+        ]);
 
         return new PurchaseResource($purchase);
     }

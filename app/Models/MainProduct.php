@@ -36,6 +36,8 @@ class MainProduct extends Model implements HasMedia, JsonResourceful
     const PATH = 'main_product';
 
 
+    public ?int $catalogWarehouseId = null;
+
     protected $appends = ['image_url'];
 
     public static $rules = [
@@ -72,6 +74,8 @@ class MainProduct extends Model implements HasMedia, JsonResourceful
         }
         $prices = collect($this->products)->pluck('product_price')->toArray();
         $prices = !empty($prices) ? $prices : [0];
+        $firstChild = $this->products->first();
+        $canViewCost = Product::canViewProductCost();
 
         $fields = [
             'name' => $this->name,
@@ -81,6 +85,18 @@ class MainProduct extends Model implements HasMedia, JsonResourceful
             'archive_reason' => $this->archive_reason ?? null,
             'product_unit' => $this->getProductUnitName($this->product_unit),
             'product_type' => $this->product_type,
+            'product_category_id' => $firstChild?->product_category_id,
+            'product_category_name' => $firstChild?->relationLoaded('productCategory')
+                ? $firstChild->productCategory?->name
+                : null,
+            'brand_id' => $firstChild?->brand_id,
+            'brand_name' => $firstChild?->relationLoaded('brand')
+                ? $firstChild->brand?->name
+                : null,
+            'variations_count' => $this->products->count(),
+            'warehouse_stock_total' => $this->catalogWarehouseId !== null
+                ? (float) $this->products->sum(fn ($product) => (float) ($product->stock?->quantity ?? 0))
+                : null,
             'min_price' => min($prices),
             'max_price' => max($prices),
             'images' => $this->image_url,
@@ -91,6 +107,17 @@ class MainProduct extends Model implements HasMedia, JsonResourceful
                 return $productData;
             }),
         ];
+
+        if ($canViewCost) {
+            $costs = collect($this->products)
+                ->pluck('product_cost')
+                ->filter(fn ($cost) => $cost !== null && is_numeric($cost))
+                ->map(fn ($cost) => (float) $cost)
+                ->values()
+                ->all();
+            $fields['min_cost'] = ! empty($costs) ? min($costs) : 0.0;
+            $fields['max_cost'] = ! empty($costs) ? max($costs) : 0.0;
+        }
 
         if ($this->product_type == self::VARIATION_PRODUCT) {
             $fields['variation'] = $this->variations?->prepareAttributes();

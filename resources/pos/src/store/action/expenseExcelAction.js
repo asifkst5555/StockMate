@@ -8,7 +8,8 @@ export const expenseExcelAction = (warehouse, setIsWarehouseValue, filter = {}, 
     if (isLoading) {
         dispatch(setLoading(true))
     }
-    await apiConfig.get(`expense-report-excel?warehouse_id=${warehouse}`)
+    const warehouseParam = warehouse !== undefined && warehouse !== null && warehouse !== '' ? warehouse : 'all';
+    await apiConfig.get(`expense-report-excel?warehouse_id=${warehouseParam}`)
         .then(async (response) => {
             await downloadProtectedFile(response.data.data.expense_excel_url);
             setIsWarehouseValue(false);

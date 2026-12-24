@@ -24,6 +24,10 @@ export const editPrepareArray = (products, warehouse_id) => {
             purchase_item_id: product.id,
             newItem: '',
             isEdit: true,
+            image:
+                product.product?.image_url?.thumbUrl ||
+                product.product?.image_url?.imageUrls?.[0] ||
+                '',
             stocks: product.product.stocks.filter(item => item.warehouse_id === warehouse_id)
         })
     });

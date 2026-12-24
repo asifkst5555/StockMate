@@ -17,6 +17,10 @@ class MainProductRepository extends BaseRepository
         'code',
         'product_unit',
         'created_at',
+        'products.name',
+        'products.code',
+        'products.product_code',
+        'products.variationProduct.variationType.name',
     ];
 
     /**

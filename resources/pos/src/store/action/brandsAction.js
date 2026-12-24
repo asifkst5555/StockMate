@@ -11,6 +11,7 @@ import { setLoading } from "./loadingAction";
 import { getFormattedMessage } from "../../shared/sharedMethod";
 import { callFetchDataApi } from "./updateBrand";
 import isEmpty from "lodash/isEmpty";
+import { loadPaginatedProducts } from "../../shared/utils/paginatedProductLoader";
 
 export const fetchBrands =
     (filter = {}, isLoading = true) =>
@@ -152,18 +153,35 @@ export const deleteBrand = (brandsId) => async (dispatch) => {
         });
 };
 
+let latestFetchAllBrandsRequestId = 0;
+
 export const fetchAllBrands = () => async (dispatch) => {
-    apiConfig
-        .get(`brands?page[size]=0`)
-        .then((response) => {
-            dispatch({
-                type: brandsActionType.FETCH_ALL_BRANDS,
-                payload: response.data.data,
-            });
-        })
-        .catch(({ response }) => {
-            dispatch(
-                addToast({ text: response?.data?.message, type: toastType.ERROR })
-            );
+    const requestId = ++latestFetchAllBrandsRequestId;
+
+    try {
+        const brands = await loadPaginatedProducts({
+            client: apiConfig,
+            endpoint: "brands",
         });
+
+        if (requestId !== latestFetchAllBrandsRequestId) {
+            return;
+        }
+
+        dispatch({
+            type: brandsActionType.FETCH_ALL_BRANDS,
+            payload: brands,
+        });
+        return brands;
+    } catch (error) {
+        if (requestId !== latestFetchAllBrandsRequestId) {
+            return;
+        }
+        dispatch(
+            addToast({
+                text: error?.response?.data?.message,
+                type: toastType.ERROR,
+            })
+        );
+    }
 };

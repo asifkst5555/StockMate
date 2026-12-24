@@ -11,10 +11,14 @@ class ExpenseWarehouseReportExport implements FromView
     {
         $warehouseId = request()->get('warehouse_id');
 
-        $query = Expense::lifecycleActive()->with('warehouse', 'expenseCategory', 'user')->has('warehouse');
+        $query = Expense::lifecycleActive()->with('warehouse', 'expenseCategory', 'user');
 
-        if (isset($warehouseId) && $warehouseId != 'null') {
-            $query->whereWarehouseId($warehouseId);
+        if ($warehouseId !== null && $warehouseId !== '' && $warehouseId !== 'null' && $warehouseId !== 'all') {
+            if (in_array((string) $warehouseId, ['store_level', 'none'], true)) {
+                $query->whereNull('warehouse_id');
+            } elseif (is_numeric($warehouseId) && (int) $warehouseId > 0) {
+                $query->whereWarehouseId((int) $warehouseId);
+            }
         }
 
         $expenses = $query->with([

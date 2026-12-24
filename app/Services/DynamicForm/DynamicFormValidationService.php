@@ -5,6 +5,7 @@ namespace App\Services\DynamicForm;
 use App\Models\Store;
 use App\Models\UserStore;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\Rule;
 
 class DynamicFormValidationService
 {
@@ -84,7 +85,18 @@ class DynamicFormValidationService
             $isRequired = $isProtected ? true : (bool)($fieldConfig['is_required'] ?? false);
 
             if (!$isVisible) {
-                $rules[$fieldKey] = 'nullable';
+                if ($formKey === 'warehouse' && in_array($fieldKey, ['code', 'email'], true)) {
+                    // Hidden unique fields remain nullable, while preserving uniqueness if supplied directly via API
+                    $tenantId = $context['tenant_id'] ?? (Auth::user()?->tenant_id ?? null);
+                    $warehouseId = $context['warehouse_id'] ?? null;
+                    $uniqueRule = Rule::unique('warehouses', $fieldKey)->ignore($warehouseId);
+                    $tenantId ? $uniqueRule->where(fn ($q) => $q->where('tenant_id', $tenantId)) : $uniqueRule->whereNull('tenant_id');
+                    $rules[$fieldKey] = $fieldKey === 'email'
+                        ? ['nullable', 'email', 'max:191', $uniqueRule]
+                        : ['nullable', 'string', 'max:50', $uniqueRule];
+                } else {
+                    $rules[$fieldKey] = 'nullable';
+                }
                 continue;
             }
 
@@ -92,27 +104,42 @@ class DynamicFormValidationService
 
             switch ($fieldKey) {
                 case 'name':
-                    $rules['name'] = 'required|string|max:191';
+                    if ($formKey === 'warehouse') {
+                        $tenantId = $context['tenant_id'] ?? (Auth::user()?->tenant_id ?? null);
+                        $warehouseId = $context['warehouse_id'] ?? null;
+                        $uniqueName = Rule::unique('warehouses', 'name')->ignore($warehouseId);
+                        $tenantId ? $uniqueName->where(fn ($q) => $q->where('tenant_id', $tenantId)) : $uniqueName->whereNull('tenant_id');
+                        $rules['name'] = ['required', 'string', 'max:191', $uniqueName];
+                    } else {
+                        $rules['name'] = 'required|string|max:191';
+                    }
                     break;
 
                 case 'email':
                     $tenantId = $context['tenant_id'] ?? (Auth::user()?->tenant_id ?? null);
-                    $tableName = $formKey === 'supplier' ? 'suppliers' : 'customers';
-                    $entityId = $formKey === 'supplier'
-                        ? ($context['supplier_id'] ?? 'NULL')
-                        : ($context['customer_id'] ?? 'NULL');
+                    $tableName = match ($formKey) {
+                        'supplier' => 'suppliers',
+                        'warehouse' => 'warehouses',
+                        default => 'customers',
+                    };
+                    $entityId = match ($formKey) {
+                        'supplier' => $context['supplier_id'] ?? null,
+                        'warehouse' => $context['warehouse_id'] ?? null,
+                        default => $context['customer_id'] ?? null,
+                    };
 
+                    $uniqueRule = Rule::unique($tableName, 'email')->ignore($entityId);
                     if ($tenantId) {
-                        $uniqueRule = "unique:{$tableName},email,{$entityId},id,tenant_id,{$tenantId}";
-                    } else {
-                        $uniqueRule = "unique:{$tableName},email,{$entityId},id";
+                        $uniqueRule->where(fn ($q) => $q->where('tenant_id', $tenantId));
                     }
 
-                    $rules['email'] = "{$prefix}|email|max:191|{$uniqueRule}";
+                    $rules['email'] = [$prefix, 'email', 'max:191', $uniqueRule];
                     break;
 
                 case 'phone':
-                    $rules['phone'] = "{$prefix}|max:50";
+                    $rules['phone'] = $formKey === 'warehouse'
+                        ? "{$prefix}|numeric"
+                        : "{$prefix}|max:50";
                     break;
 
                 case 'dob':
@@ -121,18 +148,36 @@ class DynamicFormValidationService
 
                 case 'country':
                 case 'city':
-                    $rules[$fieldKey] = "{$prefix}|string|max:100";
+                    $maxLen = $formKey === 'warehouse' ? 191 : 100;
+                    $rules[$fieldKey] = "{$prefix}|string|max:{$maxLen}";
                     break;
 
                 case 'address':
-                    $rules['address'] = "{$prefix}|string";
+                    $rules['address'] = $formKey === 'warehouse'
+                        ? "{$prefix}|string|max:500"
+                        : "{$prefix}|string";
                     break;
 
                 case 'code':
                     $tenantId = $context['tenant_id'] ?? (Auth::user()?->tenant_id ?? null);
-                    $productId = $context['product_id'] ?? 'NULL';
-                    $uniqueCode = "unique:products,code,{$productId},id" . ($tenantId ? ",tenant_id,{$tenantId}" : "");
-                    $rules['code'] = "required|string|max:191|{$uniqueCode}";
+                    if ($formKey === 'warehouse') {
+                        $warehouseId = $context['warehouse_id'] ?? null;
+                        $uniqueCode = Rule::unique('warehouses', 'code')->ignore($warehouseId);
+                        $tenantId ? $uniqueCode->where(fn ($q) => $q->where('tenant_id', $tenantId)) : $uniqueCode->whereNull('tenant_id');
+                        $rules['code'] = [$prefix, 'string', 'max:50', $uniqueCode];
+                    } else {
+                        $productId = $context['product_id'] ?? 'NULL';
+                        $uniqueCode = "unique:products,code,{$productId},id" . ($tenantId ? ",tenant_id,{$tenantId}" : "");
+                        $rules['code'] = "required|string|max:191|{$uniqueCode}";
+                    }
+                    break;
+
+                case 'warehouse_type':
+                    $rules['warehouse_type'] = "{$prefix}|string|in:branch,retail,backroom,distribution,storage,central,pos,godown";
+                    break;
+
+                case 'zip_code':
+                    $rules['zip_code'] = "{$prefix}|numeric";
                     break;
 
                 case 'product_category_id':
@@ -179,6 +224,66 @@ class DynamicFormValidationService
 
                 case 'notes':
                     $rules['notes'] = 'nullable|string';
+                    break;
+
+                case 'date':
+                    $rules['date'] = 'required|date';
+                    break;
+
+                case 'title':
+                    $rules['title'] = "{$prefix}|string|max:191";
+                    break;
+
+                case 'warehouse_id':
+                    $rules['warehouse_id'] = $isRequired
+                        ? ['required', 'integer', new \App\Rules\TenantExists('warehouses')]
+                        : ['nullable', 'integer', new \App\Rules\TenantExists('warehouses')];
+                    break;
+
+                case 'expense_category_id':
+                    $rules['expense_category_id'] = ['required', 'integer', new \App\Rules\TenantExists('expense_categories')];
+                    break;
+
+                case 'user_id':
+                    $userRule = function (string $attribute, mixed $value, \Closure $fail) use ($resolvedStoreId, $context): void {
+                        if ($value === null || $value === '') {
+                            return;
+                        }
+                        $actor = Auth::user();
+                        $userRow = \Illuminate\Support\Facades\DB::table('users')->where('id', $value)->first();
+                        if (! $userRow) {
+                            $fail("The selected {$attribute} is invalid.");
+                            return;
+                        }
+                        if ($actor && ! $actor->hasRole(\App\Models\Role::SUPER_ADMIN)) {
+                            $tenantId = $context['tenant_id'] ?? $actor->tenant_id;
+                            $belongsToTenant = $tenantId && (string) ($userRow->tenant_id ?? '') === (string) $tenantId;
+                            $belongsToStore = $resolvedStoreId && (
+                                \Illuminate\Support\Facades\DB::table('user_stores')
+                                    ->where('user_id', $value)
+                                    ->where('store_id', $resolvedStoreId)
+                                    ->exists()
+                                || \Illuminate\Support\Facades\DB::table('stores')
+                                    ->where('id', $resolvedStoreId)
+                                    ->where('user_id', $value)
+                                    ->exists()
+                            );
+                            if (! $belongsToTenant && ! $belongsToStore) {
+                                $fail("The selected {$attribute} is invalid.");
+                            }
+                        }
+                    };
+                    $rules['user_id'] = $isRequired
+                        ? ['required', 'integer', $userRule]
+                        : ['nullable', 'integer', $userRule];
+                    break;
+
+                case 'amount':
+                    $rules['amount'] = 'required|numeric|gt:0';
+                    break;
+
+                case 'details':
+                    $rules['details'] = "{$prefix}|string";
                     break;
 
                 default:

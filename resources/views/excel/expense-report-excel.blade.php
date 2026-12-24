@@ -30,7 +30,7 @@
             <td style="float: left">{{number_format($expense->amount,2)}}</td>
             <td>{{$expense->title}}</td>
             <td>{{$expense->expenseCategory ? $expense->expenseCategory->name : ''}}</td>
-            <td>{{$expense->warehouse ? $expense->warehouse->name : ''}}</td>
+            <td>{{$expense->warehouse ? $expense->warehouse->name : 'Store-level'}}</td>
             <td>{{$expense->user ? $expense->user->first_name . ' ' . $expense->user->last_name : ''}}</td>
         </tr>
     @endforeach

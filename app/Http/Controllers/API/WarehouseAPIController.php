@@ -117,6 +117,14 @@ class WarehouseAPIController extends AppBaseController
             'email',
             'zip_code',
         ]);
+        foreach (['code', 'phone', 'country', 'city', 'address', 'email', 'zip_code'] as $nullableKey) {
+            if (array_key_exists($nullableKey, $input) && $input[$nullableKey] === '') {
+                $input[$nullableKey] = null;
+            }
+        }
+        if (empty($input['warehouse_type'])) {
+            $input['warehouse_type'] = 'branch';
+        }
         if ($request->has('status')) {
             $input['status'] = filter_var($request->input('status'), FILTER_VALIDATE_BOOLEAN);
         }
@@ -303,6 +311,24 @@ class WarehouseAPIController extends AppBaseController
             'email',
             'zip_code',
         ]);
+        foreach (['code', 'phone', 'country', 'city', 'address', 'warehouse_type', 'email', 'zip_code'] as $nullableKey) {
+            if (array_key_exists($nullableKey, $input) && $input[$nullableKey] === '') {
+                $input[$nullableKey] = null;
+            }
+        }
+
+        $storeId = \App\Services\DynamicForm\DynamicFormValidationService::resolveStoreId(
+            $request->filled('store_id')
+                ? (int) $request->input('store_id')
+                : ($warehouse->store_id ? (int) $warehouse->store_id : null)
+        );
+
+        /** @var \App\Services\DynamicForm\DynamicFormConfigurationService $configService */
+        $configService = app(\App\Services\DynamicForm\DynamicFormConfigurationService::class);
+        $input = $configService->preserveHiddenFields('warehouse', $input, $warehouse, $storeId);
+        if (array_key_exists('warehouse_type', $input) && empty($input['warehouse_type'])) {
+            $input['warehouse_type'] = $warehouse->warehouse_type ?: 'branch';
+        }
 
         if ($request->filled('store_id')) {
             $targetStoreId = (int) $request->input('store_id');

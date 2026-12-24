@@ -52,9 +52,11 @@ class ProductAPIController extends AppBaseController
         $this->productRepository = $productRepository;
     }
 
-    public function index(Request $request): ProductCollection
+    public function index(Request $request): ProductCollection|JsonResponse
     {
-        $perPage = getPageSize($request);
+        $isPurchaseCatalog = $request->boolean('purchase_catalog');
+        $includeUnstocked = $isPurchaseCatalog || $request->boolean('include_unstocked');
+        $perPage = getPageSize($request, $isPurchaseCatalog ? 24 : 10);
         $products = $this->productRepository;
 
         $this->applyMasterLifecycleFilter($products, $request, 'products', 'is_active');
@@ -63,22 +65,66 @@ class ProductAPIController extends AppBaseController
             $products->where('product_unit', $request->get('product_unit'));
         }
 
+        if ($request->filled('category_id') && (int) $request->get('category_id') > 0) {
+            $products->where('products.product_category_id', (int) $request->get('category_id'));
+        }
+
+        if ($request->filled('brand_id') && (int) $request->get('brand_id') > 0) {
+            $products->where('products.brand_id', (int) $request->get('brand_id'));
+        }
+
         $hasWarehouseFilter = $request->get('warehouse_id') && $request->get('warehouse_id') != 'null';
+        $rawStockStatus = strtolower(trim((string) $request->get('stock_status', '')));
         $inStockOnly = filter_var($request->get('in_stock_only'), FILTER_VALIDATE_BOOLEAN);
+        if ($rawStockStatus === '' && $inStockOnly) {
+            $rawStockStatus = 'in_stock';
+        }
+        if (! in_array($rawStockStatus, ['all', 'in_stock', 'out_of_stock'], true)) {
+            $rawStockStatus = 'all';
+        }
+
+        if ($includeUnstocked && ! $hasWarehouseFilter && in_array($rawStockStatus, ['in_stock', 'out_of_stock'], true)) {
+            return $this->sendError('Please select a warehouse to filter by warehouse stock.', 422);
+        }
 
         if ($hasWarehouseFilter) {
-            $warehouseId = $request->get('warehouse_id');
-            $products->whereHas('stock', function ($q) use ($warehouseId, $inStockOnly) {
-                $q->where('manage_stocks.warehouse_id', $warehouseId);
-                if ($inStockOnly) {
-                    $q->where('manage_stocks.quantity', '>', 0);
+            $rawWarehouseId = $request->get('warehouse_id');
+            if ($includeUnstocked) {
+                if (! is_scalar($rawWarehouseId) || ! ctype_digit((string) $rawWarehouseId) || (int) $rawWarehouseId <= 0) {
+                    return $this->sendError('Invalid warehouse selected.', 403);
                 }
-            })->with([
+                $warehouse = Warehouse::whereKey((int) $rawWarehouseId)->first();
+                if (! $warehouse) {
+                    return $this->sendError('Unauthorized or invalid warehouse.', 403);
+                }
+            }
+
+            $warehouseId = (int) $rawWarehouseId;
+            if (! $includeUnstocked) {
+                $products->whereHas('stock', function ($q) use ($warehouseId, $inStockOnly) {
+                    $q->where('manage_stocks.warehouse_id', $warehouseId);
+                    if ($inStockOnly) {
+                        $q->where('manage_stocks.quantity', '>', 0);
+                    }
+                });
+            } elseif ($rawStockStatus === 'in_stock') {
+                $products->whereHas('stock', function ($q) use ($warehouseId) {
+                    $q->where('manage_stocks.warehouse_id', $warehouseId)
+                        ->where('manage_stocks.quantity', '>', 0);
+                });
+            } elseif ($rawStockStatus === 'out_of_stock') {
+                $products->whereDoesntHave('stock', function ($q) use ($warehouseId) {
+                    $q->where('manage_stocks.warehouse_id', $warehouseId)
+                        ->where('manage_stocks.quantity', '>', 0);
+                });
+            }
+
+            $products->with([
                 'stock' => function (HasOne $query) use ($warehouseId) {
                     $query->where('manage_stocks.warehouse_id', $warehouseId);
                 },
             ]);
-        } elseif ($inStockOnly) {
+        } elseif (! $includeUnstocked && $inStockOnly) {
             $products->whereHas('stocks', function ($q) {
                 $q->where('manage_stocks.quantity', '>', 0);
             });
@@ -1035,6 +1081,16 @@ class ProductAPIController extends AppBaseController
             });
         }
 
+        $query->with([
+            'media',
+            'mainProduct.media',
+            'productCategory',
+            'brand',
+            'stocks.warehouse',
+            'variationProduct.variation',
+            'variationProduct.variationType',
+        ]);
+
         if ($hasWarehouse) {
             $wid = (int) $warehouseId;
             $query->with([
@@ -1048,6 +1104,10 @@ class ProductAPIController extends AppBaseController
 
         if (!$product) {
             return $this->sendError('Product not found for barcode.', 404);
+        }
+
+        if ($hasWarehouse) {
+            $product->useWarehouseScopedInStock = true;
         }
 
         return new ProductResource($product);

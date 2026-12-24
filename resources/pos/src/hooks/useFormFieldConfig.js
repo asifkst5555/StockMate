@@ -15,15 +15,18 @@ const DEFAULT_REQUIRED_MAP = {
         "brand_id",
         "barcode_symbol",
     ],
+    expense: ["date", "expense_category_id", "amount"],
+    warehouse: ["name"],
 };
 
-// Protected mandatory fields across all modules (cannot be hidden or optional)
-const GLOBAL_PROTECTED_FIELDS = [
-    "name",
-    "code",
-    "product_category_id",
-    "product_unit",
-];
+// Protected mandatory fields per module (cannot be hidden or optional)
+const PROTECTED_FIELDS_MAP = {
+    customer: ["name"],
+    supplier: ["name"],
+    product: ["name", "code", "product_category_id", "product_unit"],
+    expense: ["date", "expense_category_id", "amount"],
+    warehouse: ["name"],
+};
 
 const useFormFieldConfig = (formKey = "customer", storeId = null) => {
     const [fieldsConfig, setFieldsConfig] = useState({});
@@ -51,25 +54,32 @@ const useFormFieldConfig = (formKey = "customer", storeId = null) => {
         fetchConfig();
     }, [fetchConfig]);
 
+    const isProtectedField = useCallback(
+        (fieldKey) => {
+            const moduleProtected = PROTECTED_FIELDS_MAP[formKey] || [];
+            if (moduleProtected.includes(fieldKey)) return true;
+            return !!(fieldsConfig && fieldsConfig[fieldKey]?.is_protected);
+        },
+        [fieldsConfig, formKey]
+    );
+
     const isVisible = useCallback(
         (fieldKey) => {
             // Protected mandatory fields are always visible
-            if (GLOBAL_PROTECTED_FIELDS.includes(fieldKey)) return true;
+            if (isProtectedField(fieldKey)) return true;
             if (!fieldsConfig || !fieldsConfig[fieldKey]) return true;
-            if (fieldsConfig[fieldKey].is_protected) return true;
             return fieldsConfig[fieldKey].is_visible !== false;
         },
-        [fieldsConfig]
+        [fieldsConfig, isProtectedField]
     );
 
     const isRequired = useCallback(
         (fieldKey) => {
             // Protected mandatory fields are always required
-            if (GLOBAL_PROTECTED_FIELDS.includes(fieldKey)) return true;
+            if (isProtectedField(fieldKey)) return true;
 
             // If store configuration has resolved and loaded from API
             if (fieldsConfig && fieldsConfig[fieldKey]) {
-                if (fieldsConfig[fieldKey].is_protected) return true;
                 return !!fieldsConfig[fieldKey].is_required;
             }
 
@@ -77,7 +87,7 @@ const useFormFieldConfig = (formKey = "customer", storeId = null) => {
             const moduleDefaults = DEFAULT_REQUIRED_MAP[formKey] || [];
             return moduleDefaults.includes(fieldKey);
         },
-        [fieldsConfig, formKey]
+        [fieldsConfig, formKey, isProtectedField]
     );
 
     const getLabel = useCallback(

@@ -2,34 +2,26 @@ import React, { useState, useEffect } from 'react';
 import { connect, useDispatch } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
 import moment from 'moment';
-import { InputGroup, Table } from 'react-bootstrap-v5';
-import { searchPurchaseProduct } from '../../store/action/purchaseProductAction';
 import { editPurchase } from '../../store/action/purchaseAction';
-import { fetchAllProducts } from '../../store/action/productAction';
-import PurchaseTable from '../../shared/components/purchase/PurchaseTable';
-import { preparePurchaseProductArray } from '../../shared/prepareArray/preparePurchaseArray';
-import { decimalValidate, getFormattedMessage, placeholderText, onFocusInput, getFormattedOptions } from '../../shared/sharedMethod';
+import { getFormattedMessage, placeholderText, getFormattedOptions } from '../../shared/sharedMethod';
 import { calculateCartTotalAmount, calculateCartTotalTaxAmount } from '../../shared/calculation/calculation';
-import ModelFooter from '../../shared/components/modelFooter';
-import ProductSearch from '../../shared/components/product-cart/search/ProductSearch';
+import PurchaseProductCatalog from './PurchaseProductCatalog';
+import PurchaseOrderPanel from './PurchaseOrderPanel';
 import { addToast } from '../../store/action/toastAction';
-import { paymentMethodOptions, purchasePaymentStatusOptions, purchaseStatusOptions, toastType } from '../../constants';
+import { purchasePaymentStatusOptions, purchaseStatusOptions, toastType } from '../../constants';
 import ReactDatePicker from '../../shared/datepicker/ReactDatePicker';
-import ProductMainCalculation from '../sales/ProductMainCalculation';
 import ReactSelect from '../../shared/select/reactSelect';
+import './purchaseCatalog.css';
 
 const PurchaseForm = ( props ) => {
     const {
         addPurchaseData,
         id,
         editPurchase,
-        customProducts,
         singlePurchase,
         warehouses,
         suppliers,
-        fetchAllProducts,
-        products, 
-        frontSetting, 
+        frontSetting,
         allConfigData,
         paymentMethods
     } = props;
@@ -102,9 +94,12 @@ const PurchaseForm = ( props ) => {
         updateProducts.length >= 1 ? dispatch( { type: 'DISABLE_OPTION', payload: true } ) : dispatch( { type: 'DISABLE_OPTION', payload: false } )
     }, [ updateProducts ] )
 
-    useEffect( () => {
-        purchaseValue.warehouse_id.value ? fetchAllProducts() : null
-    }, [ purchaseValue.warehouse_id ] )
+    const handleRequireWarehouse = () => {
+        setErrors( prev => ( {
+            ...prev,
+            warehouse_id: getFormattedMessage( 'product.input.warehouse.validate.label' ),
+        } ) );
+    };
 
     const handleValidation = () => {
         let errorss = {};
@@ -303,204 +298,78 @@ const PurchaseForm = ( props ) => {
     }
 
     return (
-        <div className='card'>
-            <div className='card-body'>
-                <div className='row'>
-                    <div className='col-md-4'>
-                        <label className='form-label'>
-                            {getFormattedMessage( 'react-data-table.date.column.label' )}:
-                        </label>
-                        <span className='required' />
-                        <div className='position-relative'>
-                            <ReactDatePicker onChangeDate={handleCallback} newStartDate={purchaseValue.date} />
+        <div>
+            {/* Main 60/40 Two-Column Workspace */}
+            <div className='purchase-workspace' data-testid='purchase-workspace'>
+                <PurchaseProductCatalog
+                    purchaseValue={purchaseValue}
+                    updateProducts={updateProducts}
+                    setUpdateProducts={setUpdateProducts}
+                    onRequireWarehouse={handleRequireWarehouse}
+                />
+                <div className='purchase-right-column' data-testid='purchase-right-column'>
+                    {/* Purchase Information Card — directly above Purchase Order in Right Column */}
+                    <div className='card purchase-info-card' data-testid='purchase-info-card'>
+                        <div className='purchase-info-card__header'>
+                            <h5 className='mb-0 fw-semibold fs-6'>
+                                Purchase Information
+                            </h5>
                         </div>
-                        <span className='text-danger d-block fw-400 fs-small mt-2'>{errors[ 'date' ] ? errors[ 'date' ] : null}</span>
+                        <div className='card-body'>
+                            <div className='row g-3'>
+                                <div className='col-sm-6 col-12'>
+                                    <label className='form-label'>
+                                        {getFormattedMessage( 'react-data-table.date.column.label' )}:
+                                    </label>
+                                    <span className='required' />
+                                    <div className='position-relative'>
+                                        <ReactDatePicker onChangeDate={handleCallback} newStartDate={purchaseValue.date} />
+                                    </div>
+                                    {errors[ 'date' ] ? (
+                                        <span className='text-danger d-block fw-400 fs-small mt-1'>{errors[ 'date' ]}</span>
+                                    ) : null}
+                                </div>
+                                <div className='col-sm-6 col-12'>
+                                    <ReactSelect data={warehouses} onChange={onWarehouseChange}
+                                        defaultValue={purchaseValue.warehouse_id} addSearchItems={singlePurchase}
+                                        isWarehouseDisable={true}
+                                        value={purchaseValue.warehouse_id}
+                                        title={getFormattedMessage( 'warehouse.title' )} errors={errors[ 'warehouse_id' ]}
+                                        placeholder={placeholderText( 'product.input.warehouse.placeholder.label' )} />
+                                </div>
+                                <div className='col-12'>
+                                    <ReactSelect data={suppliers} onChange={onSupplierChange}
+                                        defaultValue={purchaseValue.supplier_id} value={purchaseValue.supplier_id}
+                                        title={getFormattedMessage( 'supplier.title' )} errors={errors[ 'supplier_id' ]}
+                                        placeholder={placeholderText( 'purchase.select.supplier.placeholder.label' )} />
+                                </div>
+                            </div>
+                        </div>
                     </div>
-                    <div className='col-md-4 mb-3'>
-                        <ReactSelect data={warehouses} onChange={onWarehouseChange}
-                            defaultValue={purchaseValue.warehouse_id} addSearchItems={singlePurchase}
-                            isWarehouseDisable={true}
-                            value={purchaseValue.warehouse_id}
-                            title={getFormattedMessage( 'warehouse.title' )} errors={errors[ 'warehouse_id' ]}
-                            placeholder={placeholderText( 'product.input.warehouse.placeholder.label' )} />
-                    </div>
-                    <div className='col-md-4 mb-3'>
-                        <ReactSelect data={suppliers} onChange={onSupplierChange}
-                            defaultValue={purchaseValue.supplier_id} value={purchaseValue.supplier_id}
-                            title={getFormattedMessage( 'supplier.title' )} errors={errors[ 'supplier_id' ]}
-                            placeholder={placeholderText( 'purchase.select.supplier.placeholder.label' )} />
-                    </div>
-                    <div className='col-md-12 mb-3'>
-                        <label className='form-label'>
-                            {getFormattedMessage( 'product.title' )}:
-                        </label>
-                        <ProductSearch values={purchaseValue} products={products} isAllProducts={true}
-                            handleValidation={handleValidation} updateProducts={updateProducts}
-                            setUpdateProducts={setUpdateProducts} customProducts={customProducts} />
-                    </div>
-                    <div className='col-12 md-12'>
-                        <label
-                            className='form-label'>
-                            {getFormattedMessage( 'purchase.order-item.table.label' )}:
-                        </label>
-                        <span className='required ' />
-                        <Table responsive>
-                            <thead>
-                                <tr>
-                                    <th>{getFormattedMessage( 'product.title' )}</th>
-                                    <th>{getFormattedMessage( 'globally.detail.net-unit-cost' )}</th>
-                                    <th>{getFormattedMessage( 'purchase.order-item.table.stock.column.label' )}</th>
-                                    <th className='text-lg-start text-center'>{getFormattedMessage( 'pos-qty.title' )}</th>
-                                    <th>{getFormattedMessage( 'globally.detail.discount' )}</th>
-                                    <th>{getFormattedMessage( 'globally.detail.tax' )}</th>
-                                    <th>{getFormattedMessage( 'globally.detail.subtotal' )}</th>
-                                    <th>{getFormattedMessage( 'react-data-table.action.column.label' )}</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {updateProducts && updateProducts.map( ( singleProduct, index ) => {
-                                    return <PurchaseTable key={singleProduct.id ? `${singleProduct.id}_${index}` : index} singleProduct={singleProduct} index={index}
-                                        updateQty={updatedQty}
-                                        updateCost={updateCost} updateDiscount={updateDiscount}
-                                        updateProducts={updateProducts}
-                                        updateSubTotal={updateSubTotal} frontSetting={frontSetting}
-                                        setUpdateProducts={setUpdateProducts} updateTax={updateTax}
-                                        updatePurchaseUnit={updatePurchaseUnit}
-                                        purchaseItem={singlePurchase && singlePurchase.purchase_items}
-                                        warehouseName={purchaseValue?.warehouse_id?.label}
-                                    />
-                                } )}
-                                {!updateProducts.length && <tr>
-                                    <td colSpan={8} className='fs-5 px-3 py-6 custom-text-center'>
-                                        {getFormattedMessage( 'sale.product.table.no-data.label' )}
-                                    </td>
-                                </tr>
-                                }
-                            </tbody>
-                        </Table>
-                    </div>
-                    <div className='col-12'>
-                        <ProductMainCalculation inputValues={purchaseValue} updateProducts={updateProducts}
-                            frontSetting={frontSetting} allConfigData={allConfigData} />
-                    </div>
-                    <div className='col-md-4 mb-5'>
-                        <label className='form-label'>
-                            {getFormattedMessage( 'globally.detail.order.tax' )}:
-                        </label>
-                        <InputGroup>
-                            <input aria-label='Dollar amount (with dot and two decimal places)'
-                                className='form-control'
-                                onBlur={( event ) => onBlurInput( event )}
-                                onFocus={( event ) => onFocusInput( event )}
-                                value={purchaseValue.tax_rate} type='text' name='tax_rate'
-                                onKeyPress={( event ) => decimalValidate( event )}
-                                onChange={( e ) => {
-                                    onChangeInput( e )
-                                }} />
-                            <InputGroup.Text>%</InputGroup.Text>
-                        </InputGroup>
-                        <span className='text-danger d-block fw-400 fs-small mt-2'>{errors[ 'orderTax' ] ? errors[ 'orderTax' ] : null}</span>
-                    </div>
-                    <div className='col-md-4 mb-5'>
-                        <label className='form-label'>
-                            {getFormattedMessage( 'globally.detail.discount' )}:
-                        </label>
-                        <InputGroup>
-                            <input aria-label='Dollar amount (with dot and two decimal places)'
-                                className='form-control'
-                                onBlur={( event ) => onBlurInput( event )}
-                                onFocus={( event ) => onFocusInput( event )}
-                                value={purchaseValue.discount} type='text' name='discount'
-                                onKeyPress={( event ) => decimalValidate( event )}
-                                onChange={( e ) => onChangeInput( e )}
-                            />
-                            <InputGroup.Text>{frontSetting.value && frontSetting.value.currency_symbol}</InputGroup.Text>
-                        </InputGroup>
-                        <span className='text-danger d-block fw-400 fs-small mt-2'>{errors[ 'discount' ] ? errors[ 'discount' ] : null}</span>
-                    </div>
-                    <div className='col-md-4 mb-5'>
-                        <label
-                            className='form-label'>
-                            {getFormattedMessage( 'globally.detail.shipping' )}:
-                        </label>
-                        <InputGroup>
-                            <input aria-label='Dollar amount (with dot and two decimal places)'
-                                className='form-control' value={purchaseValue.shipping}
-                                type='text' name='shipping'
-                                onBlur={( event ) => onBlurInput( event )}
-                                onFocus={( event ) => onFocusInput( event )}
-                                onKeyPress={( event ) => decimalValidate( event )}
-                                onChange={( e ) => onChangeInput( e )}
-                            />
-                            <InputGroup.Text>{frontSetting.value && frontSetting.value.currency_symbol}</InputGroup.Text>
-                        </InputGroup>
-                        <span className='text-danger d-block fw-400 fs-small mt-2'>{errors[ 'shipping' ] ? errors[ 'shipping' ] : null}</span>
-                    </div>
-                    <div className='col-md-4 mb-5'>
-                        <ReactSelect multiLanguageOption={statusFilterOptions} onChange={onStatusChange} name='status'
-                            title={getFormattedMessage( 'globally.detail.status' )}
-                            value={purchaseValue.status_id} errors={errors[ 'status_id' ]}
-                            defaultValue={statusDefaultValue[ 0 ]}
-                            placeholder={getFormattedMessage( 'globally.detail.status' )} />
-                    </div>
-                    <div className='col-md-4'>
-                        <ReactSelect multiLanguageOption={paymentStatusFilterOptions} onChange={onPaymentStatusChange} name='payment_status'
-                            title={getFormattedMessage( 'globally.detail.payment.status' )}
-                            value={purchaseValue.payment_status} 
-                            errors={errors[ 'payment_status' ]}
-                            defaultValue={paymentStatusDefaultValue[ 0 ]}
-                            placeholder={placeholderText( 'sale.select.payment-status.placeholder' )} />
-                    </div>
-                    {purchaseValue?.payment_status?.value != 2 && 
-                    <div className='col-md-4'>
-                        <ReactSelect title={getFormattedMessage( 'select.payment-type.label' )}
-                            data={paymentMethods?.length > 0 && paymentMethods?.filter(p => p.attributes.status == 1)}
-                            name='payment_type'
-                            value={purchaseValue.payment_type} 
-                            errors={errors[ 'payment_type' ]}
-                            placeholder={placeholderText( 'sale.select.payment-type.placeholder' )}
-                            defaultValue={purchaseValue.payment_type}
-                            onChange={onPaymentTypeChange}
-                        />
-                    </div>}
-                    {purchaseValue?.payment_status?.value == 3 &&
-                        <div className="col-md-4">
-                            <label className="form-label">
-                                {getFormattedMessage(
-                                    "amount.title"
-                                )}
-                                :{" "}
-                            </label>
-                            <span className="required" />
-                            <input
-                                type="number"
-                                name="partial_amount"
-                                value={purchaseValue.partial_amount}
-                                placeholder={placeholderText(
-                                    "expense.input.amount.placeholder.label"
-                                )}
-                                className="form-control"
-                                autoFocus={true}
-                                onChange={(e) => onChangeInput(e)}
-                            />
-                            <span className="text-danger d-block fw-400 fs-small mt-2">
-                                {errors["partial_amount"]
-                                    ? errors["partial_amount"]
-                                    : null}
-                            </span>
-                        </div>}
-                    <div className='col-md-12 mb-5'>
-                        <label className='form-label'>
-                            {getFormattedMessage( 'globally.input.note.label' )}:
-                        </label>
-                        <textarea name='notes' className='form-control'
-                            placeholder={placeholderText( 'globally.input.note.placeholder.label' )}
-                            onChange={( e ) => onNotesChangeInput( e )}
-                            value={purchaseValue.notes}
-                        />
-                        <span className='text-danger d-block fw-400 fs-small mt-2'>{errors[ 'notes' ] ? errors[ 'notes' ] : null}</span>
-                    </div>
-                    <ModelFooter onEditRecord={singlePurchase} onSubmit={onSubmit} link='/user/purchases' />
+                    <PurchaseOrderPanel
+                        purchaseValue={purchaseValue}
+                        errors={errors}
+                        updateProducts={updateProducts}
+                        setUpdateProducts={setUpdateProducts}
+                        updateCost={updateCost}
+                        updateDiscount={updateDiscount}
+                        updateTax={updateTax}
+                        updateSubTotal={updateSubTotal}
+                        updatePurchaseUnit={updatePurchaseUnit}
+                        onChangeInput={onChangeInput}
+                        onBlurInput={onBlurInput}
+                        onNotesChangeInput={onNotesChangeInput}
+                        statusFilterOptions={statusFilterOptions}
+                        statusDefaultValue={statusDefaultValue}
+                        onStatusChange={onStatusChange}
+                        paymentStatusFilterOptions={paymentStatusFilterOptions}
+                        paymentStatusDefaultValue={paymentStatusDefaultValue}
+                        onPaymentStatusChange={onPaymentStatusChange}
+                        paymentMethods={paymentMethods}
+                        onPaymentTypeChange={onPaymentTypeChange}
+                        singlePurchase={singlePurchase}
+                        onSubmit={onSubmit}
+                    />
                 </div>
             </div>
         </div>
@@ -508,8 +377,8 @@ const PurchaseForm = ( props ) => {
 };
 
 const mapStateToProps = ( state ) => {
-    const { purchaseProducts, products, frontSetting, allConfigData } = state;
-    return { customProducts: preparePurchaseProductArray( products ), purchaseProducts, products, frontSetting, allConfigData }
+    const { frontSetting, allConfigData } = state;
+    return { frontSetting, allConfigData }
 };
 
-export default connect( mapStateToProps, { editPurchase, fetchAllProducts, searchPurchaseProduct, } )( PurchaseForm );
+export default connect( mapStateToProps, { editPurchase } )( PurchaseForm );

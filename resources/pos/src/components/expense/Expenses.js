@@ -5,6 +5,7 @@ import MasterLayout from "../MasterLayout";
 import { useNavigate } from "react-router-dom";
 import ReactDataTable from "../../shared/table/ReactDataTable";
 import { fetchExpenses } from "../../store/action/expenseAction";
+import { fetchAllWarehouses } from "../../store/action/warehouseAction";
 import DeleteExpense from "./DeleteExpense";
 import LifecycleStatusBadge from "../../shared/lifecycle/LifecycleStatusBadge";
 import TabTitle from "../../shared/tab-title/TabTitle";
@@ -28,11 +29,17 @@ const Expenses = (props) => {
         isLoading,
         frontSetting,
         allConfigData,
-        isCallFetchDataApi
+        isCallFetchDataApi,
+        warehouses,
+        fetchAllWarehouses
     } = props;
     const [deleteModel, setDeleteModel] = useState(false);
     const [isDelete, setIsDelete] = useState(null);
     const navigate = useNavigate();
+
+    useEffect(() => {
+        fetchAllWarehouses();
+    }, [fetchAllWarehouses]);
 
     const onClickDeleteModel = (isDelete = null) => {
         setDeleteModel(!deleteModel);
@@ -62,8 +69,9 @@ const Expenses = (props) => {
             ),
             time: moment(expense.attributes.created_at).format("LT"),
             reference_code: expense.attributes.reference_code,
-            title: expense.attributes.title,
-            warehouse_name: expense.attributes.warehouse_name,
+            title: expense.attributes.title || "-",
+            warehouse_name: expense.attributes.warehouse_name || "",
+            is_store_level: !expense.attributes.warehouse_id,
             username: expense.attributes.user_name ? expense.attributes.user_name : "-",
             expense_category_name: expense.attributes.expense_category_name,
             amount: expense.attributes.amount,
@@ -101,9 +109,17 @@ const Expenses = (props) => {
         },
         {
             name: getFormattedMessage("warehouse.title"),
-            selector: (row) => row.warehouse_name,
+            selector: (row) => row.warehouse_name || "Store-level",
             sortField: "warehouse_name",
             sortable: false,
+            cell: (row) =>
+                row.warehouse_name ? (
+                    <span>{row.warehouse_name}</span>
+                ) : (
+                    <span className="badge bg-light-warning text-dark">
+                        Store-level
+                    </span>
+                ),
         },
         {
             name: getFormattedMessage("expense-category.title"),
@@ -157,6 +173,19 @@ const Expenses = (props) => {
         }] : [])
     ];
 
+    const safeWarehouses = Array.isArray(warehouses) ? warehouses : [];
+    const warehouseFilterOptions = [
+        {
+            attributes: { name: getFormattedMessage("unit.filter.all.label") },
+            id: "0",
+        },
+        {
+            attributes: { name: "Store-level (No Warehouse)" },
+            id: "store_level",
+        },
+        ...safeWarehouses,
+    ];
+
     return (
         <MasterLayout>
             <TopProgressBar />
@@ -164,10 +193,13 @@ const Expenses = (props) => {
             <ReactDataTable
                 columns={columns}
                 items={itemsValue}
-                searchPlaceholder="Search expenses by title, category, or warehouse..."
+                searchPlaceholder="Search expenses by title, reference, category, or warehouse..."
                 onChange={onChange}
                 isLoading={isLoading}
                 totalRows={totalRecord}
+                isShowFilterField
+                isWarehouseType={true}
+                warehouseOptions={warehouseFilterOptions}
                 {...(getPermission(allConfigData?.permissions, Permissions.CREATE_EXPENSES) &&
                 {
                     to: "/user/expenses/create",
@@ -193,8 +225,8 @@ const Expenses = (props) => {
                 rows={(expenses || []).map((exp) => ({
                     date: getFormattedDate(exp.attributes.date, allConfigData),
                     reference_code: exp.attributes.reference_code,
-                    title: exp.attributes.title,
-                    warehouse_name: exp.attributes.warehouse_name,
+                    title: exp.attributes.title || "-",
+                    warehouse_name: exp.attributes.warehouse_name || "Store-level",
                     category_name: exp.attributes.expense_category_name,
                     amount: Number(exp.attributes.amount) || 0,
                 }))}
@@ -209,11 +241,11 @@ const Expenses = (props) => {
 };
 
 const mapStateToProps = (state) => {
-    const { expenses, totalRecord, isLoading, frontSetting, allConfigData, isCallFetchDataApi } =
+    const { expenses, totalRecord, isLoading, frontSetting, allConfigData, isCallFetchDataApi, warehouses } =
         state;
-    return { expenses, totalRecord, isLoading, frontSetting, allConfigData, isCallFetchDataApi };
+    return { expenses, totalRecord, isLoading, frontSetting, allConfigData, isCallFetchDataApi, warehouses };
 };
 
-export default connect(mapStateToProps, { fetchExpenses })(
+export default connect(mapStateToProps, { fetchExpenses, fetchAllWarehouses })(
     Expenses
 );

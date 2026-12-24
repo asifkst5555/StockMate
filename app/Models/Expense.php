@@ -15,14 +15,14 @@ use Stancl\Tenancy\Database\Concerns\BelongsToTenant;
  *
  * @property int $id
  * @property string $date
- * @property int $warehouse_id
+ * @property int|null $warehouse_id
  * @property int $expense_category_id
  * @property float $amount
  * @property string|null $details
  * @property \Illuminate\Support\Carbon|null $created_at
  * @property \Illuminate\Support\Carbon|null $updated_at
- * @property-read \App\Models\ExpenseCategory $expenseCategory
- * @property-read \App\Models\Warehouse $warehouse
+ * @property-read \App\Models\ExpenseCategory|null $expenseCategory
+ * @property-read \App\Models\Warehouse|null $warehouse
  *
  * @method static \Illuminate\Database\Eloquent\Builder|Expense newModelQuery()
  * @method static \Illuminate\Database\Eloquent\Builder|Expense newQuery()
@@ -65,10 +65,12 @@ class Expense extends BaseModel
 
     public static $rules = [
         'date' => 'required|date',
-        'warehouse_id' => 'required|exists:warehouses,id',
-        'expense_category_id' => 'required|exists:expense_categories,id',
-        'amount' => 'required|numeric',
-        'title' => 'required',
+        'warehouse_id' => 'nullable|integer|exists:warehouses,id',
+        'expense_category_id' => 'required|integer|exists:expense_categories,id',
+        'amount' => 'required|numeric|gt:0',
+        'title' => 'nullable|string|max:191',
+        'user_id' => 'nullable|integer|exists:users,id',
+        'details' => 'nullable|string',
     ];
 
     public $casts = [
@@ -96,8 +98,9 @@ class Expense extends BaseModel
             'amount' => $this->amount,
             'details' => $this->details,
             'reference_code' => $this->reference_code,
-            'warehouse_name' => $this->warehouse->name,
-            'expense_category_name' => $this->expenseCategory->name,
+            'warehouse_name' => $this->warehouse?->name,
+            'is_store_level' => $this->warehouse_id === null,
+            'expense_category_name' => $this->expenseCategory?->name,
             'title' => $this->title,
             'user_id' => $this->user_id,
             'user_name' => $userName,

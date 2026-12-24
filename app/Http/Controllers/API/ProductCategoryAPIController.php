@@ -50,7 +50,28 @@ class ProductCategoryAPIController extends AppBaseController
         });
 
         try {
-            $productCategory = $this->productCategoryRepository->withCount('products')->when(
+            $isPurchaseCatalog = $request->boolean('purchase_catalog');
+            $counts = $isPurchaseCatalog
+                ? [
+                    'products as products_count' => function ($q) {
+                        if (\Illuminate\Support\Facades\Schema::hasColumn('products', 'is_active')) {
+                            $q->where(function ($aq) {
+                                $aq->where('products.is_active', true)->orWhereNull('products.is_active');
+                            });
+                        }
+                    },
+                    'products as main_products_count' => function ($q) {
+                        $q->select(\Illuminate\Support\Facades\DB::raw('count(distinct main_product_id)'));
+                        if (\Illuminate\Support\Facades\Schema::hasColumn('products', 'is_active')) {
+                            $q->where(function ($aq) {
+                                $aq->where('products.is_active', true)->orWhereNull('products.is_active');
+                            });
+                        }
+                    },
+                ]
+                : ['products'];
+
+            $productCategory = $this->productCategoryRepository->withCount($counts)->when(
                 $sort,
                 function ($q) use ($sort) {
                     $q->orderBy('products_count', $sort);

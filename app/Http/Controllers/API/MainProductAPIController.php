@@ -12,6 +12,7 @@ use App\Models\Product;
 use App\Models\PurchaseItem;
 use App\Models\SaleItem;
 use App\Models\VariationProduct;
+use App\Models\Warehouse;
 use App\Repositories\MainProductRepository;
 use App\Repositories\ProductRepository;
 use Illuminate\Database\Eloquent\Relations\HasOne;
@@ -20,6 +21,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 
@@ -34,64 +36,272 @@ class MainProductAPIController extends AppBaseController
     }
 
 
-    public function index(Request $request)
+    /**
+     * Resolve and validate warehouse_id within the authenticated user's active tenant/store.
+     */
+    private function resolveAuthorizedWarehouse(Request $request): Warehouse|JsonResponse|null
     {
-        $perPage = getPageSize($request);
-        $products = $this->mainProductRepository;
-
-        if ($request->get('product_unit')) {
-            $products->where('product_unit', $request->get('product_unit'));
+        $rawWarehouseId = $request->get('warehouse_id');
+        if ($rawWarehouseId === null || $rawWarehouseId === '' || $rawWarehouseId === 'null') {
+            return null;
         }
 
-        if ($request->get('brand_id')) {
-            $products->whereHas('products.brand', function ($q) use ($request) {
-                $q->where('brands.id', $request->get('brand_id'));
-            });
+        if (! is_scalar($rawWarehouseId) || ! ctype_digit((string) $rawWarehouseId) || (int) $rawWarehouseId <= 0) {
+            return $this->sendError('Invalid warehouse selected.', 403);
         }
 
-        if ($request->get('product_category_id')) {
-            $products->whereHas('products.productCategory', function ($q) use ($request) {
-                $q->where('product_categories.id', $request->get('product_category_id'));
-            });
+        $warehouse = Warehouse::whereKey((int) $rawWarehouseId)->first();
+        if (! $warehouse) {
+            return $this->sendError('Unauthorized or invalid warehouse.', 403);
         }
 
-        if ($request->get('warehouse_id') && $request->get('warehouse_id') != 'null') {
-            $warehouseId = $request->get('warehouse_id');
-            $products->whereHas('stock', function ($q) use ($warehouseId) {
-                $q->where('manage_stocks.warehouse_id', $warehouseId);
-            })->with([
-                'stock' => function (HasOne $query) use ($warehouseId) {
-                    $query->where('manage_stocks.warehouse_id', $warehouseId);
-                },
-            ]);
+        $activeStore = getActiveStore();
+        if (
+            $activeStore
+            && Schema::hasColumn('warehouses', 'store_id')
+            && $warehouse->store_id !== null
+            && (int) $warehouse->store_id !== (int) $activeStore->id
+        ) {
+            return $this->sendError('Unauthorized or invalid warehouse.', 403);
         }
 
-        $this->applyMasterLifecycleFilter($products, $request, 'main_products', 'is_active');
-
-        $products->with([
-            'media',
-            'products.media',
-            'products.productCategory',
-            'products.brand',
-            'products.stock',
-            'products.stocks.warehouse',
-            'products.variationProduct.variation',
-            'products.variationProduct.variationType',
-            'variations.variation_types',
-            'variationTypes',
-        ]);
-
-        $products = $products->paginate($perPage);
-        MainProductResource::usingWithCollection();
-
-        return new MainProductCollection($products);
+        return $warehouse;
     }
 
-    public function show($id): MainProductResource
+    /**
+     * Parse scalar or comma-separated ID filters safely into positive integers.
+     *
+     * @return int[]
+     */
+    private function parsePositiveIdList(mixed $raw): array
     {
+        if ($raw === null || $raw === '' || $raw === '0' || $raw === 0) {
+            return [];
+        }
+
+        $values = is_array($raw) ? $raw : explode(',', (string) $raw);
+
+        return array_values(array_unique(array_filter(array_map(
+            static fn ($item) => (is_scalar($item) && ctype_digit(trim((string) $item))) ? (int) trim((string) $item) : 0,
+            $values
+        ), static fn (int $id) => $id > 0)));
+    }
+
+    public function index(Request $request)
+    {
+        $isPurchaseCatalog = $request->boolean('purchase_catalog');
+        $perPage = getPageSize($request, $isPurchaseCatalog ? 24 : 10);
+        $products = $this->mainProductRepository;
+
+        $requestedSort = trim((string) $request->get('sort', ''));
+        if (in_array($requestedSort, ['id', '-id', 'cost_asc', 'cost_desc'], true)) {
+            $request->query->remove('sort');
+            $request->request->remove('sort');
+        }
+
+        $warehouse = $this->resolveAuthorizedWarehouse($request);
+        if ($warehouse instanceof JsonResponse) {
+            return $warehouse;
+        }
+
+        $hasActiveFlag = Schema::hasColumn('products', 'is_active');
+        $lifecycleFilter = strtolower(trim((string) $request->get('lifecycle_filter', 'active')));
+        if ($lifecycleFilter === '' && filter_var($request->get('include_archived'), FILTER_VALIDATE_BOOLEAN)) {
+            $lifecycleFilter = 'all';
+        }
+        $filterActiveChildren = $hasActiveFlag
+            && ($isPurchaseCatalog || $request->boolean('active_children_only'))
+            && $lifecycleFilter === 'active';
+
+        $applyActiveChildScope = static function ($query) use ($filterActiveChildren): void {
+            if ($filterActiveChildren) {
+                $query->where(function ($aq) {
+                    $aq->where('products.is_active', true)->orWhereNull('products.is_active');
+                });
+            }
+        };
+
+        $this->mainProductRepository->resetScope();
+
+        try {
+            if ($request->get('product_unit')) {
+                $products->where('product_unit', $request->get('product_unit'));
+            }
+
+            if ($request->filled('product_type') && in_array((int) $request->get('product_type'), [MainProduct::SINGLE_PRODUCT, MainProduct::VARIATION_PRODUCT], true)) {
+                $products->where('main_products.product_type', (int) $request->get('product_type'));
+            }
+
+            $brandIds = $this->parsePositiveIdList(
+                $request->input('brand_id') ?? $request->input('filter.brand_id')
+            );
+            if (! empty($brandIds)) {
+                $products->whereHas('products', function ($q) use ($brandIds, $applyActiveChildScope) {
+                    $applyActiveChildScope($q);
+                    $q->whereIn('products.brand_id', $brandIds);
+                });
+            }
+
+            $categoryIds = $this->parsePositiveIdList(
+                $request->input('category_id')
+                    ?? $request->input('product_category_id')
+                    ?? $request->input('filter.product_category_id')
+            );
+            if (! empty($categoryIds)) {
+                $products->whereHas('products', function ($q) use ($categoryIds, $applyActiveChildScope) {
+                    $applyActiveChildScope($q);
+                    $q->whereIn('products.product_category_id', $categoryIds);
+                });
+            }
+
+            $directSearch = trim((string) ($request->input('search') ?? ''));
+            if ($directSearch !== '') {
+                $products->where(function ($outer) use ($directSearch, $applyActiveChildScope) {
+                    $outer->where('main_products.name', 'like', '%' . $directSearch . '%')
+                        ->orWhere('main_products.code', 'like', '%' . $directSearch . '%')
+                        ->orWhereHas('products', function ($q) use ($directSearch, $applyActiveChildScope) {
+                            $applyActiveChildScope($q);
+                            $q->where(function ($pq) use ($directSearch) {
+                                $pq->where('products.name', 'like', '%' . $directSearch . '%')
+                                    ->orWhere('products.code', 'like', '%' . $directSearch . '%')
+                                    ->orWhere('products.product_code', 'like', '%' . $directSearch . '%')
+                                    ->orWhereHas('variationProduct.variationType', function ($vq) use ($directSearch) {
+                                        $vq->where('name', 'like', '%' . $directSearch . '%');
+                                    });
+                            });
+                        });
+                });
+            }
+
+            $rawStockStatus = strtolower(trim((string) $request->get('stock_status', '')));
+            $inStockOnly = filter_var($request->get('in_stock_only'), FILTER_VALIDATE_BOOLEAN);
+            if ($rawStockStatus === '' && $inStockOnly) {
+                $rawStockStatus = 'in_stock';
+            }
+            if (! in_array($rawStockStatus, ['all', 'in_stock', 'out_of_stock'], true)) {
+                $rawStockStatus = 'all';
+            }
+
+            if ($isPurchaseCatalog && ! $warehouse && in_array($rawStockStatus, ['in_stock', 'out_of_stock'], true)) {
+                return $this->sendError('Please select a warehouse to filter by warehouse stock.', 422);
+            }
+
+            if ($warehouse && $rawStockStatus === 'in_stock') {
+                $warehouseId = $warehouse->id;
+                $products->whereHas('products', function ($q) use ($warehouseId, $applyActiveChildScope) {
+                    $applyActiveChildScope($q);
+                    $q->whereHas('stock', function ($sq) use ($warehouseId) {
+                        $sq->where('manage_stocks.warehouse_id', $warehouseId)
+                            ->where('manage_stocks.quantity', '>', 0);
+                    });
+                });
+            } elseif ($warehouse && $rawStockStatus === 'out_of_stock') {
+                $warehouseId = $warehouse->id;
+                $products->whereHas('products', function ($q) use ($applyActiveChildScope) {
+                    $applyActiveChildScope($q);
+                })->whereDoesntHave('products', function ($q) use ($warehouseId, $applyActiveChildScope) {
+                    $applyActiveChildScope($q);
+                    $q->whereHas('stock', function ($sq) use ($warehouseId) {
+                        $sq->where('manage_stocks.warehouse_id', $warehouseId)
+                            ->where('manage_stocks.quantity', '>', 0);
+                    });
+                });
+            } elseif (! $isPurchaseCatalog && ! $warehouse && $inStockOnly) {
+                $products->whereHas('products', function ($q) use ($applyActiveChildScope) {
+                    $applyActiveChildScope($q);
+                    $q->whereHas('stocks', function ($sq) {
+                        $sq->where('manage_stocks.quantity', '>', 0);
+                    });
+                });
+            } elseif ($filterActiveChildren) {
+                $products->whereHas('products', function ($q) use ($applyActiveChildScope) {
+                    $applyActiveChildScope($q);
+                });
+            }
+
+            $this->applyMasterLifecycleFilter($products, $request, 'main_products', 'is_active');
+
+            $withRelations = [
+                'media',
+                'products.media',
+                'products.productCategory',
+                'products.brand',
+                'products.stocks.warehouse',
+                'products.variationProduct.variation',
+                'products.variationProduct.variationType',
+                'variations.variation_types',
+                'variationTypes',
+            ];
+
+            if ($filterActiveChildren) {
+                $withRelations['products'] = static function ($query) use ($applyActiveChildScope): void {
+                    $applyActiveChildScope($query);
+                };
+            }
+
+            if ($warehouse) {
+                $warehouseId = $warehouse->id;
+                $withRelations['products.stock'] = static function (HasOne $query) use ($warehouseId): void {
+                    $query->where('manage_stocks.warehouse_id', $warehouseId);
+                };
+            } elseif (! $isPurchaseCatalog) {
+                $withRelations[] = 'products.stock';
+            }
+
+            $products->with($withRelations);
+
+            if ($requestedSort === 'name') {
+                $products->orderBy('main_products.name', 'asc')->orderBy('main_products.id', 'desc');
+            } elseif ($requestedSort === '-name') {
+                $products->orderBy('main_products.name', 'desc')->orderBy('main_products.id', 'desc');
+            } elseif ($requestedSort === 'id') {
+                $products->orderBy('main_products.id', 'asc');
+            } elseif (($requestedSort === 'cost_asc' || $requestedSort === 'cost_desc') && Product::canViewProductCost()) {
+                $dir = $requestedSort === 'cost_asc' ? 'asc' : 'desc';
+                $products->scopeQuery(static function ($query) use ($dir) {
+                    return $query->orderByRaw(
+                        '(SELECT COALESCE(MIN(p_sort.product_cost), 0) FROM products AS p_sort WHERE p_sort.main_product_id = main_products.id) ' . $dir
+                    )->orderBy('main_products.id', 'desc');
+                });
+            } else {
+                $products->orderBy('main_products.id', 'desc');
+            }
+
+            $paginator = $products->paginate($perPage);
+        } finally {
+            $this->mainProductRepository->resetScope();
+        }
+
+        if ($warehouse) {
+            $paginator->getCollection()->each(function (MainProduct $mainProduct) use ($warehouse) {
+                $mainProduct->catalogWarehouseId = $warehouse->id;
+                $mainProduct->products->each(function (Product $childProduct) {
+                    $childProduct->useWarehouseScopedInStock = true;
+                });
+            });
+        }
+
+        MainProductResource::usingWithCollection();
+
+        return new MainProductCollection($paginator);
+    }
+
+    public function show($id, Request $request): MainProductResource|JsonResponse
+    {
+        $warehouse = $this->resolveAuthorizedWarehouse($request);
+        if ($warehouse instanceof JsonResponse) {
+            return $warehouse;
+        }
+
         /** @var MainProduct $mainProduct */
         $mainProduct = $this->mainProductRepository->find($id);
-        $mainProduct->loadMissing([
+
+        $hasActiveFlag = Schema::hasColumn('products', 'is_active');
+        $filterActiveChildren = $hasActiveFlag
+            && ($request->boolean('purchase_catalog') || $request->boolean('active_children_only'))
+            && ! filter_var($request->get('include_archived'), FILTER_VALIDATE_BOOLEAN);
+
+        $relations = [
             'media',
             'products.media',
             'products.productCategory',
@@ -101,7 +311,35 @@ class MainProductAPIController extends AppBaseController
             'products.variationProduct.variationType',
             'variations.variation_types',
             'variationTypes',
-        ]);
+        ];
+
+        if ($filterActiveChildren) {
+            $relations['products'] = static function ($query): void {
+                $query->where(function ($aq) {
+                    $aq->where('products.is_active', true)->orWhereNull('products.is_active');
+                });
+            };
+        }
+
+        if ($warehouse) {
+            $warehouseId = $warehouse->id;
+            $relations['products.stock'] = static function (HasOne $query) use ($warehouseId): void {
+                $query->where('manage_stocks.warehouse_id', $warehouseId);
+            };
+            $mainProduct->unsetRelation('products');
+            $mainProduct->load($relations);
+            $mainProduct->catalogWarehouseId = $warehouse->id;
+            $mainProduct->products->each(function (Product $childProduct) {
+                $childProduct->useWarehouseScopedInStock = true;
+            });
+        } else {
+            if ($filterActiveChildren) {
+                $mainProduct->unsetRelation('products');
+                $mainProduct->load($relations);
+            } else {
+                $mainProduct->loadMissing($relations);
+            }
+        }
 
         return new MainProductResource($mainProduct);
     }

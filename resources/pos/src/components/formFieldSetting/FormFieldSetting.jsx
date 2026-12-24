@@ -28,7 +28,8 @@ const AVAILABLE_FORMS = [
     { key: "customer", name: "Customer Form", category: "People & Parties", status: "active" },
     { key: "supplier", name: "Supplier Form", category: "People & Parties", status: "active" },
     { key: "product", name: "Product Form", category: "Catalog & Inventory", status: "active" },
-    { key: "warehouse", name: "Warehouse Form", category: "Warehouses & Logistics", status: "coming_soon" },
+    { key: "expense", name: "Expense Form", category: "Finance & Operations", status: "active" },
+    { key: "warehouse", name: "Warehouse Form", category: "Warehouses & Logistics", status: "active" },
 ];
 
 const FormFieldSetting = () => {
@@ -460,7 +461,11 @@ const FormFieldSetting = () => {
                                             onClick={() => setPreviewMode("modal")}
                                         >
                                             <FontAwesomeIcon icon={faMobileScreen} className="me-1" />
-                                            POS Modal
+                                            {activeFormKey === "expense"
+                                                ? "Expense Form"
+                                                : activeFormKey === "warehouse"
+                                                ? "Warehouse Form"
+                                                : "POS Modal"}
                                         </button>
                                     </div>
                                 </div>
@@ -477,11 +482,25 @@ const FormFieldSetting = () => {
                                         <div className="ffs-preview-mockup">
                                             <h6 className="fw-bold mb-3 border-bottom pb-2">
                                                 {previewMode === "desktop"
-                                                    ? `Create ${activeFormKey === "supplier" ? "Supplier" : activeFormKey === "product" ? "Product" : "Customer"} (Admin Form)`
+                                                    ? `Create ${
+                                                          activeFormKey === "supplier"
+                                                              ? "Supplier"
+                                                              : activeFormKey === "product"
+                                                              ? "Product"
+                                                              : activeFormKey === "expense"
+                                                              ? "Expense"
+                                                              : activeFormKey === "warehouse"
+                                                              ? "Warehouse"
+                                                              : "Customer"
+                                                      } (Admin Form)`
                                                     : activeFormKey === "supplier"
                                                     ? "Supplier Preview"
                                                     : activeFormKey === "product"
                                                     ? "Product Preview"
+                                                    : activeFormKey === "expense"
+                                                    ? "Expense Form Preview"
+                                                    : activeFormKey === "warehouse"
+                                                    ? "Warehouse Form Preview"
                                                     : "Quick Customer (POS Modal)"}
                                             </h6>
 
@@ -512,9 +531,16 @@ const FormFieldSetting = () => {
                                                                     placeholder={`Enter ${label.toLowerCase()}...`}
                                                                     disabled
                                                                 />
+                                                            ) : field.type === "select" ? (
+                                                                <select
+                                                                    className="form-select form-select-sm"
+                                                                    disabled
+                                                                >
+                                                                    <option>{`Select ${label.toLowerCase()}...`}</option>
+                                                                </select>
                                                             ) : (
                                                                 <input
-                                                                    type="text"
+                                                                    type={field.type === "date" ? "date" : field.type === "number" ? "number" : "text"}
                                                                     className="form-control form-control-sm"
                                                                     placeholder={`Enter ${label.toLowerCase()}...`}
                                                                     disabled
@@ -530,6 +556,14 @@ const FormFieldSetting = () => {
                                                     );
                                                 })}
 
+                                                {activeFormKey === "warehouse" && (
+                                                    <div className="col-12">
+                                                        <div className="p-2 rounded bg-light border fs-8 text-muted">
+                                                            System-controlled fields always active: <strong>Parent Store</strong>, <strong>Warehouse Active</strong>, and <strong>POS Checkout Enabled</strong>.
+                                                        </div>
+                                                    </div>
+                                                )}
+
                                                 <div className="col-12 mt-3 pt-2 border-top text-end">
                                                     <button
                                                         type="button"
@@ -543,7 +577,16 @@ const FormFieldSetting = () => {
                                                         className="btn btn-sm ffs-btn-primary"
                                                         disabled
                                                     >
-                                                        Save {activeFormKey === "supplier" ? "Supplier" : activeFormKey === "product" ? "Product" : "Customer"}
+                                                        Save{" "}
+                                                        {activeFormKey === "supplier"
+                                                            ? "Supplier"
+                                                            : activeFormKey === "product"
+                                                            ? "Product"
+                                                            : activeFormKey === "expense"
+                                                            ? "Expense"
+                                                            : activeFormKey === "warehouse"
+                                                            ? "Warehouse"
+                                                            : "Customer"}
                                                     </button>
                                                 </div>
                                             </div>

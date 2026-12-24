@@ -122,6 +122,7 @@ import dualScreenReducer from "./dualScreenReducer";
 import paymentMethodReducer from "./paymentMethodReducer";
 import totalProductRecordReducer from "./totalProductRecordReducer";
 import subscriptionPortalReducer from "./subscriptionPortalReducer";
+import purchaseCatalogReducer from "./purchaseCatalogReducer";
 
 export default combineReducers({
     loginUser: loginReducers,
@@ -247,4 +248,5 @@ export default combineReducers({
     paymentMethods: paymentMethodReducer,
     totalProductRecord: totalProductRecordReducer,
     subscriptionPortal: subscriptionPortalReducer,
+    purchaseCatalog: purchaseCatalogReducer,
 });

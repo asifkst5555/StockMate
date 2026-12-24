@@ -14,6 +14,7 @@ import { setSavingButton } from "./saveButtonAction";
 import { callImportProductApi } from "./importProductApiAction";
 import { callFetchDataApi } from "./updateBrand";
 import isEmpty from "lodash/isEmpty";
+import { loadPaginatedProducts } from "../../shared/utils/paginatedProductLoader";
 
 export const fetchProducts =
     (filter = {}, isLoading = true) =>
@@ -155,36 +156,76 @@ export const deleteProduct = (productId, mainProductId) => async (dispatch) => {
         });
 };
 
+let latestFetchAllProductsRequestId = 0;
+
 export const fetchAllProducts = () => async (dispatch) => {
-    apiConfig
-        .get(`products?page[size]=0`)
-        .then((response) => {
-            dispatch({
-                type: productActionType.FETCH_ALL_PRODUCTS,
-                payload: response.data.data,
-            });
-        })
-        .catch(({ response }) => {
-            dispatch(
-                addToast({ text: response?.data?.message, type: toastType.ERROR })
-            );
+    const requestId = ++latestFetchAllProductsRequestId;
+
+    try {
+        const products = await loadPaginatedProducts({
+            client: apiConfig,
+            endpoint: "products",
         });
+
+        if (requestId !== latestFetchAllProductsRequestId) {
+            return;
+        }
+
+        dispatch({
+            type: productActionType.FETCH_ALL_PRODUCTS,
+            payload: products,
+        });
+        return products;
+    } catch (error) {
+        if (requestId !== latestFetchAllProductsRequestId) {
+            return;
+        }
+        dispatch(
+            addToast({
+                text: error?.response?.data?.message,
+                type: toastType.ERROR,
+            })
+        );
+    }
 };
 
+let latestFetchProductsByWarehouseRequestId = 0;
+
 export const fetchProductsByWarehouse = (id) => async (dispatch) => {
-    apiConfig
-        .get(`products?page[size]=0&warehouse_id=${id}`)
-        .then((response) => {
-            dispatch({
-                type: productActionType.FETCH_PRODUCTS_BY_WAREHOUSE,
-                payload: response.data.data,
-            });
-        })
-        .catch(({ response }) => {
-            dispatch(
-                addToast({ text: response?.data?.message, type: toastType.ERROR })
-            );
+    const requestId = ++latestFetchProductsByWarehouseRequestId;
+    const params = {};
+
+    if (id !== undefined && id !== null) {
+        params.warehouse_id = id;
+    }
+
+    try {
+        const products = await loadPaginatedProducts({
+            client: apiConfig,
+            endpoint: "products",
+            params,
         });
+
+        if (requestId !== latestFetchProductsByWarehouseRequestId) {
+            return;
+        }
+
+        dispatch({
+            type: productActionType.FETCH_PRODUCTS_BY_WAREHOUSE,
+            payload: products,
+        });
+        return products;
+    } catch (error) {
+        if (requestId !== latestFetchProductsByWarehouseRequestId) {
+            return;
+        }
+        dispatch(
+            addToast({
+                text: error?.response?.data?.message,
+                type: toastType.ERROR,
+            })
+        );
+    }
 };
 
 export const addImportProduct = (importProduct, onSuccess = null) => async (dispatch) => {

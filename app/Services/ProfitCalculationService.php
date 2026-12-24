@@ -150,7 +150,7 @@ class ProfitCalculationService
         $purchaseReturnQuery = $this->applyActiveLifecycleFilter(PurchaseReturn::whereHas('warehouse')->whereBetween('date', [$startDate, $endDate]), 'purchases_return');
         $purchaseQuery = $this->applyActiveLifecycleFilter(Purchase::whereHas('warehouse')->whereBetween('date', [$startDate, $endDate]), 'purchases');
         $saleReturnQuery = $this->applyActiveLifecycleFilter(SaleReturn::whereHas('warehouse')->whereBetween('date', [$startDate, $endDate]), 'sales_return');
-        $expenseQuery = $this->applyActiveLifecycleFilter(Expense::whereHas('warehouse')->whereBetween('date', [$startDate, $endDate]), 'expenses');
+        $expenseQuery = $this->applyActiveLifecycleFilter(Expense::whereBetween('date', [$startDate, $endDate]), 'expenses');
         $salesPaymentQuery = SalesPayment::whereHas('sale', function ($q) use ($warehouseId) {
             $this->applyActiveLifecycleFilter($q, 'sales');
             if ($warehouseId !== null) {
@@ -312,7 +312,6 @@ class ProfitCalculationService
             ->keyBy(fn ($r) => Carbon::parse($r->date)->toDateString());
 
         $dailyExpenses = $this->applyActiveLifecycleFilter(Expense::query(), 'expenses')
-            ->whereHas('warehouse')
             ->whereBetween('date', [$startDate, $endDate])
             ->when($warehouseId !== null, fn ($q) => $q->where('warehouse_id', $warehouseId))
             ->groupBy('date')

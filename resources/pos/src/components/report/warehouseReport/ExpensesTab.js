@@ -43,9 +43,9 @@ const ExpensesTab = (props) => {
             ),            
             time: moment(expense.attributes.created_at).format("LT"),
             reference_code: expense.attributes.reference_code,
-            title: expense.attributes.title,
+            title: expense.attributes.title || "-",
             user_name: expense.attributes.user_name ? expense.attributes.user_name : "-",
-            warehouse_name: expense.attributes.warehouse_name,
+            warehouse_name: expense.attributes.warehouse_name || "",
             expense_category_name: expense.attributes.expense_category_name,
             amount: expense.attributes.amount,
             details: expense.attributes.details,
@@ -96,9 +96,17 @@ const ExpensesTab = (props) => {
         },
         {
             name: getFormattedMessage("warehouse.title"),
-            selector: (row) => row.warehouse_name,
+            selector: (row) => row.warehouse_name || "Store-level",
             sortField: "warehouse_name",
             sortable: false,
+            cell: (row) =>
+                row.warehouse_name ? (
+                    <span>{row.warehouse_name}</span>
+                ) : (
+                    <span className="badge bg-light-warning text-dark">
+                        Store-level
+                    </span>
+                ),
         },
         {
             name: getFormattedMessage("expense-category.title"),

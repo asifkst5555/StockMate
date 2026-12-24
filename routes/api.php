@@ -135,7 +135,7 @@ Route::middleware(['auth:sanctum', 'verified', 'active_user'])->group(function (
         });
 
         // Brands (P0-C: granular CRUD permissions)
-        Route::middleware('permission:view_brands|manage_brands|view_products|manage_products|view_pos_screen|manage_pos_screen|view_purchase|manage_purchase|view_sale|manage_sale|view_operational_reports|manage_reports')->group(function () {
+        Route::middleware('permission:view_brands|manage_brands|view_products|manage_products|view_pos_screen|manage_pos_screen|view_purchase|create_purchase|edit_purchase|manage_purchase|view_sale|manage_sale|view_operational_reports|manage_reports')->group(function () {
             Route::get('/brands', [BrandAPIController::class, 'index']);
         });
         Route::middleware(['permission:view_brands|manage_brands', 'plan_feature:inventory_management'])->group(function () {
@@ -217,7 +217,7 @@ Route::middleware(['auth:sanctum', 'verified', 'active_user'])->group(function (
         });
 
         // product category route (P0-C: granular CRUD permissions + plan_feature:inventory_management)
-        Route::middleware('permission:view_product_categories|manage_product_categories|view_products|manage_products|view_pos_screen|manage_pos_screen|view_purchase|manage_purchase|view_sale|manage_sale|view_operational_reports|manage_reports')->group(function () {
+        Route::middleware('permission:view_product_categories|manage_product_categories|view_products|manage_products|view_pos_screen|manage_pos_screen|view_purchase|create_purchase|edit_purchase|manage_purchase|view_sale|manage_sale|view_operational_reports|manage_reports')->group(function () {
             Route::get('product-categories', [ProductCategoryAPIController::class, 'index']);
         });
         Route::middleware(['permission:view_product_categories|manage_product_categories', 'plan_feature:inventory_management'])->group(function () {
@@ -317,7 +317,7 @@ Route::middleware(['auth:sanctum', 'verified', 'active_user'])->group(function (
         Route::middleware(['permission:export_custom_reports|manage_products|manage_reports', 'plan_feature:inventory_management'])->group(function () {
             Route::get('products-export-excel/{id?}', [ProductAPIController::class, 'getProductExportExcel'])->name('products-export-excel');
         });
-        Route::middleware('permission:view_products|manage_products|view_pos_screen|manage_pos_screen|manage_sale|manage_purchase|manage_quotations|manage_transfers|manage_adjustments|view_operational_reports|manage_reports')->group(function () {
+        Route::middleware('permission:view_products|manage_products|view_pos_screen|manage_pos_screen|manage_sale|view_purchase|create_purchase|edit_purchase|manage_purchase|manage_quotations|manage_transfers|manage_adjustments|view_operational_reports|manage_reports')->group(function () {
             Route::get('products/by-barcode', [ProductAPIController::class, 'findByBarcode']);
             Route::get('products', [ProductAPIController::class, 'index']);
             Route::get('products/{product}', [ProductAPIController::class, 'show'])->name('products.show');
@@ -593,7 +593,7 @@ Route::middleware(['auth:sanctum', 'verified', 'active_user'])->group(function (
 
         Route::middleware([
             'active_role',
-            'role_or_permission:superadmin|admin|manage_setting|create_products|edit_products|view_products|manage_products|create_customers|edit_customers|view_customers|manage_customers|create_suppliers|edit_suppliers|view_suppliers|manage_suppliers|view_pos_screen|manage_pos_screen|create_sale|edit_sale|manage_sale|create_purchase|edit_purchase|manage_purchase|create_quotations|edit_quotations|manage_quotations',
+            'role_or_permission:superadmin|admin|manage_setting|create_products|edit_products|view_products|manage_products|create_customers|edit_customers|view_customers|manage_customers|create_suppliers|edit_suppliers|view_suppliers|manage_suppliers|create_expenses|edit_expenses|manage_expenses|create_warehouses|edit_warehouses|manage_warehouses|view_pos_screen|manage_pos_screen|create_sale|edit_sale|manage_sale|create_purchase|edit_purchase|manage_purchase|create_quotations|edit_quotations|manage_quotations',
         ])->group(function () {
             Route::get('form-field-settings/config', [FormFieldSettingController::class, 'getConfiguration']);
         });

@@ -91,6 +91,19 @@ class SubscriptionCustomerPortalTest extends TestCase
                 $t->index(['model_id', 'model_type']);
             });
         }
+        if (!Schema::hasTable('model_has_permissions')) {
+            Schema::create('model_has_permissions', function ($t) {
+                $t->unsignedBigInteger('permission_id');
+                $t->string('model_type');
+                $t->unsignedBigInteger('model_id');
+                $t->index(['model_id', 'model_type'], 'model_has_permissions_model_id_model_type_index');
+                $t->foreign('permission_id')
+                    ->references('id')
+                    ->on('permissions')
+                    ->onDelete('cascade');
+                $t->primary(['permission_id', 'model_id', 'model_type'], 'model_has_permissions_permission_model_type_primary');
+            });
+        }
         if (!Schema::hasTable('users')) {
             Schema::create('users', function ($t) {
                 $t->id();

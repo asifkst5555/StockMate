@@ -157,9 +157,12 @@ function canDelete(array $models, string $columnName, int $id): bool
 
 function getCurrencyCode()
 {
-    $currencyId = Setting::where('key', '=', 'currency')->first()->value;
+    $currencyId = Setting::where('key', '=', 'currency')->value('value');
+    if ($currencyId === null || $currencyId === '') {
+        return '';
+    }
 
-    return Currency::whereId($currencyId)->first()->symbol;
+    return (string) (Currency::whereKey($currencyId)->value('symbol') ?? '');
 }
 
 function getLoginUserLanguage(): string
@@ -295,11 +298,16 @@ if (! function_exists('getLogo')) {
 if (! function_exists('currencyAlignment')) {
     function currencyAlignment($amount)
     {
-        if (getSettingValue('is_currency_right') != 1) {
-            return getCurrencyCode() . ' ' . $amount;
+        $currencyCode = getCurrencyCode();
+        if ($currencyCode === '') {
+            return (string) $amount;
         }
 
-        return $amount . ' ' . getCurrencyCode();
+        if (getSettingValue('is_currency_right') != 1) {
+            return $currencyCode . ' ' . $amount;
+        }
+
+        return $amount . ' ' . $currencyCode;
     }
 }
 

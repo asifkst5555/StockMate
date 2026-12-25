@@ -92,4 +92,4 @@ if (app()->environment('local')) {
     Route::post('/local-quick-login', [AuthController::class, 'quickLogin'])->name('local.quick-login');
 }
 
-include 'upgrade.php';
+// Unauthenticated web upgrade routes removed for P0 security (F-03); run `php artisan migrate` via CLI only.

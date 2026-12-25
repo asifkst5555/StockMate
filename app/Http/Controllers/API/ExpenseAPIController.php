@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Prettus\Validator\Exceptions\ValidatorException;
 
 /**
@@ -32,7 +33,11 @@ class ExpenseAPIController extends AppBaseController
     public function index(Request $request): ExpenseCollection
     {
         $perPage = getPageSize($request);
-        $expenses = Expense::with('warehouse', 'expenseCategory', 'user');
+        $relations = ['warehouse', 'expenseCategory', 'user'];
+        if (Schema::hasTable('recurring_expense_occurrences')) {
+            $relations[] = 'recurringOccurrence:id,recurring_expense_id,expense_id';
+        }
+        $expenses = Expense::with($relations);
 
         $rawWarehouse = $request->get('warehouse_id');
         if ($rawWarehouse !== null && $rawWarehouse !== '' && $rawWarehouse !== 'null' && $rawWarehouse !== 'all') {
@@ -94,6 +99,9 @@ class ExpenseAPIController extends AppBaseController
     public function show($id): ExpenseResource
     {
         $expense = $this->expenseRepository->find($id);
+        if (Schema::hasTable('recurring_expense_occurrences')) {
+            $expense->loadMissing('recurringOccurrence:id,recurring_expense_id,expense_id');
+        }
 
         return new ExpenseResource($expense);
     }

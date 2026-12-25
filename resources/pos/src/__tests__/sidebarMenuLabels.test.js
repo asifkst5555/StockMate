@@ -49,7 +49,7 @@ describe("Sidebar Menu Label Wrapping & Title Case Localization", () => {
         expect(screen.getByTestId("ffs-label")).toHaveTextContent("ফর্ম ফিল্ড সেটিংস");
     });
 
-    test("Sidebar store switcher uses premium orange card tokens without legacy fixed-width clipping", () => {
+    test("Sidebar omits duplicate store switcher while ActiveStoreIndicator preserves topbar store switcher styling", () => {
         const fs = require("fs");
         const path = require("path");
         const indicatorCss = fs.readFileSync(
@@ -65,18 +65,12 @@ describe("Sidebar Menu Label Wrapping & Title Case Localization", () => {
             "utf8"
         );
 
-        expect(asideMenuJs).toContain("sm-sidebar-store-toggle");
-        expect(asideMenuJs).toContain("sm-sidebar-store-menu");
-        expect(asideMenuJs).toContain("sm-sidebar-store-item-check");
-        expect(asideMenuJs).not.toContain('type="radio"');
+        expect(asideMenuJs).not.toContain("sm-sidebar-store-toggle");
+        expect(asideMenuJs).not.toContain("sm-sidebar-store-menu");
+        expect(asideMenuJs).toContain("fetchStore");
 
-        expect(indicatorCss).toContain("min-height: 70px;");
-        expect(indicatorCss).toContain("background-color: #fff7ed;");
-        expect(indicatorCss).toContain("border: 1px solid #fed7aa;");
-        expect(indicatorCss).toContain("-webkit-line-clamp: 2;");
-        expect(indicatorCss).toContain(".sm-sidebar-store-toggle::after");
-        expect(indicatorCss).toContain("background-color: #ffedd5 !important;");
-        expect(indicatorCss).toContain("color: #c2410c !important;");
+        expect(indicatorCss).toContain(".sm-active-store-btn");
+        expect(indicatorCss).toContain(".sm-active-store-menu");
 
         expect(customCss).not.toMatch(/\.store-dropdown\s+\.btn\s*\{/);
         expect(customCss).not.toMatch(/\.store-name\s*\{/);

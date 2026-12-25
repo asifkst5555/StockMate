@@ -90,6 +90,13 @@ return [
         'notes' => 'ملاحظات',
         'variation' => 'التنويع',
         'variation_type' => 'نوع التنويع',
+        'payment_method' => 'طريقة الدفع',
+        'cash_received' => 'النقد المستلم',
+        'change_returned' => 'الباقي المرتجع',
+        'amount_applied' => 'المبلغ المطبق',
+        'payment_breakdown' => 'تفاصيل الدفع',
+        'denomination' => 'الفئة النقدية',
+        'denomination_breakdown' => 'تفاصيل الفئات النقدية',
     ],
 
 

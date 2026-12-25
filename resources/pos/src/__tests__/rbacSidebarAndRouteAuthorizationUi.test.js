@@ -118,13 +118,13 @@ describe("RBAC Sidebar, Route Authorization & Subscription Call Guards", () => {
 
         const names = ownerRoutes.map((r) => r.name);
         expect(names).toContain("store");
-        expect(names).toContain("payment-methods");
         expect(names).toContain("subscription-portal");
-        expect(names).toContain("dual-screen-settings");
         expect(names).toContain("roles");
 
         const settingsEntry = ownerRoutes.find((r) => r.name === "settings");
         expect(settingsEntry.newRoute.some((s) => s.to === "/user/backup-restore")).toBe(true);
+        expect(settingsEntry.newRoute.some((s) => s.to === "/user/payment-methods")).toBe(true);
+        expect(settingsEntry.newRoute.some((s) => s.to === "/user/dual-screen-settings")).toBe(true);
     });
 
     test("2. POS Operator / Cashier sees only POS, Dashboard, Sales/Returns, Customers; hides Store, Roles, Expenses, Purchases, Settings, Subscription Portal", () => {
@@ -243,7 +243,10 @@ describe("RBAC Sidebar, Route Authorization & Subscription Call Guards", () => {
 
         expect(routes.map((r) => r.name)).toEqual(["notifications", "reports"]);
         const reports = routes.find((r) => r.name === "reports");
-        expect(reports.newRoute.map((s) => s.to)).toEqual(["/user/report/report-sale"]);
+        expect(reports.newRoute.map((s) => s.to)).toEqual([
+            "/user/report/report-sale",
+            "/user/report/register",
+        ]);
         expect(reports.to).toBe("/user/report/report-sale");
     });
 
@@ -268,12 +271,12 @@ describe("RBAC Sidebar, Route Authorization & Subscription Call Guards", () => {
         const names = routes.map((r) => r.name);
         expect(names).toContain("settings");
         expect(names).toContain("roles");
-        expect(names).toContain("dual-screen-settings");
         expect(names).not.toContain("store");
-        expect(names).not.toContain("payment-methods");
         expect(names).not.toContain("subscription-portal");
 
         const settingsEntry = routes.find((r) => r.name === "settings");
+        expect(settingsEntry.newRoute.some((s) => s.to === "/user/dual-screen-settings")).toBe(true);
+        expect(settingsEntry.newRoute.some((s) => s.to === "/user/payment-methods")).toBe(false);
         expect(settingsEntry.newRoute.some((s) => s.to === "/user/backup-restore")).toBe(false);
     });
 
@@ -355,6 +358,7 @@ describe("RBAC Sidebar, Route Authorization & Subscription Call Guards", () => {
                 }),
                 applyMiddleware(thunk)
             );
+            apiConfig.get.mockResolvedValue({ data: { success: true, data: [] } });
             apiConfig.post.mockResolvedValueOnce({ data: { success: true } });
             await store.dispatch(changeStore(475, { id: 475, attributes: { name: "Branch 2" } }));
             return subSpy;

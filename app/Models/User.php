@@ -139,11 +139,40 @@ class User extends Authenticatable implements HasMedia, JsonResourceful, CanRese
      */
     public function hasPermissionTo($permission, $guardName = null): bool
     {
-        $permissionModel = $this->filterPermission($permission, $guardName);
         $effective = $this->resolveEffectiveRoleCached();
         if (! $effective['has_role']) {
             return false;
         }
+
+        if ($permission instanceof \BackedEnum) {
+            $permission = $permission->value;
+        }
+
+        $resolvedGuard = $guardName ?? $this->getDefaultGuardName();
+
+        // Check resolved active-role DB permissions by name & guard first so a stale
+        // or ID-shifted spatie.permission.cache never blocks an authorized active role.
+        if (is_string($permission) && ! ctype_digit($permission)) {
+            if ($effective['permissions']->contains(
+                fn ($perm) => $perm->name === $permission && $perm->guard_name === $resolvedGuard
+            )) {
+                return true;
+            }
+
+            $this->filterPermission($permission, $guardName);
+
+            return false;
+        }
+
+        if (is_int($permission)) {
+            if ($effective['permissions']->contains(
+                fn ($perm) => (int) $perm->getKey() === $permission && $perm->guard_name === $resolvedGuard
+            )) {
+                return true;
+            }
+        }
+
+        $permissionModel = $this->filterPermission($permission, $guardName);
 
         return $effective['permissions']->contains('id', $permissionModel->getKey());
     }

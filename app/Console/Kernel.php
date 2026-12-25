@@ -87,6 +87,20 @@ class Kernel extends ConsoleKernel
             ->hourlyAt(17)
             ->withoutOverlapping(10)
             ->when(fn () => !app(\App\Services\RestoreOperationalGuard::class)->isQuiescingOrQuiesced());
+
+        $this->scheduleInProcess(
+            $schedule,
+            'recurring-expenses-process',
+            'recurring-expenses:process',
+            [
+                '--batch' => 100,
+                '--max-per-schedule' => 31,
+            ],
+            storage_path('logs/recurring-expenses-cron.log')
+        )
+            ->everyFiveMinutes()
+            ->withoutOverlapping(5)
+            ->when(fn () => !app(\App\Services\RestoreOperationalGuard::class)->isQuiescingOrQuiesced());
     }
 
     /**

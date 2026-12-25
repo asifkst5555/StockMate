@@ -3,10 +3,13 @@
 namespace App\Repositories;
 
 use App\Mail\MailSender;
+use App\Models\CashCount;
+use App\Models\CashDrawerMovement;
 use App\Models\Customer;
 use App\Models\MailTemplate;
 use App\Models\ManageStock;
 use App\Models\PaymentMethod;
+use App\Models\PosRegisterShift;
 use App\Models\Product;
 use App\Models\Quotation;
 use App\Models\Sale;
@@ -14,6 +17,10 @@ use App\Models\SaleItem;
 use App\Models\SalesPayment;
 use App\Models\SmsSetting;
 use App\Models\SmsTemplate;
+use App\Services\CashDrawer\CashDrawerSettingsService;
+use App\Services\CashDrawer\CashDrawerShiftService;
+use App\Services\CashDrawer\DenominationService;
+use App\Services\Lifecycle\ApprovalWorkflowService;
 use Carbon\Carbon;
 use Exception;
 use Illuminate\Support\Arr;
@@ -21,6 +28,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use Picqer\Barcode\BarcodeGeneratorPNG;
@@ -471,41 +479,672 @@ class SaleRepository extends BaseRepository
         }
 
         if ($input['payment_status'] == Sale::UNPAID) {
+            $existingActiveQuery = SalesPayment::whereSaleId($sale->id)->lockForUpdate();
+            if (Schema::hasColumn('sales_payments', 'entry_type')) {
+                $existingActiveQuery->where(fn ($q) => $q->where('entry_type', 'payment')->orWhereNull('entry_type'));
+            }
+            if (Schema::hasColumn('sales_payments', 'lifecycle_state')) {
+                $existingActiveQuery->where(fn ($q) => $q->whereNotIn('lifecycle_state', ['voided', 'reversed'])->orWhereNull('lifecycle_state'));
+            }
+            $existingActivePayments = $existingActiveQuery->get();
+
+            if ($existingActivePayments->isNotEmpty() && $this->isSaleOrPaymentsInClosedShift($sale, $existingActivePayments)) {
+                throw new UnprocessableEntityHttpException('Payments belonging to a closed or reconciled POS shift cannot be removed or modified.');
+            }
+
+            $actor = Auth::user();
+            $tenantId = (string) ($sale->tenant_id ?? $actor?->tenant_id ?? '');
+            $drawerSettings = app(CashDrawerSettingsService::class)->getResolvedConfig($tenantId);
+            $activeShift = ($tenantId !== '' && $actor && Schema::hasTable('pos_register_shifts'))
+                ? app(CashDrawerShiftService::class)->getCurrentOpenShift($tenantId, (int) $actor->id)
+                : null;
+            if ($activeShift) {
+                $activeShift = PosRegisterShift::withoutGlobalScope('tenant')
+                    ->whereKey($activeShift->id)
+                    ->lockForUpdate()
+                    ->first();
+            }
+
+            foreach ($existingActivePayments as $removedPayment) {
+                $this->reverseOpenShiftCashMovementForPayment($sale, $removedPayment, $activeShift, $actor, $drawerSettings);
+            }
+
             $input['paid_amount'] = null;
+            $input['received_amount'] = 0;
             $input['payment_type'] = null;
             SalesPayment::whereSaleId($sale->id)->delete();
         } else {
-            $paymentDetails = $input['payment_details'] ?? [];
-            $totalAmount = collect($paymentDetails)->sum(function ($detail) {
-                return floatval($detail['amount'] ?? 0);
-            });
-            if (!empty($paymentDetails) && is_array($paymentDetails)) {
-                foreach ($paymentDetails as $paymentDetail) {
-                    if ($paymentDetail['amount'] > 0 && PaymentMethod::whereId($paymentDetail['payment_type']['value'])->exists()) {
-                        SalesPayment::create([
-                            'sale_id' => $sale->id,
-                            'reference' => $paymentDetail['reference'] ?? null,
-                            'payment_date' => $paymentDetail['date'] ?? Carbon::now(),
-                            'amount' => (float) $paymentDetail['amount'] ?? 0,
-                            'received_amount' => (float) $input['grand_total'] ?? 0,
-                            'payment_type' => (int) $paymentDetail['payment_type']['value'] ?? null,
-                        ]);
-                    }
-                }
-            }
-            $input['paid_amount'] = $totalAmount;
-            $input['payment_type'] = SalesPayment::whereSaleId($sale->id)->latest()->first()->payment_type ?? null;
-            if (round($totalAmount, 2) >= round($input['grand_total'], 2)) {
-                $input['payment_status'] = Sale::PAID;
-            } else {
-                $input['payment_status'] = Sale::PARTIAL_PAID;
-            }
+            $paymentSummary = $this->applySalePaymentDetails($sale, $input, false);
+            $input['paid_amount'] = $paymentSummary['paid_amount'];
+            $input['received_amount'] = $paymentSummary['received_amount'];
+            $input['payment_type'] = $paymentSummary['payment_type'];
+            $input['payment_status'] = $paymentSummary['payment_status'];
         }
 
         $input['reference_code'] = getSettingValue('sale_code') . '_111' . $sale->id;
         $sale->update($input);
 
         return $sale;
+    }
+
+    /**
+     * Persist single or multi-payment details safely with cash over-tendering, change separation,
+     * tenant PaymentMethod validation, optional checkout denomination counts, and ledger recording.
+     */
+    private function applySalePaymentDetails(Sale $sale, array $input, bool $isUpdate): array
+    {
+        $paymentDetails = is_array($input['payment_details'] ?? null) ? $input['payment_details'] : [];
+        $grandTotalMinor = DenominationService::toMinor($input['grand_total'] ?? 0);
+
+        $actor = Auth::user();
+        $tenantId = (string) ($sale->tenant_id ?? $actor?->tenant_id ?? '');
+        $drawerSettings = app(CashDrawerSettingsService::class)->getResolvedConfig($tenantId);
+        $activeShift = null;
+        if ($tenantId !== '' && $actor && Schema::hasTable('pos_register_shifts')) {
+            $candidateShift = app(CashDrawerShiftService::class)->getCurrentOpenShift($tenantId, (int) $actor->id);
+            if ($candidateShift) {
+                $activeShift = PosRegisterShift::withoutGlobalScope('tenant')
+                    ->whereKey($candidateShift->id)
+                    ->lockForUpdate()
+                    ->first();
+            }
+        }
+
+        $existingActivePayments = collect();
+        if ($isUpdate) {
+            $existingQuery = SalesPayment::where('sale_id', $sale->id)->lockForUpdate();
+            if (Schema::hasColumn('sales_payments', 'entry_type')) {
+                $existingQuery->where(fn ($q) => $q->where('entry_type', 'payment')->orWhereNull('entry_type'));
+            }
+            if (Schema::hasColumn('sales_payments', 'lifecycle_state')) {
+                $existingQuery->where(fn ($q) => $q->whereNotIn('lifecycle_state', ['voided', 'reversed'])->orWhereNull('lifecycle_state'));
+            }
+            $existingActivePayments = $existingQuery->orderBy('id')->get();
+        }
+
+        $normalizedRows = [];
+        $nonCashMinor = 0;
+
+        foreach ($paymentDetails as $detail) {
+            if (! is_array($detail)) {
+                continue;
+            }
+            $methodId = is_array($detail['payment_type'] ?? null)
+                ? ($detail['payment_type']['value'] ?? null)
+                : ($detail['payment_type'] ?? null);
+            $rawAmount = (float) ($detail['amount'] ?? 0);
+            $rawTendered = isset($detail['tendered_amount'])
+                ? (float) $detail['tendered_amount']
+                : (isset($detail['received_amount']) ? (float) $detail['received_amount'] : $rawAmount);
+            $hasExplicitTendered = isset($detail['tendered_amount']) || isset($detail['received_amount']);
+
+            if ($rawAmount < 0 || $rawTendered < 0) {
+                throw new UnprocessableEntityHttpException('Payment amounts cannot be negative.');
+            }
+            if ($rawAmount == 0.0 && $rawTendered == 0.0) {
+                continue;
+            }
+
+            $paymentMethodQuery = PaymentMethod::query()->whereKey((int) $methodId);
+            if ($tenantId !== '' && Schema::hasColumn('payment_methods', 'tenant_id')) {
+                $paymentMethodQuery->withoutGlobalScope('tenant')->where('tenant_id', $tenantId);
+            }
+            $paymentMethod = $methodId ? $paymentMethodQuery->first() : null;
+            if (! $paymentMethod) {
+                throw new UnprocessableEntityHttpException('Selected payment method is invalid for this store.');
+            }
+
+            $isCash = $paymentMethod->isCashMethod();
+            if (! $isCash) {
+                if ($hasExplicitTendered && DenominationService::toMinor($rawTendered) > DenominationService::toMinor($rawAmount)) {
+                    throw new UnprocessableEntityHttpException('Only cash payment rows may exceed their applied amount for change.');
+                }
+                $nonCashMinor += DenominationService::toMinor($rawAmount);
+            }
+
+            $normalizedRows[] = [
+                'id' => ! empty($detail['id']) ? (int) $detail['id'] : null,
+                'reference' => $detail['reference'] ?? null,
+                'date' => $detail['date'] ?? Carbon::now(),
+                'payment_method' => $paymentMethod,
+                'is_cash' => $isCash,
+                'amount_minor' => DenominationService::toMinor($rawAmount),
+                'tendered_minor' => DenominationService::toMinor($rawTendered),
+                'has_explicit_tendered' => $hasExplicitTendered,
+            ];
+        }
+
+        if ($nonCashMinor > $grandTotalMinor) {
+            throw new UnprocessableEntityHttpException('Non-cash payment amounts cannot exceed the invoice total.');
+        }
+
+        // Allocate non-cash payments first so any excess on cash rows computes exact change_amount
+        $remainingMinor = $grandTotalMinor;
+        $allocatedNonCash = [];
+        $allocatedCash = [];
+
+        foreach ($normalizedRows as $idx => $row) {
+            if (! $row['is_cash']) {
+                if ($remainingMinor <= 0) {
+                    throw new UnprocessableEntityHttpException('Payment row is unnecessary because the invoice total is already covered.');
+                }
+                $appliedMinor = min($row['amount_minor'], $remainingMinor);
+                $remainingMinor -= $appliedMinor;
+                $allocatedNonCash[$idx] = array_merge($row, [
+                    'applied_minor' => $appliedMinor,
+                    'final_tendered_minor' => $appliedMinor,
+                    'change_minor' => 0,
+                ]);
+            }
+        }
+
+        $totalCashAppliedMinor = 0;
+        $totalCashTenderedMinor = 0;
+        $totalCashChangeMinor = 0;
+
+        foreach ($normalizedRows as $idx => $row) {
+            if ($row['is_cash']) {
+                if ($remainingMinor <= 0) {
+                    throw new UnprocessableEntityHttpException('Cash payment row is unnecessary because the invoice total is already covered by other payment methods.');
+                }
+
+                $tenderedMinor = max($row['tendered_minor'], $row['amount_minor']);
+                $desiredApplied = $row['has_explicit_tendered'] ? $row['amount_minor'] : $tenderedMinor;
+                $appliedMinor = min($desiredApplied, $remainingMinor);
+                $changeMinor = max(0, $tenderedMinor - $appliedMinor);
+
+                if ($changeMinor > 0 && $appliedMinor < $remainingMinor) {
+                    throw new UnprocessableEntityHttpException('Cash payment cannot return change while leaving an unpaid balance.');
+                }
+
+                if ($drawerSettings['enabled'] && ! $drawerSettings['allow_over_tender_change'] && $changeMinor > 0) {
+                    throw new UnprocessableEntityHttpException('Cash over-tendering is disabled by store Cash Drawer settings.');
+                }
+
+                $remainingMinor -= $appliedMinor;
+                $totalCashAppliedMinor += $appliedMinor;
+                $totalCashTenderedMinor += $tenderedMinor;
+                $totalCashChangeMinor += $changeMinor;
+
+                $allocatedCash[$idx] = array_merge($row, [
+                    'applied_minor' => $appliedMinor,
+                    'final_tendered_minor' => $tenderedMinor,
+                    'change_minor' => $changeMinor,
+                ]);
+            }
+        }
+
+        $allocatedRows = $allocatedNonCash + $allocatedCash;
+        ksort($allocatedRows);
+        $allocatedRows = array_values($allocatedRows);
+
+        $totalAppliedMinor = 0;
+        $totalTenderedMinor = 0;
+        foreach ($allocatedRows as $row) {
+            $totalAppliedMinor += $row['applied_minor'];
+            $totalTenderedMinor += $row['final_tendered_minor'];
+        }
+
+        $requestedPaymentStatus = (int) ($input['payment_status'] ?? Sale::PAID);
+        if ($requestedPaymentStatus === Sale::PAID && $totalAppliedMinor < $grandTotalMinor) {
+            throw new UnprocessableEntityHttpException('Total applied payment amount is less than the grand total for a PAID sale.');
+        }
+        if ($isUpdate && $requestedPaymentStatus !== Sale::UNPAID && $grandTotalMinor > 0 && empty($allocatedRows)) {
+            throw new UnprocessableEntityHttpException('Payment details are required when payment status is not unpaid.');
+        }
+
+        // Preserve existing payment IDs when an update submits identical payment rows without explicit IDs
+        if (
+            $isUpdate
+            && $existingActivePayments->isNotEmpty()
+            && count($allocatedRows) === $existingActivePayments->count()
+            && collect($allocatedRows)->every(fn ($r) => empty($r['id']))
+        ) {
+            $allMatch = true;
+            foreach ($allocatedRows as $idx => $row) {
+                /** @var SalesPayment $ex */
+                $ex = $existingActivePayments->get($idx);
+                $exApplied = DenominationService::toMinor($ex->amount ?? 0);
+                $exTendered = DenominationService::toMinor($ex->tendered_amount ?? $ex->received_amount ?? $ex->amount ?? 0);
+                $exChange = DenominationService::toMinor($ex->change_amount ?? 0);
+                if (
+                    (int) $ex->payment_type !== (int) $row['payment_method']->id
+                    || $exApplied !== $row['applied_minor']
+                    || $exTendered !== $row['final_tendered_minor']
+                    || $exChange !== $row['change_minor']
+                ) {
+                    $allMatch = false;
+                    break;
+                }
+            }
+            if ($allMatch) {
+                foreach ($allocatedRows as $idx => &$rowRef) {
+                    $rowRef['id'] = (int) $existingActivePayments->get($idx)->id;
+                }
+                unset($rowRef);
+            }
+        }
+
+        // Closed-shift and closed-register protection for legacy sale edit routes
+        if ($isUpdate) {
+            $this->assertSalePaymentsNotLockedByClosedShift($sale, $existingActivePayments, $allocatedRows, $grandTotalMinor);
+        }
+
+        // Enforce optional/required checkout denomination breakdown when Cash Drawer setting is enabled
+        $tenderedDenoms = is_array($input['tendered_denominations'] ?? ($input['denomination_breakdown'] ?? null))
+            ? ($input['tendered_denominations'] ?? $input['denomination_breakdown'])
+            : [];
+        $changeDenoms = is_array($input['change_denominations'] ?? null) ? $input['change_denominations'] : [];
+
+        $tenderedCashCountId = null;
+        if (($totalCashAppliedMinor > 0 || $totalCashTenderedMinor > 0) && $drawerSettings['enabled']) {
+            if (! $isUpdate && $drawerSettings['require_checkout_denominations'] && empty($tenderedDenoms)) {
+                throw new UnprocessableEntityHttpException('Denomination breakdown is required for cash checkout under store Cash Drawer settings.');
+            }
+            if ($drawerSettings['denomination_tracking'] && ! empty($tenderedDenoms) && $tenantId !== '' && $actor) {
+                $denomService = app(DenominationService::class);
+                $count = $denomService->recordCashCount(
+                    $tenantId,
+                    $activeShift?->id,
+                    (int) $actor->id,
+                    CashCount::CONTEXT_CHECKOUT_TENDERED,
+                    $tenderedDenoms,
+                    $activeShift?->currency_id,
+                    'sale',
+                    $sale->id
+                );
+                if ($count->total_minor !== $totalCashTenderedMinor) {
+                    throw new UnprocessableEntityHttpException('Checkout denomination total does not match cash tendered amount.');
+                }
+                $tenderedCashCountId = $count->id;
+            }
+            if ($drawerSettings['denomination_tracking'] && ! empty($changeDenoms) && $tenantId !== '' && $actor) {
+                $changeCount = app(DenominationService::class)->recordCashCount(
+                    $tenantId,
+                    $activeShift?->id,
+                    (int) $actor->id,
+                    CashCount::CONTEXT_CHECKOUT_CHANGE,
+                    $changeDenoms,
+                    $activeShift?->currency_id,
+                    'sale',
+                    $sale->id
+                );
+                if ($changeCount->total_minor !== $totalCashChangeMinor) {
+                    throw new UnprocessableEntityHttpException('Change denomination total does not match change returned amount.');
+                }
+            }
+        }
+
+        $persistedIds = [];
+        $persistedCashPayments = [];
+
+        foreach ($allocatedRows as $row) {
+            $appliedAmount = DenominationService::fromMinor($row['applied_minor']);
+            $tenderedAmount = DenominationService::fromMinor($row['final_tendered_minor']);
+            $changeAmount = DenominationService::fromMinor($row['change_minor']);
+
+            $payload = [
+                'reference' => $row['reference'],
+                'payment_date' => $row['date'],
+                'amount' => $appliedAmount,
+                'received_amount' => $tenderedAmount,
+                'payment_type' => $row['payment_method']->id,
+            ];
+            if (Schema::hasColumn('sales_payments', 'tendered_amount')) {
+                $payload['tendered_amount'] = $tenderedAmount;
+            }
+            if (Schema::hasColumn('sales_payments', 'change_amount')) {
+                $payload['change_amount'] = $changeAmount;
+            }
+
+            if ($isUpdate && ! empty($row['id'])) {
+                $existingPayment = $sale->payments()->whereKey($row['id'])->first();
+                if (! $existingPayment) {
+                    throw new \Symfony\Component\HttpKernel\Exception\NotFoundHttpException('Sales payment not found.');
+                }
+                if (
+                    ($existingPayment->entry_type ?? 'payment') === 'reversal'
+                    || in_array((string) ($existingPayment->lifecycle_state ?? 'posted'), ['voided', 'reversed'], true)
+                ) {
+                    throw new UnprocessableEntityHttpException('Reversed or reversal payment entries cannot be edited.');
+                }
+
+                $oldMethod = $existingPayment->payment_type
+                    ? PaymentMethod::withoutGlobalScope('tenant')->whereKey((int) $existingPayment->payment_type)->first()
+                    : null;
+                $oldIsCash = $oldMethod ? $oldMethod->isCashMethod() : ((int) $existingPayment->payment_type === Sale::CASH);
+                $oldAppliedMinor = DenominationService::toMinor($existingPayment->amount ?? 0);
+
+                $targetShift = $this->resolveOpenPaymentShift($existingPayment, $activeShift);
+                $belongsToTargetShift = false;
+                $loggedCashMinor = 0;
+
+                if ($targetShift && Schema::hasTable('cash_drawer_movements')) {
+                    $loggedCashMinor = $this->sumLoggedCashMinorForPayment($targetShift->id, $existingPayment->id);
+                    $paymentTs = $existingPayment->created_at ?? $sale->created_at;
+                    $belongsToTargetShift = ($existingPayment->shift_id !== null && (int) $existingPayment->shift_id === (int) $targetShift->id)
+                        || ($existingPayment->shift_id === null
+                            && (int) $sale->user_id === (int) $targetShift->assigned_cashier_id
+                            && $paymentTs !== null
+                            && $targetShift->opened_at !== null
+                            && $paymentTs >= $targetShift->opened_at);
+
+                    if (
+                        $belongsToTargetShift
+                        && $existingPayment->shift_id === null
+                        && $row['is_cash']
+                        && Schema::hasColumn('sales_payments', 'shift_id')
+                    ) {
+                        $payload['shift_id'] = $targetShift->id;
+                    }
+                }
+
+                $existingPayment->update($payload);
+                $persistedIds[] = $existingPayment->id;
+
+                if (
+                    $targetShift
+                    && $actor
+                    && $drawerSettings['enabled']
+                    && Schema::hasTable('cash_drawer_movements')
+                ) {
+                    $baselineMinor = $belongsToTargetShift
+                        ? $loggedCashMinor
+                        : ($oldIsCash ? $oldAppliedMinor : 0);
+                    $targetCashMinor = $row['is_cash'] ? $row['applied_minor'] : 0;
+                    $deltaMinor = $targetCashMinor - $baselineMinor;
+
+                    if ($deltaMinor > 0) {
+                        app(CashDrawerShiftService::class)->recordMovement(
+                            $targetShift,
+                            $actor,
+                            CashDrawerMovement::TYPE_SALE_CASH,
+                            CashDrawerMovement::DIRECTION_IN,
+                            DenominationService::fromMinor($deltaMinor),
+                            [
+                                'tendered_amount' => $tenderedAmount,
+                                'change_amount' => $changeAmount,
+                                'cash_count_id' => $tenderedCashCountId,
+                                'reference_type' => 'sales_payment',
+                                'reference_id' => $existingPayment->id,
+                                'reason' => 'Sale #' . ($sale->reference_code ?: $sale->id) . ' payment #' . $existingPayment->id . ' cash increase',
+                            ]
+                        );
+                    } elseif ($deltaMinor < 0) {
+                        app(CashDrawerShiftService::class)->recordMovement(
+                            $targetShift,
+                            $actor,
+                            CashDrawerMovement::TYPE_PAYMENT_REVERSAL,
+                            CashDrawerMovement::DIRECTION_OUT,
+                            DenominationService::fromMinor(abs($deltaMinor)),
+                            [
+                                'reference_type' => 'sales_payment',
+                                'reference_id' => $existingPayment->id,
+                                'reason' => 'Sale #' . ($sale->reference_code ?: $sale->id) . ' payment #' . $existingPayment->id . ' cash reversal/reduction',
+                            ]
+                        );
+                    }
+                }
+            } else {
+                if ($activeShift && Schema::hasColumn('sales_payments', 'shift_id')) {
+                    $payload['shift_id'] = $activeShift->id;
+                }
+                $created = SalesPayment::create(array_merge($payload, ['sale_id' => $sale->id]));
+                $persistedIds[] = $created->id;
+                if ($row['is_cash'] && $row['applied_minor'] > 0) {
+                    $persistedCashPayments[] = [
+                        'payment' => $created,
+                        'applied_minor' => $row['applied_minor'],
+                        'tendered_minor' => $row['final_tendered_minor'],
+                        'change_minor' => $row['change_minor'],
+                    ];
+                }
+            }
+        }
+
+        if ($isUpdate && ! empty($paymentDetails)) {
+            $removedPayments = $existingActivePayments->filter(
+                fn (SalesPayment $p) => ! in_array((int) $p->id, $persistedIds, true)
+            );
+            foreach ($removedPayments as $removedPayment) {
+                $this->reverseOpenShiftCashMovementForPayment($sale, $removedPayment, $activeShift, $actor, $drawerSettings);
+            }
+            SalesPayment::whereSaleId($sale->id)->whereNotIn('id', $persistedIds)->delete();
+        }
+
+        if (
+            ! empty($persistedCashPayments)
+            && $activeShift
+            && $actor
+            && $drawerSettings['enabled']
+            && Schema::hasTable('cash_drawer_movements')
+        ) {
+            $shiftService = app(CashDrawerShiftService::class);
+            foreach ($persistedCashPayments as $index => $cashRow) {
+                /** @var SalesPayment $cashPayment */
+                $cashPayment = $cashRow['payment'];
+                $shiftService->recordMovement(
+                    $activeShift,
+                    $actor,
+                    CashDrawerMovement::TYPE_SALE_CASH,
+                    CashDrawerMovement::DIRECTION_IN,
+                    DenominationService::fromMinor($cashRow['applied_minor']),
+                    [
+                        'tendered_amount' => DenominationService::fromMinor($cashRow['tendered_minor']),
+                        'change_amount' => DenominationService::fromMinor($cashRow['change_minor']),
+                        'reference_type' => 'sales_payment',
+                        'reference_id' => $cashPayment->id,
+                        'cash_count_id' => $index === 0 ? $tenderedCashCountId : null,
+                        'reason' => $isUpdate
+                            ? 'Sale #' . ($sale->reference_code ?: $sale->id) . ' replacement/added cash payment #' . $cashPayment->id
+                            : 'POS/Sale cash payment #' . $cashPayment->id . ' (Sale #' . $sale->id . ')',
+                    ]
+                );
+            }
+        }
+
+        $latestPaymentType = SalesPayment::whereSaleId($sale->id)->latest('id')->value('payment_type');
+        $paymentStatus = ($totalAppliedMinor > 0 && $totalAppliedMinor >= $grandTotalMinor)
+            ? Sale::PAID
+            : Sale::PARTIAL_PAID;
+
+        return [
+            'paid_amount' => DenominationService::fromMinor($totalAppliedMinor),
+            'received_amount' => DenominationService::fromMinor($totalTenderedMinor),
+            'payment_type' => $latestPaymentType,
+            'payment_status' => $paymentStatus,
+        ];
+    }
+
+    private function isSaleOrPaymentsInClosedShift(Sale $sale, $existingPayments): bool
+    {
+        $tenantId = (string) ($sale->tenant_id ?? '');
+        if (Schema::hasTable('pos_register_shifts')) {
+            foreach ($existingPayments as $payment) {
+                if (Schema::hasColumn('sales_payments', 'shift_id') && ! empty($payment->shift_id)) {
+                    $shift = PosRegisterShift::withoutGlobalScope('tenant')
+                        ->whereKey((int) $payment->shift_id)
+                        ->lockForUpdate()
+                        ->first();
+                    if ($shift && ! $shift->isOpen()) {
+                        return true;
+                    }
+                }
+                if (Schema::hasTable('cash_drawer_movements')) {
+                    $movementShiftIds = CashDrawerMovement::withoutGlobalScope('tenant')
+                        ->where('reference_type', 'sales_payment')
+                        ->where('reference_id', $payment->id)
+                        ->pluck('shift_id')
+                        ->unique()
+                        ->all();
+                    foreach ($movementShiftIds as $mShiftId) {
+                        $mShift = PosRegisterShift::withoutGlobalScope('tenant')
+                            ->whereKey((int) $mShiftId)
+                            ->lockForUpdate()
+                            ->first();
+                        if ($mShift && ! $mShift->isOpen()) {
+                            return true;
+                        }
+                    }
+                }
+            }
+
+            if ($sale->user_id && $sale->created_at) {
+                $coveringClosedShift = PosRegisterShift::withoutGlobalScope('tenant')
+                    ->when($tenantId !== '', fn ($q) => $q->where('tenant_id', $tenantId))
+                    ->where('assigned_cashier_id', (int) $sale->user_id)
+                    ->whereNotNull('closed_at')
+                    ->where('opened_at', '<=', $sale->created_at)
+                    ->where('closed_at', '>=', $sale->created_at)
+                    ->exists();
+                if ($coveringClosedShift) {
+                    return true;
+                }
+            }
+        }
+
+        return app(ApprovalWorkflowService::class)->isSaleInClosedRegister($sale);
+    }
+
+    private function assertSalePaymentsNotLockedByClosedShift(
+        Sale $sale,
+        $existingActivePayments,
+        array $allocatedRows,
+        int $newGrandTotalMinor
+    ): void {
+        if (! $this->isSaleOrPaymentsInClosedShift($sale, $existingActivePayments)) {
+            return;
+        }
+
+        $oldGrandTotalMinor = DenominationService::toMinor($sale->grand_total ?? 0);
+        if ($oldGrandTotalMinor !== $newGrandTotalMinor) {
+            throw new UnprocessableEntityHttpException('Sales belonging to a closed or reconciled POS shift cannot modify payment totals.');
+        }
+
+        if (count($allocatedRows) !== $existingActivePayments->count()) {
+            throw new UnprocessableEntityHttpException('Payments belonging to a closed or reconciled POS shift cannot be modified.');
+        }
+
+        $byId = $existingActivePayments->keyBy('id');
+        foreach ($allocatedRows as $row) {
+            if (empty($row['id']) || ! $byId->has((int) $row['id'])) {
+                throw new UnprocessableEntityHttpException('Payments belonging to a closed or reconciled POS shift cannot be modified.');
+            }
+            /** @var SalesPayment $ex */
+            $ex = $byId->get((int) $row['id']);
+            if (
+                (int) $ex->payment_type !== (int) $row['payment_method']->id
+                || DenominationService::toMinor($ex->amount ?? 0) !== $row['applied_minor']
+                || DenominationService::toMinor($ex->tendered_amount ?? $ex->received_amount ?? $ex->amount ?? 0) !== $row['final_tendered_minor']
+                || DenominationService::toMinor($ex->change_amount ?? 0) !== $row['change_minor']
+            ) {
+                throw new UnprocessableEntityHttpException('Payments belonging to a closed or reconciled POS shift cannot be modified.');
+            }
+        }
+    }
+
+    private function resolveOpenPaymentShift(SalesPayment $payment, ?PosRegisterShift $activeShift): ?PosRegisterShift
+    {
+        if (Schema::hasTable('pos_register_shifts')) {
+            if (Schema::hasColumn('sales_payments', 'shift_id') && ! empty($payment->shift_id)) {
+                $shift = PosRegisterShift::withoutGlobalScope('tenant')
+                    ->whereKey((int) $payment->shift_id)
+                    ->lockForUpdate()
+                    ->first();
+
+                return ($shift && $shift->isOpen()) ? $shift : null;
+            }
+            if (Schema::hasTable('cash_drawer_movements')) {
+                $mShiftId = CashDrawerMovement::withoutGlobalScope('tenant')
+                    ->where('reference_type', 'sales_payment')
+                    ->where('reference_id', $payment->id)
+                    ->value('shift_id');
+                if ($mShiftId) {
+                    $shift = PosRegisterShift::withoutGlobalScope('tenant')
+                        ->whereKey((int) $mShiftId)
+                        ->lockForUpdate()
+                        ->first();
+
+                    return ($shift && $shift->isOpen()) ? $shift : null;
+                }
+            }
+        }
+
+        return $activeShift;
+    }
+
+    private function sumLoggedCashMinorForPayment(int $shiftId, int $paymentId): int
+    {
+        $movements = CashDrawerMovement::withoutGlobalScope('tenant')
+            ->where('shift_id', $shiftId)
+            ->where('reference_type', 'sales_payment')
+            ->where('reference_id', $paymentId)
+            ->whereIn('movement_type', [
+                CashDrawerMovement::TYPE_SALE_CASH,
+                CashDrawerMovement::TYPE_PAYMENT_REVERSAL,
+                CashDrawerMovement::TYPE_RECONCILIATION_ADJUSTMENT,
+            ])
+            ->get();
+
+        $net = 0;
+        foreach ($movements as $m) {
+            $net += $m->direction === CashDrawerMovement::DIRECTION_IN
+                ? (int) $m->amount_minor
+                : -(int) $m->amount_minor;
+        }
+
+        return $net;
+    }
+
+    private function reverseOpenShiftCashMovementForPayment(
+        Sale $sale,
+        SalesPayment $payment,
+        ?PosRegisterShift $activeShift,
+        $actor,
+        array $drawerSettings
+    ): void {
+        if (! $actor || ! ($drawerSettings['enabled'] ?? false) || ! Schema::hasTable('cash_drawer_movements')) {
+            return;
+        }
+
+        $targetShift = $this->resolveOpenPaymentShift($payment, $activeShift);
+        if (! $targetShift) {
+            return;
+        }
+
+        $loggedCashMinor = $this->sumLoggedCashMinorForPayment($targetShift->id, $payment->id);
+        $oldMethod = $payment->payment_type
+            ? PaymentMethod::withoutGlobalScope('tenant')->whereKey((int) $payment->payment_type)->first()
+            : null;
+        $oldIsCash = $oldMethod ? $oldMethod->isCashMethod() : ((int) $payment->payment_type === Sale::CASH);
+
+        $paymentTs = $payment->created_at ?? $sale->created_at;
+        $belongsToTargetShift = ($payment->shift_id !== null && (int) $payment->shift_id === (int) $targetShift->id)
+            || $loggedCashMinor > 0
+            || ($payment->shift_id === null
+                && (int) $sale->user_id === (int) $targetShift->assigned_cashier_id
+                && $paymentTs !== null
+                && $targetShift->opened_at !== null
+                && $paymentTs >= $targetShift->opened_at);
+
+        $reverseMinor = $belongsToTargetShift
+            ? max(0, $loggedCashMinor)
+            : ($oldIsCash ? DenominationService::toMinor($payment->amount ?? 0) : 0);
+
+        if ($reverseMinor > 0) {
+            app(CashDrawerShiftService::class)->recordMovement(
+                $targetShift,
+                $actor,
+                CashDrawerMovement::TYPE_PAYMENT_REVERSAL,
+                CashDrawerMovement::DIRECTION_OUT,
+                DenominationService::fromMinor($reverseMinor),
+                [
+                    'reference_type' => 'sales_payment',
+                    'reference_id' => $payment->id,
+                    'reason' => 'Sale #' . ($sale->reference_code ?: $sale->id) . ' payment edit reversal (removed/replaced payment #' . $payment->id . ')',
+                ]
+            );
+        }
     }
 
     /**
@@ -764,52 +1403,46 @@ class SaleRepository extends BaseRepository
         $saleExistGrandTotal = $sale->grand_total;
 
         if ($input['payment_status'] == Sale::UNPAID) {
+            $existingActiveQuery = SalesPayment::whereSaleId($sale->id)->lockForUpdate();
+            if (Schema::hasColumn('sales_payments', 'entry_type')) {
+                $existingActiveQuery->where(fn ($q) => $q->where('entry_type', 'payment')->orWhereNull('entry_type'));
+            }
+            if (Schema::hasColumn('sales_payments', 'lifecycle_state')) {
+                $existingActiveQuery->where(fn ($q) => $q->whereNotIn('lifecycle_state', ['voided', 'reversed'])->orWhereNull('lifecycle_state'));
+            }
+            $existingActivePayments = $existingActiveQuery->get();
+
+            if ($existingActivePayments->isNotEmpty() && $this->isSaleOrPaymentsInClosedShift($sale, $existingActivePayments)) {
+                throw new UnprocessableEntityHttpException('Payments belonging to a closed or reconciled POS shift cannot be removed or modified.');
+            }
+
+            $actor = Auth::user();
+            $tenantId = (string) ($sale->tenant_id ?? $actor?->tenant_id ?? '');
+            $drawerSettings = app(CashDrawerSettingsService::class)->getResolvedConfig($tenantId);
+            $activeShift = ($tenantId !== '' && $actor && Schema::hasTable('pos_register_shifts'))
+                ? app(CashDrawerShiftService::class)->getCurrentOpenShift($tenantId, (int) $actor->id)
+                : null;
+            if ($activeShift) {
+                $activeShift = PosRegisterShift::withoutGlobalScope('tenant')
+                    ->whereKey($activeShift->id)
+                    ->lockForUpdate()
+                    ->first();
+            }
+
+            foreach ($existingActivePayments as $removedPayment) {
+                $this->reverseOpenShiftCashMovementForPayment($sale, $removedPayment, $activeShift, $actor, $drawerSettings);
+            }
+
             $input['paid_amount'] = null;
+            $input['received_amount'] = 0;
             $input['payment_type'] = null;
             SalesPayment::whereSaleId($sale->id)->delete();
         } else {
-            $paymentDetails = $input['payment_details'] ?? [];
-            $totalAmount = collect($paymentDetails)->sum(function ($detail) {
-                return $detail['amount'] ?? 0;
-            });
-            if (!empty($paymentDetails) && is_array($paymentDetails)) {
-                $newPaymentIds = [];
-                foreach ($paymentDetails as $paymentDetail) {
-                    if (isset($paymentDetail['id']) && !empty($paymentDetail['id'])) {
-                        // SEC-A2: Resolve SalesPayment strictly through parent Sale (never reassign foreign payments)
-                        $existingPayment = $sale->payments()->whereKey($paymentDetail['id'])->first();
-                        if (! $existingPayment) {
-                            throw new \Symfony\Component\HttpKernel\Exception\NotFoundHttpException('Sales payment not found.');
-                        }
-                        $existingPayment->update([
-                            'reference' => $paymentDetail['reference'] ?? null,
-                            'payment_date' => $paymentDetail['date'] ?? Carbon::now(),
-                            'amount' => $paymentDetail['amount'] ?? 0,
-                            'received_amount' => $input['grand_total'] ?? 0,
-                            'payment_type' => $paymentDetail['payment_type']['value'] ?? null,
-                        ]);
-                        $newPaymentIds[] = $existingPayment->id;
-                    } else {
-                        $payment = SalesPayment::create([
-                            'sale_id' => $sale->id,
-                            'reference' => $paymentDetail['reference'] ?? null,
-                            'payment_date' => $paymentDetail['date'] ?? Carbon::now(),
-                            'amount' => $paymentDetail['amount'] ?? 0,
-                            'received_amount' => $input['grand_total'] ?? 0,
-                            'payment_type' => $paymentDetail['payment_type']['value'] ?? null,
-                        ]);
-                        $newPaymentIds[] = $payment->id;
-                    }
-                }
-                SalesPayment::whereSaleId($sale->id)->whereNotIn('id', $newPaymentIds)->delete();
-            }
-            $input['paid_amount'] = $totalAmount;
-            $input['payment_type'] = SalesPayment::whereSaleId($sale->id)->latest()->first()->payment_type ?? null;
-            if (round($totalAmount, 2) >= round($input['grand_total'], 2)) {
-                $input['payment_status'] = Sale::PAID;
-            } else {
-                $input['payment_status'] = Sale::PARTIAL_PAID;
-            }
+            $paymentSummary = $this->applySalePaymentDetails($sale, $input, true);
+            $input['paid_amount'] = $paymentSummary['paid_amount'];
+            $input['received_amount'] = $paymentSummary['received_amount'];
+            $input['payment_type'] = $paymentSummary['payment_type'];
+            $input['payment_status'] = $paymentSummary['payment_status'];
         }
 
         $saleInputArray = Arr::only($input, [

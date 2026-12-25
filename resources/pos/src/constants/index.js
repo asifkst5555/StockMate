@@ -137,6 +137,14 @@ export const apiBaseURL = {
     PURCHASE_RETURN_EDIT: "purchase-return-edit",
     TAXES: "taxes",
     POS_SETTINGS: "pos-settings",
+    DENOMINATIONS: "denominations",
+    POS_TERMINALS: "pos-terminals",
+    CASH_DRAWER_DEVICE_SETTINGS: "cash-drawer/device-settings",
+    POS_SHIFTS: "pos-shifts",
+    CASH_DRAWER_EVENTS: "cash-drawer/events",
+    CASH_DRAWER_REPORTS: "cash-drawer/reports",
+    PAYMENT_REPORT: "payment-report",
+    PAYMENT_REPORT_EXCEL: "payment-report-excel",
     FRONT_CMS: "front-cms",
     DUAL_SCREEN_SETTINGS: "dual-screen-settings",
     DUAL_SCREEN_SETTINGS_UPDATE: "dual-screen-settings/update",
@@ -897,6 +905,10 @@ export const Permissions = {
     MANAGE_STOCK_ADJUSTMENTS: "manage_stock_adjustments",
     APPROVE_SENSITIVE_OPERATIONS: "approve_sensitive_operations",
     VIEW_LIFECYCLE_AUDIT: "view_lifecycle_audit",
+    OPEN_CASH_DRAWER_MANUAL: "open_cash_drawer_manual",
+    RECORD_CASH_DRAWER_IN_OUT: "record_cash_drawer_in_out",
+    VIEW_ALL_POS_SHIFTS: "view_all_pos_shifts",
+    APPROVE_SHIFT_RECONCILIATION: "approve_shift_reconciliation",
 };
 
 //POS Screen Constants

@@ -92,6 +92,8 @@ class SaleReturn extends BaseModel implements HasMedia, JsonResourceful
         'grand_total',
         'paid_amount',
         'payment_type',
+        'refund_payment_method_id',
+        'shift_id',
         'payment_status',
         'note',
         'status',
@@ -178,6 +180,8 @@ class SaleReturn extends BaseModel implements HasMedia, JsonResourceful
             'grand_total' => $this->grand_total,
             'paid_amount' => $this->paid_amount,
             'payment_type' => $this->payment_type,
+            'refund_payment_method_id' => $this->refund_payment_method_id ?? null,
+            'shift_id' => $this->shift_id ?? null,
             'payment_status' => $this->payment_status,
             'note' => $this->note,
             'status' => $this->status,
@@ -227,5 +231,21 @@ class SaleReturn extends BaseModel implements HasMedia, JsonResourceful
         return $builder->whereHas('sale', function ($query) use ($userId) {
             $query->where('user_id', $userId);
         });
+    }
+
+    public function shift(): BelongsTo
+    {
+        return $this->belongsTo(PosRegisterShift::class, 'shift_id', 'id');
+    }
+
+    public function refundPaymentMethod(): BelongsTo
+    {
+        return $this->belongsTo(PaymentMethod::class, 'refund_payment_method_id', 'id');
+    }
+
+    public function cashDrawerMovements(): HasMany
+    {
+        return $this->hasMany(CashDrawerMovement::class, 'reference_id', 'id')
+            ->where('reference_type', 'sale_return');
     }
 }

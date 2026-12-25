@@ -167,7 +167,7 @@ const ReportsSecondaryNav = () => {
                         <span className="sm-badge-text">Warehouse</span>
                     </div>
 
-                    <div className="sm-warehouse-select-wrap" style={{ minWidth: "180px" }}>
+                    <div className="sm-warehouse-select-wrap" style={{ minWidth: "155px" }}>
                         <ThemedSelect
                             inputId="sm-report-warehouse-select"
                             size="sm"

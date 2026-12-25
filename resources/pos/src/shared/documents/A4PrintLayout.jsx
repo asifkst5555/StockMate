@@ -18,6 +18,8 @@ const A4PrintLayout = ({ documentData = {}, currencySymbol = "৳" }) => {
         items = [],
         summary = {},
         payment = {},
+        cashier = null,
+        register = null,
         notes = "",
         terms = "",
         filters = [],
@@ -101,6 +103,8 @@ const A4PrintLayout = ({ documentData = {}, currencySymbol = "৳" }) => {
                         </div>
                     )}
                     {date && <div style={{ fontSize: "12px", color: "#475569" }}>Date: {date}</div>}
+                    {cashier && <div style={{ fontSize: "11.5px", color: "#475569" }}>Cashier: {cashier}</div>}
+                    {register && <div style={{ fontSize: "11.5px", color: "#475569" }}>Register: {register}</div>}
                     {status && (
                         <span
                             style={{
@@ -294,14 +298,48 @@ const A4PrintLayout = ({ documentData = {}, currencySymbol = "৳" }) => {
                         </div>
                         {payment?.paid !== undefined && (
                             <div style={{ display: "flex", justifyContent: "space-between", padding: "2px 0" }}>
-                                <span>Paid ({payment.method || "Cash"})</span>
+                                <span>Paid ({payment.method_summary || payment.method || "Cash"})</span>
                                 <span>{formatMoney(payment.paid, currencySymbol)}</span>
+                            </div>
+                        )}
+                        {Number(payment?.tendered || 0) > 0 && (
+                            <div style={{ display: "flex", justifyContent: "space-between", padding: "2px 0" }}>
+                                <span>Cash Received</span>
+                                <span>{formatMoney(payment.tendered, currencySymbol)}</span>
+                            </div>
+                        )}
+                        {Number(payment?.change || 0) > 0 && (
+                            <div style={{ display: "flex", justifyContent: "space-between", padding: "2px 0" }}>
+                                <span>Change Returned</span>
+                                <span>{formatMoney(payment.change, currencySymbol)}</span>
                             </div>
                         )}
                         {payment?.due !== undefined && Number(payment.due) > 0 && (
                             <div style={{ display: "flex", justifyContent: "space-between", padding: "2px 0", fontWeight: 700, color: "#DC2626" }}>
                                 <span>Due</span>
                                 <span>{formatMoney(payment.due, currencySymbol)}</span>
+                            </div>
+                        )}
+                        {Array.isArray(payment?.allocations) && payment.allocations.length > 1 && (
+                            <div style={{ marginTop: "6px", paddingTop: "6px", borderTop: "1px dashed #CBD5E1", fontSize: "11px" }}>
+                                <div style={{ fontWeight: 700, marginBottom: "2px" }}>Payment Split</div>
+                                {payment.allocations.map((alloc, aIdx) => (
+                                    <div key={aIdx} style={{ display: "flex", justifyContent: "space-between" }}>
+                                        <span>{alloc.method}</span>
+                                        <span>{formatMoney(alloc.applied ?? alloc.amount ?? 0, currencySymbol)}</span>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                        {Array.isArray(payment?.denominations) && payment.denominations.length > 0 && (
+                            <div style={{ marginTop: "6px", paddingTop: "6px", borderTop: "1px dashed #CBD5E1", fontSize: "11px" }}>
+                                <div style={{ fontWeight: 700, marginBottom: "2px" }}>Cash Denominations</div>
+                                {(payment.denominations[0]?.items || []).map((di, dIdx) => (
+                                    <div key={dIdx} style={{ display: "flex", justifyContent: "space-between" }}>
+                                        <span>{di.display_label || di.label} x {di.quantity}</span>
+                                        <span>{formatMoney(di.subtotal, currencySymbol)}</span>
+                                    </div>
+                                ))}
                             </div>
                         )}
                     </div>

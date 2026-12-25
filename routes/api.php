@@ -21,6 +21,7 @@ use App\Http\Controllers\PaypalPaymentController;
 use App\Http\Controllers\PaymentWebhookController;
 use App\Http\Controllers\StripePaymentController;
 use App\Http\Controllers\API\ExpenseAPIController;
+use App\Http\Controllers\API\RecurringExpenseAPIController;
 use App\Http\Controllers\API\PaymentMethodAPIController;
 use App\Http\Controllers\API\PermissionController;
 use App\Http\Controllers\API\ProductAPIController;
@@ -36,6 +37,10 @@ use App\Http\Controllers\RazorpayPaymentController;
 use App\Http\Controllers\API\DashboardAPIController;
 use App\Http\Controllers\API\DashboardPreferenceController;
 use App\Http\Controllers\API\PosDisplayOrderController;
+use App\Http\Controllers\API\DenominationAPIController;
+use App\Http\Controllers\API\PosTerminalAPIController;
+use App\Http\Controllers\API\CashDrawerShiftAPIController;
+use App\Http\Controllers\API\CashDrawerDeviceAPIController;
 use App\Http\Controllers\API\StoreDashboardController;
 use App\Http\Controllers\API\FormFieldSettingController;
 use App\Http\Controllers\API\QuotationAPIController;
@@ -485,12 +490,12 @@ Route::middleware(['auth:sanctum', 'verified', 'active_user'])->group(function (
             Route::resource('quotations', QuotationAPIController::class)->only(['destroy']);
         });
 
-        Route::middleware(['permission:manage_email_templates', 'plan_feature:emails_support'])->group(function () {
+        Route::middleware(['permission:edit_email_templates|manage_email_templates', 'plan_feature:emails_support'])->group(function () {
             Route::resource('mail-templates', MailTemplateAPIController::class);
             Route::post('mail-template-status/{id}', [MailTemplateAPIController::class, 'changeActiveStatus']);
         });
 
-        Route::middleware(['permission:manage_sms_templates', 'plan_feature:sms_support'])->group(function () {
+        Route::middleware(['permission:edit_sms_templates|manage_sms_templates', 'plan_feature:sms_support'])->group(function () {
             Route::resource('sms-templates', SmsTemplateAPIController::class);
             Route::post('sms-template-status/{id}', [SmsTemplateAPIController::class, 'changeActiveStatus']);
         });
@@ -549,6 +554,26 @@ Route::middleware(['auth:sanctum', 'verified', 'active_user'])->group(function (
             Route::resource('expenses', ExpenseAPIController::class)->only(['destroy']);
         });
 
+        // recurring expenses routes
+        Route::middleware('permission:view_expenses|create_expenses|edit_expenses|manage_expenses|view_operational_reports|manage_reports')->group(function () {
+            Route::get('recurring-expenses', [RecurringExpenseAPIController::class, 'index']);
+            Route::get('recurring-expenses/options', [RecurringExpenseAPIController::class, 'options']);
+            Route::get('recurring-expenses/history', [RecurringExpenseAPIController::class, 'history']);
+            Route::get('recurring-expenses/failures', [RecurringExpenseAPIController::class, 'failures']);
+            Route::get('recurring-expenses/{id}', [RecurringExpenseAPIController::class, 'show'])->whereNumber('id');
+        });
+        Route::middleware('permission:create_expenses|manage_expenses')->group(function () {
+            Route::post('recurring-expenses', [RecurringExpenseAPIController::class, 'store']);
+        });
+        Route::middleware('permission:edit_expenses|manage_expenses')->group(function () {
+            Route::put('recurring-expenses/{id}', [RecurringExpenseAPIController::class, 'update'])->whereNumber('id');
+            Route::patch('recurring-expenses/{id}', [RecurringExpenseAPIController::class, 'update'])->whereNumber('id');
+            Route::post('recurring-expenses/{id}/pause', [RecurringExpenseAPIController::class, 'pause'])->whereNumber('id');
+            Route::post('recurring-expenses/{id}/resume', [RecurringExpenseAPIController::class, 'resume'])->whereNumber('id');
+            Route::post('recurring-expenses/{id}/cancel', [RecurringExpenseAPIController::class, 'cancel'])->whereNumber('id');
+            Route::post('recurring-expenses/occurrences/{id}/retry', [RecurringExpenseAPIController::class, 'retryOccurrence'])->whereNumber('id');
+        });
+
         //setting route
         Route::middleware(['active_role', 'permission:manage_setting|view_products|create_products|edit_products|manage_products|view_purchase|create_purchase|edit_purchase|manage_purchase|view_sale|create_sale|edit_sale|manage_sale|view_pos_screen|manage_pos_screen|view_quotations|manage_quotations'])->group(function () {
             Route::get('taxes', [TaxesAPIController::class, 'index']);
@@ -578,7 +603,10 @@ Route::middleware(['auth:sanctum', 'verified', 'active_user'])->group(function (
                     Route::post('products/reset', [PosDisplayOrderController::class, 'resetProducts']);
                 });
             });
+        });
 
+        // Payment Methods management (Account Owner / Super Admin only; delegated staff cannot access via manage_setting)
+        Route::middleware(['active_role', 'subscription_owner'])->group(function () {
             Route::resource('payment-methods', PaymentMethodAPIController::class)->except(['index']);
             Route::post('payment-methods/status-change/{payment_method}', [PaymentMethodAPIController::class, 'changeStatus']);
         });
@@ -602,7 +630,7 @@ Route::middleware(['auth:sanctum', 'verified', 'active_user'])->group(function (
             Route::get('payment-methods', [PaymentMethodAPIController::class, 'index']);
         });
 
-        Route::middleware(['permission:manage_sms_apis', 'plan_feature:sms_support'])->group(function () {
+        Route::middleware(['permission:edit_sms_apis|manage_sms_apis', 'plan_feature:sms_support'])->group(function () {
             Route::resource('sms-settings', SmsSettingAPIController::class);
             Route::post('sms-settings', [SmsSettingAPIController::class, 'update']);
         });
@@ -686,6 +714,7 @@ Route::middleware(['auth:sanctum', 'verified', 'active_user'])->group(function (
             Route::get('get-sale-product-report', [SaleAPIController::class, 'getSaleProductReport'])->name('report-get-sale-product-report');
             Route::get('get-sale-return-product-report', [SaleReturnAPIController::class, 'getSaleReturnProductReport']);
             Route::get('today-sales-overall-report', [ReportAPIController::class, 'getTodaySalesOverallReport']);
+            Route::get('payment-report', [ReportAPIController::class, 'getPaymentReport']);
         });
 
         Route::middleware(['permission:view_profit_loss_reports|manage_reports', 'plan_feature:reports'])->group(function () {
@@ -725,6 +754,7 @@ Route::middleware(['auth:sanctum', 'verified', 'active_user'])->group(function (
 
         Route::middleware(['permission:export_custom_reports|manage_reports', 'plan_feature:reports'])->group(function () {
             Route::get('sales-report-excel', [ReportAPIController::class, 'getWarehouseSaleReportExcel'])->name('report-getSaleReportExcel');
+            Route::get('payment-report-excel', [ReportAPIController::class, 'getPaymentReportExcel']);
             Route::get('purchases-report-excel', [ReportAPIController::class, 'getWarehousePurchaseReportExcel']);
             Route::get('sales-return-report-excel', [ReportAPIController::class, 'getWarehouseSaleReturnReportExcel'])->name('report-getSaleReturnReportExcel');
             Route::get('purchases-return-report-excel', [ReportAPIController::class, 'getWarehousePurchaseReturnReportExcel'])->name('report-getPurchaseReturnReportExcel');
@@ -792,6 +822,49 @@ Route::middleware(['auth:sanctum', 'verified', 'active_user'])->group(function (
         });
         Route::middleware(['permission:view_sales_reports|manage_reports', 'plan_feature:reports'])->group(function () {
             Route::get('register-report', [POSRegisterAPIController::class, 'registerReport']);
+        });
+
+        // Phase A Cash Drawer & Denomination Foundation routes
+        Route::middleware(['active_role', 'plan_feature:pos_management'])->group(function () {
+            Route::middleware('permission:view_pos_screen|manage_pos_screen|manage_setting')->group(function () {
+                Route::get('denominations', [DenominationAPIController::class, 'index']);
+                Route::get('pos-terminals', [PosTerminalAPIController::class, 'index']);
+                Route::get('cash-drawer/device-settings', [CashDrawerDeviceAPIController::class, 'index']);
+            });
+
+            Route::middleware('permission:manage_setting')->group(function () {
+                Route::post('denominations', [DenominationAPIController::class, 'store']);
+                Route::put('denominations/{id}', [DenominationAPIController::class, 'update']);
+                Route::post('denominations/reset-defaults', [DenominationAPIController::class, 'resetDefaults']);
+                Route::post('pos-terminals', [PosTerminalAPIController::class, 'store']);
+                Route::put('pos-terminals/{id}', [PosTerminalAPIController::class, 'update']);
+                Route::post('cash-drawer/device-settings', [CashDrawerDeviceAPIController::class, 'upsert']);
+                Route::post('cash-drawer/device-settings/health', [CashDrawerDeviceAPIController::class, 'recordHealth']);
+            });
+
+            Route::middleware('permission:view_pos_screen|manage_pos_screen|manage_sale')->group(function () {
+                Route::get('pos-shifts/current', [CashDrawerShiftAPIController::class, 'current']);
+                Route::post('pos-shifts/open', [CashDrawerShiftAPIController::class, 'open']);
+                Route::post('pos-shifts/{id}/close', [CashDrawerShiftAPIController::class, 'close']);
+            });
+
+            Route::middleware('permission:record_cash_drawer_in_out|manage_pos_screen')->group(function () {
+                Route::post('pos-shifts/cash-movement', [CashDrawerShiftAPIController::class, 'recordMovement']);
+            });
+
+            Route::middleware('permission:open_cash_drawer_manual|manage_pos_screen|view_pos_screen')->group(function () {
+                Route::post('cash-drawer/events', [CashDrawerShiftAPIController::class, 'recordEvent']);
+            });
+
+            Route::middleware('permission:approve_shift_reconciliation')->group(function () {
+                Route::post('pos-shifts/{id}/reconcile', [CashDrawerShiftAPIController::class, 'reconcile']);
+            });
+
+            Route::middleware('permission:view_pos_screen|manage_pos_screen|manage_sale|view_all_pos_shifts|view_sales_reports|manage_reports')->group(function () {
+                Route::get('pos-shifts', [CashDrawerShiftAPIController::class, 'index']);
+                Route::get('pos-shifts/{id}', [CashDrawerShiftAPIController::class, 'show']);
+                Route::get('cash-drawer/reports', [CashDrawerShiftAPIController::class, 'reports']);
+            });
         });
 
         // Coupon Code Routes

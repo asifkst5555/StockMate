@@ -65,6 +65,42 @@ const Sales = (props) => {
     const [tableArray, setTableArray] = useState([]);
     const [modalShowPaymentSlip, setModalShowPaymentSlip] = useState(false);
     const [isShowPdf, setIsShowPdf] = useState(false);
+    const [optionalCols, setOptionalCols] = useState(() => {
+        try {
+            const raw = localStorage.getItem("stockmate.sales.optional_columns");
+            if (raw) {
+                return {
+                    register_name: false,
+                    applied_amount: false,
+                    cash_tendered: false,
+                    change_returned: false,
+                    cashier_name: false,
+                    ...JSON.parse(raw),
+                };
+            }
+        } catch (e) {
+            // ignore storage errors
+        }
+        return {
+            register_name: false,
+            applied_amount: false,
+            cash_tendered: false,
+            change_returned: false,
+            cashier_name: false,
+        };
+    });
+    const [showColumnsMenu, setShowColumnsMenu] = useState(false);
+    const toggleOptionalColumn = (key) => {
+        setOptionalCols((prev) => {
+            const next = { ...prev, [key]: !prev[key] };
+            try {
+                localStorage.setItem("stockmate.sales.optional_columns", JSON.stringify(next));
+            } catch (e) {
+                // ignore storage errors
+            }
+            return next;
+        });
+    };
     const componentRef = useRef();
     const navigate = useNavigate();
 
@@ -217,18 +253,26 @@ const Sales = (props) => {
             reference_code: sale.attributes.reference_code,
             customer_name: sale.attributes.customer_name,
             user_name: sale.attributes.user_name,
+            cashier_name: sale.attributes.cashier_name || sale.attributes.user_name,
+            register_name: sale.attributes.register_name || "",
+            shift_reference: sale.attributes.shift_reference || "",
             warehouse_name: sale.attributes.warehouse_name,
             status: sale.attributes.status,
             payment_status: sale.attributes.payment_status,
             payment_type: sale.attributes.payment_type,
+            payment_method_name: sale.attributes.payment_method_name || null,
             payment_type_name: {
                 value: sale.attributes.payment_type,
-                label: paymentMethodName(paymentMethods, sale && sale.attributes)
+                label: sale.attributes.payment_method_name || paymentMethodName(paymentMethods, sale && sale.attributes)
             },
             grand_total: sale.attributes.grand_total,
             paid_amount: sale.attributes.paid_amount
                 ? sale.attributes.paid_amount
                 : (0.0).toFixed(2),
+            applied_amount: sale.attributes.applied_amount ?? sale.attributes.paid_amount ?? 0,
+            cash_applied: sale.attributes.cash_applied ?? 0,
+            cash_tendered: sale.attributes.cash_tendered ?? 0,
+            change_returned: sale.attributes.change_returned ?? 0,
             id: sale.id,
             currency: currencySymbol,
             is_return: sale.attributes.is_return,
@@ -238,9 +282,11 @@ const Sales = (props) => {
         }));
 
     useEffect(() => {
-        const activeItems = itemsValue.filter(
-            (item) => !["voided", "reversed", "draft"].includes(String(item.lifecycle_state || "posted"))
-        );
+        const activeItems = Array.isArray(itemsValue)
+            ? itemsValue.filter(
+                  (item) => !["voided", "reversed", "draft"].includes(String(item.lifecycle_state || "posted"))
+              )
+            : [];
         const grandTotalSum = () => {
             let x = 0;
             activeItems.length &&
@@ -271,6 +317,9 @@ const Sales = (props) => {
                 payment_type: "",
                 grand_total: grandTotalSum(),
                 paid_amount: sumField(activeItems, "paid_amount"),
+                applied_amount: sumField(activeItems, "applied_amount"),
+                cash_tendered: sumField(activeItems, "cash_tendered"),
+                change_returned: sumField(activeItems, "change_returned"),
                 due_amount: sumField(activeItems, "due_amount"),
                 id: "totalRows",
                 currency: currencySymbol,
@@ -493,6 +542,76 @@ const Sales = (props) => {
                 );
             },
         },
+        ...(optionalCols.applied_amount
+            ? [
+                  {
+                      name: "Amount Applied",
+                      sortField: "applied_amount",
+                      sortable: false,
+                      cell: (row) => (
+                          <span className={row.reference_code === "Total" ? "fw-bold fs-4" : ""}>
+                              {currencySymbolHandling(allConfigData, row.currency, row.applied_amount)}
+                          </span>
+                      ),
+                  },
+              ]
+            : []),
+        ...(optionalCols.cash_tendered
+            ? [
+                  {
+                      name: "Cash Tendered",
+                      sortField: "cash_tendered",
+                      sortable: false,
+                      cell: (row) => (
+                          <span className={row.reference_code === "Total" ? "fw-bold fs-4" : ""}>
+                              {currencySymbolHandling(allConfigData, row.currency, row.cash_tendered)}
+                          </span>
+                      ),
+                  },
+              ]
+            : []),
+        ...(optionalCols.change_returned
+            ? [
+                  {
+                      name: "Change Returned",
+                      sortField: "change_returned",
+                      sortable: false,
+                      cell: (row) => (
+                          <span className={row.reference_code === "Total" ? "fw-bold fs-4" : ""}>
+                              {currencySymbolHandling(allConfigData, row.currency, row.change_returned)}
+                          </span>
+                      ),
+                  },
+              ]
+            : []),
+        ...(optionalCols.register_name
+            ? [
+                  {
+                      name: "Register / Shift",
+                      sortable: false,
+                      cell: (row) =>
+                          row.reference_code === "Total"
+                              ? null
+                              : (
+                                  <span className="small text-muted">
+                                      {[row.register_name, row.shift_reference].filter(Boolean).join(" · ") || "—"}
+                                  </span>
+                              ),
+                  },
+              ]
+            : []),
+        ...(optionalCols.cashier_name
+            ? [
+                  {
+                      name: "Cashier",
+                      sortable: false,
+                      cell: (row) =>
+                          row.reference_code === "Total" ? null : (
+                              <span>{row.cashier_name || "—"}</span>
+                          ),
+                  },
+              ]
+            : []),
         {
             name: getFormattedMessage(
                 "globally.react-table.column.created-date.label"
@@ -581,6 +700,42 @@ const Sales = (props) => {
             <TopProgressBar />
             {isShowPdf && loadPrintBlock()}
             <TabTitle title={placeholderText("sales.title")} />
+            <div className="d-flex justify-content-end mb-2 position-relative">
+                <button
+                    type="button"
+                    className="btn btn-sm btn-outline-secondary"
+                    data-testid="sales-columns-toggle"
+                    onClick={() => setShowColumnsMenu((prev) => !prev)}
+                >
+                    Columns
+                </button>
+                {showColumnsMenu && (
+                    <div
+                        className="card shadow-sm p-3 position-absolute end-0 mt-5"
+                        style={{ zIndex: 30, minWidth: "220px" }}
+                        data-testid="sales-columns-menu"
+                    >
+                        <div className="fw-bold small mb-2">Optional Cash &amp; Register Columns</div>
+                        {[
+                            { key: "applied_amount", label: "Amount Applied" },
+                            { key: "cash_tendered", label: "Cash Tendered" },
+                            { key: "change_returned", label: "Change Returned" },
+                            { key: "register_name", label: "Register / Shift" },
+                            { key: "cashier_name", label: "Cashier Name" },
+                        ].map((opt) => (
+                            <label key={opt.key} className="form-check form-check-sm mb-1 d-flex align-items-center gap-2">
+                                <input
+                                    type="checkbox"
+                                    className="form-check-input"
+                                    checked={!!optionalCols[opt.key]}
+                                    onChange={() => toggleOptionalColumn(opt.key)}
+                                />
+                                <span className="form-check-label small">{opt.label}</span>
+                            </label>
+                        ))}
+                    </div>
+                )}
+            </div>
             <div className="sale_table">
                 <ReactDataTable
                     columns={columns}

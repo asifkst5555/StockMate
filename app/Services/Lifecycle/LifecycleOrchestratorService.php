@@ -110,7 +110,6 @@ class LifecycleOrchestratorService
 
         // Maker-checker gate before executing sensitive action
         if (! $bypassApprovalGate && $this->approvalService->requiresApproval($entityType, $record, $action, $actor, $payload)) {
-            $inspection = $handler->inspect($entityType, $record, $actor);
             $flagKey = match ($action) {
                 LifecycleAction::HARD_DELETE => 'can_delete',
                 LifecycleAction::ARCHIVE => 'can_archive',
@@ -119,46 +118,72 @@ class LifecycleOrchestratorService
                 LifecycleAction::REVERSE => 'can_reverse',
                 default => null,
             };
-            if ($flagKey !== null && ! (bool) ($inspection[$flagKey] ?? false)) {
+
+            $lock = Cache::lock($this->recordLockKey($entityType, $record->getKey()), 15);
+            if (! $lock->get()) {
                 return LifecycleResult::blocked(
                     action: $action,
-                    message: $inspection['blocking_reason'] ?? "Action {$action} is not eligible for this record.",
-                    errorCode: 'LIFECYCLE_ACTION_NOT_ELIGIBLE',
-                    statusCode: 422,
-                    dependencies: $inspection['dependencies'] ?? [],
-                    recommendedAction: $inspection['recommended_action'] ?? null,
-                    flags: $inspection
+                    message: 'Another lifecycle operation is currently in progress for this record. Please retry.',
+                    errorCode: 'LIFECYCLE_LOCK_CONFLICT',
+                    statusCode: 409
                 );
             }
 
-            $req = DB::transaction(function () use ($entityType, $record, $action, $actor, $payload) {
-                $approval = $this->approvalService->createRequest($entityType, $record, $action, $actor, $payload);
+            try {
+                DB::beginTransaction();
+                // Always lock the target entity first to serialize concurrent Maker requests reliably.
+                $lockedRecord = $handler->resolveRecord($entityType, $record->getKey(), $actor, true);
+                if (! $lockedRecord) {
+                    throw new ModelNotFoundException('Record not found.');
+                }
+
+                $inspection = $handler->inspect($entityType, $lockedRecord, $actor);
+                if ($flagKey !== null && ! (bool) ($inspection[$flagKey] ?? false)) {
+                    DB::rollBack();
+
+                    return LifecycleResult::blocked(
+                        action: $action,
+                        message: $inspection['blocking_reason'] ?? "Action {$action} is not eligible for this record.",
+                        errorCode: 'LIFECYCLE_ACTION_NOT_ELIGIBLE',
+                        statusCode: 422,
+                        dependencies: $inspection['dependencies'] ?? [],
+                        recommendedAction: $inspection['recommended_action'] ?? null,
+                        flags: $inspection
+                    );
+                }
+
+                $approval = $this->approvalService->createRequest($entityType, $lockedRecord, $action, $actor, $payload);
                 $this->auditService->record(
                     entityType: $entityType,
-                    entityId: $record->getKey(),
+                    entityId: $lockedRecord->getKey(),
                     action: 'approval_requested',
                     actor: $actor,
-                    tenantId: $record->tenant_id ?? $actor->tenant_id,
+                    tenantId: $lockedRecord->tenant_id ?? $actor->tenant_id,
+                    storeId: $approval->store_id,
                     entityReference: $approval->entity_reference,
                     reason: $approval->reason,
-                    beforeValues: $this->snapshotModel($record),
+                    beforeValues: $this->snapshotModel($lockedRecord),
                     afterValues: ['requested_action' => $action, 'status' => $approval->status],
-                    approvalRequestId: $approval->id
+                    approvalRequestId: $approval->id,
+                    record: $lockedRecord
                 );
+                DB::commit();
 
-                return $approval;
-            });
-
-            return LifecycleResult::pendingApproval(
-                action: $action,
-                message: 'Operation submitted for supervisor approval.',
-                approvalRequestId: $req->id,
-                data: ['entity_type' => $entityType, 'entity_id' => $record->getKey()]
-            );
+                return LifecycleResult::pendingApproval(
+                    action: $action,
+                    message: 'Operation submitted for supervisor approval.',
+                    approvalRequestId: $approval->id,
+                    data: ['entity_type' => $entityType, 'entity_id' => $lockedRecord->getKey()]
+                );
+            } catch (\Throwable $e) {
+                DB::rollBack();
+                throw $e;
+            } finally {
+                optional($lock)->release();
+            }
         }
 
-        $lockKey = "lifecycle:{$entityType}:{$record->getKey()}:{$action}";
-        $lock = Cache::lock($lockKey, 15);
+        $lock = Cache::lock($this->recordLockKey($entityType, $record->getKey()), 15);
         if (! $lock->get()) {
             return LifecycleResult::blocked(
                 action: $action,
@@ -183,7 +208,11 @@ class LifecycleOrchestratorService
 
                 $after = $execResult->data['after_snapshot'] ?? ($action === LifecycleAction::HARD_DELETE ? null : $this->snapshotModel($lockedRecord->fresh() ?? $lockedRecord));
                 $relatedIds = $execResult->data['related_transaction_ids'] ?? null;
-                $storeId = $execResult->data['store_id'] ?? null;
+                $storeId = $execResult->data['store_id'] ?? $approvedRequest?->store_id ?? $this->auditService->resolveStoreId(
+                    $lockedRecord->tenant_id ?? $actor->tenant_id,
+                    $lockedRecord,
+                    $actor
+                );
 
                 $audit = $this->auditService->record(
                     entityType: $entityType,
@@ -198,7 +227,8 @@ class LifecycleOrchestratorService
                     afterValues: $after,
                     relatedTransactionIds: $relatedIds,
                     approvalRequestId: $approvedRequest?->id,
-                    approvedBy: $approvedRequest?->reviewer
+                    approvedBy: $approvedRequest?->reviewer,
+                    record: $lockedRecord
                 );
 
                 return new LifecycleResult(
@@ -230,25 +260,90 @@ class LifecycleOrchestratorService
             throw new ModelNotFoundException('Approval request table is not initialized.');
         }
 
-        $approvalRequest = DB::transaction(function () use ($approvalRequestId, $reviewer, $note) {
+        $meta = LifecycleApprovalRequest::whereKey($approvalRequestId)->firstOrFail();
+
+        // Enforce RBAC and tenant checks on metadata before acquiring record locks.
+        $isAdminOrSuper = $reviewer->hasRole([Role::SUPER_ADMIN, Role::ADMIN]);
+        if (! $isAdminOrSuper && ! $reviewer->can('approve_sensitive_operations')) {
+            throw new AuthorizationException('You do not have permission to approve or reject sensitive lifecycle operations.');
+        }
+        if (! $reviewer->hasRole(Role::SUPER_ADMIN) && (string) $meta->tenant_id !== (string) $reviewer->tenant_id) {
+            throw new AuthorizationException('Cross-tenant approval actions are forbidden.');
+        }
+
+        $lock = Cache::lock($this->recordLockKey($meta->entity_type, $meta->entity_id), 15);
+        if (! $lock->get()) {
+            return LifecycleResult::blocked(
+                action: $meta->action,
+                message: 'Another lifecycle operation is currently in progress for this record. Please retry.',
+                errorCode: 'LIFECYCLE_LOCK_CONFLICT',
+                statusCode: 409
+            );
+        }
+
+        try {
+            DB::beginTransaction();
+
+            // Consistent lock order across execute() and approveRequest():
+            // 1. Cache record lock -> 2. Target entity row lock -> 3. Approval request row lock.
+            $handler = $this->resolveHandler($meta->entity_type);
+            $lockedRecord = $handler->resolveRecord($meta->entity_type, $meta->entity_id, $reviewer, true);
             $req = LifecycleApprovalRequest::whereKey($approvalRequestId)->lockForUpdate()->firstOrFail();
+
+            if (
+                $req->status === LifecycleApprovalRequest::STATUS_PENDING
+                && $req->expires_at
+                && $req->expires_at->isPast()
+            ) {
+                $req->update(['status' => LifecycleApprovalRequest::STATUS_EXPIRED]);
+                DB::commit();
+
+                return LifecycleResult::blocked(
+                    action: $req->action,
+                    message: 'Approval request has expired. Please submit a new request.',
+                    errorCode: 'APPROVAL_EXPIRED',
+                    statusCode: 409
+                );
+            }
+
             $this->approvalService->assertCanReview($req, $reviewer);
 
-            $handler = $this->resolveHandler($req->entity_type);
-            $record = $handler->resolveRecord($req->entity_type, $req->entity_id, $reviewer);
-            if (! $record) {
+            if (! $lockedRecord) {
                 throw new ModelNotFoundException('Target record no longer exists.');
             }
 
-            $this->approvalService->assertTargetStateUnchanged($req, $record);
+            $handler->authorize($req->entity_type, $lockedRecord, $req->action, $reviewer);
+            $this->approvalService->assertTargetStateUnchanged($req, $lockedRecord);
+
+            $before = $this->snapshotModel($lockedRecord);
+            $payload = is_array($req->payload_json) ? $req->payload_json : [];
+            $payload['reason'] = $req->reason;
+
+            $execResult = $handler->execute($req->entity_type, $lockedRecord, $req->action, $reviewer, $payload);
+            if (! $execResult->success) {
+                DB::rollBack();
+
+                return $execResult;
+            }
+
+            $after = $execResult->data['after_snapshot']
+                ?? ($req->action === LifecycleAction::HARD_DELETE ? null : $this->snapshotModel($lockedRecord->fresh() ?? $lockedRecord));
+            $relatedIds = $execResult->data['related_transaction_ids'] ?? null;
+            $storeId = $execResult->data['store_id']
+                ?? $req->store_id
+                ?? $this->auditService->resolveStoreId($req->tenant_id, $lockedRecord, $reviewer);
+            $correlationId = $this->auditService->resolveCorrelationId();
+            $reviewedRole = implode(',', $reviewer->resolveEffectiveRoleCached()['role_names'] ?? []);
 
             $req->update([
                 'status' => LifecycleApprovalRequest::STATUS_APPROVED,
+                'store_id' => $storeId,
                 'reviewed_by' => $reviewer->id,
-                'reviewed_role' => implode(',', $reviewer->resolveEffectiveRoleCached()['role_names'] ?? []),
+                'reviewed_role' => $reviewedRole ?: null,
                 'review_note' => $note ? mb_substr(trim($note), 0, 500) : null,
                 'reviewed_at' => now(),
             ]);
+            $req->setRelation('reviewer', $reviewer);
 
             $this->auditService->record(
                 entityType: $req->entity_type,
@@ -256,40 +351,85 @@ class LifecycleOrchestratorService
                 action: 'approval_approved',
                 actor: $reviewer,
                 tenantId: $req->tenant_id,
-                storeId: $req->store_id,
+                storeId: $storeId,
                 entityReference: $req->entity_reference,
                 reason: $note ?: $req->reason,
                 afterValues: ['approval_request_id' => $req->id, 'approved_action' => $req->action],
                 approvalRequestId: $req->id,
-                approvedBy: $reviewer
+                approvedBy: $reviewer,
+                correlationId: $correlationId,
+                record: $lockedRecord
             );
 
-            return $req->fresh('reviewer');
-        });
+            $audit = $this->auditService->record(
+                entityType: $req->entity_type,
+                entityId: $lockedRecord->getKey(),
+                action: $req->action,
+                actor: $reviewer,
+                tenantId: $req->tenant_id ?? $lockedRecord->tenant_id ?? $reviewer->tenant_id,
+                storeId: $storeId,
+                entityReference: $this->resolveEntityRef($lockedRecord),
+                reason: $req->reason,
+                beforeValues: $before,
+                afterValues: $after,
+                relatedTransactionIds: $relatedIds,
+                approvalRequestId: $req->id,
+                approvedBy: $reviewer,
+                correlationId: $correlationId,
+                record: $lockedRecord
+            );
 
-        $maker = User::withoutGlobalScope('tenant')->find($approvalRequest->requested_by) ?? $reviewer;
-        $payload = is_array($approvalRequest->payload_json) ? $approvalRequest->payload_json : [];
-        $payload['reason'] = $approvalRequest->reason;
+            DB::commit();
 
-        return $this->execute(
-            entityType: $approvalRequest->entity_type,
-            id: $approvalRequest->entity_id,
-            action: $approvalRequest->action,
-            actor: $reviewer,
-            payload: $payload,
-            bypassApprovalGate: true,
-            approvedRequest: $approvalRequest
-        );
+            $tenantIdForCache = $req->tenant_id ?? $lockedRecord->tenant_id ?? $reviewer->tenant_id;
+            ProfitCalculationService::invalidateCacheForTenant($tenantIdForCache ? (string) $tenantIdForCache : null);
+
+            return new LifecycleResult(
+                success: true,
+                statusCode: $execResult->statusCode,
+                action: $execResult->action,
+                message: $execResult->message,
+                data: $execResult->data,
+                auditLogId: $audit?->id,
+                approvalRequestId: $req->id,
+            );
+        } catch (\Throwable $e) {
+            DB::rollBack();
+            throw $e;
+        } finally {
+            optional($lock)->release();
+        }
     }
 
     public function rejectRequest(int $approvalRequestId, User $reviewer, string $note): LifecycleApprovalRequest
     {
-        return DB::transaction(function () use ($approvalRequestId, $reviewer, $note) {
+        try {
+            DB::beginTransaction();
+
             $req = LifecycleApprovalRequest::whereKey($approvalRequestId)->lockForUpdate()->firstOrFail();
+
+            if (
+                $req->status === LifecycleApprovalRequest::STATUS_PENDING
+                && $req->expires_at
+                && $req->expires_at->isPast()
+            ) {
+                $req->update(['status' => LifecycleApprovalRequest::STATUS_EXPIRED]);
+                DB::commit();
+
+                throw new \Symfony\Component\HttpKernel\Exception\ConflictHttpException('Approval request has expired. Please submit a new request.');
+            }
+
             $this->approvalService->assertCanReview($req, $reviewer);
+
+            $record = null;
+            if ($this->hasHandler($req->entity_type)) {
+                $record = $this->resolveHandler($req->entity_type)->resolveRecord($req->entity_type, $req->entity_id, $reviewer);
+            }
+            $storeId = $req->store_id ?? $this->auditService->resolveStoreId($req->tenant_id, $record, $reviewer);
 
             $req->update([
                 'status' => LifecycleApprovalRequest::STATUS_REJECTED,
+                'store_id' => $storeId,
                 'reviewed_by' => $reviewer->id,
                 'reviewed_role' => implode(',', $reviewer->resolveEffectiveRoleCached()['role_names'] ?? []),
                 'review_note' => mb_substr(trim($note), 0, 500),
@@ -302,16 +442,27 @@ class LifecycleOrchestratorService
                 action: 'approval_rejected',
                 actor: $reviewer,
                 tenantId: $req->tenant_id,
-                storeId: $req->store_id,
+                storeId: $storeId,
                 entityReference: $req->entity_reference,
                 reason: $note,
                 afterValues: ['approval_request_id' => $req->id, 'rejected_action' => $req->action],
                 approvalRequestId: $req->id,
-                approvedBy: $reviewer
+                approvedBy: $reviewer,
+                record: $record
             );
 
-            return $req->fresh();
-        });
+            DB::commit();
+
+            return $req->fresh(['requester:id,first_name,last_name,email', 'reviewer:id,first_name,last_name,email', 'store:id,name']);
+        } catch (\Throwable $e) {
+            DB::rollBack();
+            throw $e;
+        }
+    }
+
+    private function recordLockKey(string $entityType, int|string $id): string
+    {
+        return "lifecycle:{$entityType}:{$id}";
     }
 
     private function resolveHandler(string $entityType): EntityLifecycleHandlerInterface

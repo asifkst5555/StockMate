@@ -294,6 +294,381 @@ class LifecycleRbacAuditAndApprovalTest extends TestCase
         $this->assertDatabaseHas('lifecycle_approval_requests', ['id' => $approvalId, 'status' => 'rejected']);
     }
 
+    public function test_atomic_approval_rollback_when_execution_is_blocked_and_self_rejection_is_forbidden(): void
+    {
+        POSRegister::forceCreate([
+            'user_id' => $this->cashierA->id, 'tenant_id' => $this->tenantA,
+            'cash_in_hand' => 100, 'total_sale' => 50, 'total_amount' => 50,
+            'created_at' => now()->subHours(3), 'closed_at' => now()->subHour(),
+        ]);
+
+        $sale = Sale::forceCreate([
+            'date' => now()->toDateString(), 'customer_id' => $this->customerA->id, 'warehouse_id' => $this->whA->id,
+            'reference_code' => 'SA_ATOMIC_1', 'grand_total' => 50, 'paid_amount' => 50, 'status' => 1,
+            'payment_status' => 1, 'payment_type' => $this->paymentTypeA, 'user_id' => $this->cashierA->id, 'tenant_id' => $this->tenantA,
+            'created_at' => now()->subHours(2),
+        ]);
+
+        $reqRes = $this->actingAs($this->managerA)
+            ->postJson('/api/lifecycle/sale/' . $sale->id . '/reverse', ['reason' => 'Atomic rollback check'])
+            ->assertStatus(202);
+        $approvalId = (int) $reqRes->json('data.approval_request_id');
+
+        // Self-rejection by requester is strictly blocked (422)
+        $this->actingAs($this->managerA)
+            ->postJson('/api/lifecycle/approvals/' . $approvalId . '/reject', ['note' => 'Self reject'])
+            ->assertStatus(422);
+
+        // Unauthorized user (cashier without approve_sensitive_operations) cannot approve or reject (403)
+        $this->actingAs($this->cashierA)
+            ->postJson('/api/lifecycle/approvals/' . $approvalId . '/approve', ['note' => 'Unauthorized'])
+            ->assertStatus(403);
+        $this->actingAs($this->cashierA)
+            ->postJson('/api/lifecycle/approvals/' . $approvalId . '/reject', ['note' => 'Unauthorized'])
+            ->assertStatus(403);
+
+        // Duplicate pending submission for same record/action returns 409 Conflict
+        $this->actingAs($this->managerA)
+            ->postJson('/api/lifecycle/sale/' . $sale->id . '/reverse', ['reason' => 'Duplicate pending submission'])
+            ->assertStatus(409);
+
+        // Introduce a posted SaleReturn after approval request creation (without touching sales.updated_at)
+        // so execution blocks (422) and MUST roll back approval status cleanly back to pending.
+        \App\Models\SaleReturn::forceCreate([
+            'date' => now()->toDateString(),
+            'sale_id' => $sale->id,
+            'customer_id' => $this->customerA->id,
+            'warehouse_id' => $this->whA->id,
+            'grand_total' => 50,
+            'status' => 1,
+            'tenant_id' => $this->tenantA,
+            'lifecycle_state' => 'posted',
+        ]);
+
+        $approverRole = Role::forceCreate(['name' => 'sup_atomic_' . $this->tenantA, 'guard_name' => 'web', 'tenant_id' => $this->tenantA]);
+        $approverRole->syncPermissions(['view_sale', 'reverse_sales', 'approve_sensitive_operations', 'view_lifecycle_audit']);
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+        $approver = User::create([
+            'first_name' => 'SupAtomic', 'email' => 'sup-atomic-' . $this->tenantA . '@test.local',
+            'password' => Hash::make('pass1234'), 'tenant_id' => $this->tenantA, 'status' => 1, 'email_verified_at' => now(),
+        ]);
+        $approver->assignRole($approverRole);
+        UserStore::create(['user_id' => $approver->id, 'store_id' => Store::where('tenant_id', $this->tenantA)->value('id')]);
+        Subscription::create(['user_id' => $approver->id, 'plan_id' => $this->planId, 'status' => Subscription::ACTIVE, 'start_date' => now()->subDay(), 'end_date' => now()->addYear()]);
+
+        $this->actingAs($approver)
+            ->postJson('/api/lifecycle/approvals/' . $approvalId . '/approve', ['note' => 'Should fail atomically'])
+            ->assertStatus(422);
+
+        $this->assertDatabaseHas('lifecycle_approval_requests', [
+            'id' => $approvalId,
+            'status' => 'pending',
+            'reviewed_by' => null,
+        ]);
+        $this->assertDatabaseMissing('lifecycle_audit_logs', [
+            'approval_request_id' => $approvalId,
+            'action' => 'approval_approved',
+        ]);
+    }
+
+    public function test_closed_pos_register_shift_triggers_approval_and_store_attribution_avoids_first_store_fallback(): void
+    {
+        $store1 = Store::where('tenant_id', $this->tenantA)->firstOrFail();
+        $store2 = Store::create(['name' => 'Second Branch', 'tenant_id' => $this->tenantA, 'status' => 1]);
+        $whStore2 = Warehouse::create(['name' => 'Branch 2 WH', 'tenant_id' => $this->tenantA, 'store_id' => $store2->id, 'status' => 1]);
+
+        // Modern closed shift without legacy pos_register row
+        \App\Models\PosRegisterShift::forceCreate([
+            'tenant_id' => $this->tenantA,
+            'assigned_cashier_id' => $this->cashierA->id,
+            'status' => \App\Models\PosRegisterShift::STATUS_CLOSED_PENDING_REVIEW,
+            'opened_at' => now()->subHours(4),
+            'closed_at' => now()->subMinutes(30),
+        ]);
+
+        $saleStore2 = Sale::forceCreate([
+            'date' => now()->toDateString(), 'customer_id' => $this->customerA->id, 'warehouse_id' => $whStore2->id,
+            'reference_code' => 'SA_BR2_99', 'grand_total' => 75, 'paid_amount' => 75, 'status' => 1,
+            'payment_status' => 1, 'payment_type' => $this->paymentTypeA, 'user_id' => $this->cashierA->id, 'tenant_id' => $this->tenantA,
+            'created_at' => now()->subHours(2),
+        ]);
+
+        $res = $this->actingAs($this->managerA)
+            ->postJson('/api/lifecycle/sale/' . $saleStore2->id . '/reverse', ['reason' => 'Branch 2 closed shift reversal'])
+            ->assertStatus(202);
+        $approvalId = (int) $res->json('data.approval_request_id');
+
+        $this->assertDatabaseHas('lifecycle_approval_requests', [
+            'id' => $approvalId,
+            'store_id' => $store2->id,
+        ]);
+        $this->assertNotEquals($store1->id, LifecycleApprovalRequest::findOrFail($approvalId)->store_id);
+
+        // Tenant-wide customer archive in multi-store tenant (with store-less actor) must NOT assign store1
+        Permission::findOrCreate('archive_customers', 'web');
+        $unassignedAdminRole = Role::forceCreate(['name' => 'multi_mgr_' . $this->tenantA, 'guard_name' => 'web', 'tenant_id' => $this->tenantA]);
+        $unassignedAdminRole->syncPermissions(['archive_customers']);
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+        $unassignedUser = User::create([
+            'first_name' => 'MultiMgr', 'email' => 'mmgr-' . $this->tenantA . '@test.local',
+            'password' => Hash::make('pass1234'), 'tenant_id' => $this->tenantA, 'status' => 1, 'email_verified_at' => now(),
+        ]);
+        $unassignedUser->assignRole($unassignedAdminRole);
+        Subscription::create(['user_id' => $unassignedUser->id, 'plan_id' => $this->planId, 'status' => Subscription::ACTIVE, 'start_date' => now()->subDay(), 'end_date' => now()->addYear()]);
+
+        $cust = Customer::create(['name' => 'Global Cust', 'tenant_id' => $this->tenantA]);
+        $this->actingAs($unassignedUser)
+            ->postJson('/api/lifecycle/customer/' . $cust->id . '/archive', ['reason' => 'Inactive'])
+            ->assertOk();
+
+        $custAudit = LifecycleAuditLog::where('entity_type', 'customer')
+            ->where('entity_id', (string) $cust->id)
+            ->firstOrFail();
+        $this->assertNull($custAudit->store_id);
+    }
+
+    public function test_approval_and_audit_listing_filters_summary_expiration_immutability_and_pagination(): void
+    {
+        $otherTenantReq = LifecycleApprovalRequest::create([
+            'tenant_id' => $this->tenantB,
+            'entity_type' => 'sale',
+            'entity_id' => 999,
+            'entity_reference' => 'SA_OTHER_B',
+            'action' => 'reverse',
+            'reason' => 'Tenant B secret',
+            'status' => 'pending',
+            'requested_by' => $this->adminB->id,
+            'requested_role' => 'admin',
+            'expires_at' => now()->addDays(2),
+        ]);
+
+        $pending = LifecycleApprovalRequest::create([
+            'tenant_id' => $this->tenantA,
+            'entity_type' => 'sale',
+            'entity_id' => 101,
+            'entity_reference' => 'SA-MATCH-101',
+            'action' => 'reverse',
+            'reason' => 'Need supervisor review',
+            'status' => 'pending',
+            'requested_by' => $this->cashierA->id,
+            'requested_role' => 'pos_operator',
+            'expires_at' => now()->addDays(2),
+        ]);
+        $approved = LifecycleApprovalRequest::create([
+            'tenant_id' => $this->tenantA,
+            'entity_type' => 'purchase',
+            'entity_id' => 102,
+            'entity_reference' => 'PO-102',
+            'action' => 'reverse',
+            'reason' => 'Approved PO reversal',
+            'status' => 'approved',
+            'requested_by' => $this->cashierA->id,
+            'reviewed_by' => $this->managerA->id,
+            'reviewed_at' => now(),
+            'expires_at' => now()->addDays(2),
+        ]);
+        $expired = LifecycleApprovalRequest::create([
+            'tenant_id' => $this->tenantA,
+            'entity_type' => 'sale',
+            'entity_id' => 103,
+            'entity_reference' => 'SA-EXPIRED-103',
+            'action' => 'void',
+            'reason' => 'Old void request',
+            'status' => 'pending',
+            'requested_by' => $this->cashierA->id,
+            'expires_at' => now()->subHour(),
+        ]);
+
+        // Summary KPIs, expiration sync, search, status filter, pagination, and tenant isolation
+        $listRes = $this->actingAs($this->managerA)
+            ->getJson('/api/lifecycle/approvals?per_page=1&status=pending')
+            ->assertOk();
+
+        $listRes->assertJsonPath('data.summary.total', 3);
+        $listRes->assertJsonPath('data.summary.pending', 1);
+        $listRes->assertJsonPath('data.summary.approved', 1);
+        $listRes->assertJsonPath('data.summary.expired', 1);
+        $this->assertSame(1, $listRes->json('data.per_page'));
+        $this->assertSame(1, $listRes->json('data.total'));
+
+        // Expired request persisted as expired & returns 409 on approve
+        $this->assertDatabaseHas('lifecycle_approval_requests', ['id' => $expired->id, 'status' => 'expired']);
+        $this->actingAs($this->managerA)
+            ->postJson('/api/lifecycle/approvals/' . $expired->id . '/approve')
+            ->assertStatus(409);
+
+        // Search excludes tenant B and matches SA-MATCH-101
+        $searchRes = $this->actingAs($this->managerA)
+            ->getJson('/api/lifecycle/approvals?search=SA-MATCH-101')
+            ->assertOk();
+        $ids = collect($searchRes->json('data.data'))->pluck('id')->all();
+        $this->assertSame([$pending->id], $ids);
+        $this->assertNotContains($otherTenantReq->id, $ids);
+
+        // Rejection requires mandatory reason
+        $this->actingAs($this->managerA)
+            ->postJson('/api/lifecycle/approvals/' . $pending->id . '/reject', ['note' => ''])
+            ->assertStatus(422);
+
+        // Audit logs listing, filters, sanitization on output, pagination, and delete immutability
+        $secretLog = LifecycleAuditLog::create([
+            'tenant_id' => $this->tenantA,
+            'actor_user_id' => $this->managerA->id,
+            'actor_name' => 'Manager A',
+            'actor_role' => 'manager',
+            'entity_type' => 'sale',
+            'entity_id' => '101',
+            'entity_reference' => 'SA-MATCH-101',
+            'action' => 'reverse',
+            'reason' => 'Audit visibility test',
+            'before_values' => ['password' => 'leak-raw', 'grand_total' => 50],
+            'after_values' => ['lifecycle_state' => 'reversed'],
+            'approval_request_id' => $approved->id,
+            'correlation_id' => 'corr-test-xyz',
+            'created_at' => now(),
+        ]);
+
+        LifecycleAuditLog::create([
+            'tenant_id' => $this->tenantB,
+            'actor_user_id' => $this->adminB->id,
+            'actor_name' => 'Admin B',
+            'entity_type' => 'sale',
+            'entity_id' => '999',
+            'entity_reference' => 'SA_OTHER_B',
+            'action' => 'void',
+            'created_at' => now(),
+        ]);
+
+        $auditRes = $this->actingAs($this->managerA)
+            ->getJson('/api/lifecycle/audit-logs?search=corr-test-xyz&actor_user_id=' . $this->managerA->id . '&per_page=1')
+            ->assertOk();
+
+        $auditRes->assertJsonPath('data.total', 1);
+        $auditRes->assertJsonPath('data.summary.total', 1);
+        $auditRes->assertJsonPath('data.data.0.before_values.password', '[REDACTED]');
+        $auditRes->assertJsonPath('data.data.0.approval_request.id', $approved->id);
+
+        // Cashier without view_lifecycle_audit is blocked from both approvals and audit-logs
+        $this->actingAs($this->cashierA)->getJson('/api/lifecycle/approvals')->assertStatus(403);
+        $this->actingAs($this->cashierA)->getJson('/api/lifecycle/audit-logs')->assertStatus(403);
+
+        // Deleting audit log throws LogicException
+        $this->expectException(LogicException::class);
+        $secretLog->delete();
+    }
+
+    public function test_record_level_lock_prevents_concurrent_cross_action_conflicts_and_validates_dates_and_like_escaping(): void
+    {
+        POSRegister::forceCreate([
+            'user_id' => $this->cashierA->id, 'tenant_id' => $this->tenantA,
+            'cash_in_hand' => 100, 'total_sale' => 50, 'total_amount' => 50,
+            'created_at' => now()->subHours(3), 'closed_at' => now()->subHour(),
+        ]);
+
+        $sale = Sale::forceCreate([
+            'date' => now()->toDateString(), 'customer_id' => $this->customerA->id, 'warehouse_id' => $this->whA->id,
+            'reference_code' => 'SA_100%_MATCH', 'grand_total' => 50, 'paid_amount' => 50, 'status' => 1,
+            'payment_status' => 1, 'payment_type' => $this->paymentTypeA, 'user_id' => $this->cashierA->id, 'tenant_id' => $this->tenantA,
+            'created_at' => now()->subHours(2),
+        ]);
+
+        $otherSale = Sale::forceCreate([
+            'date' => now()->toDateString(), 'customer_id' => $this->customerA->id, 'warehouse_id' => $this->whA->id,
+            'reference_code' => 'SA_100X_NOMATCH', 'grand_total' => 50, 'paid_amount' => 50, 'status' => 1,
+            'payment_status' => 1, 'payment_type' => $this->paymentTypeA, 'user_id' => $this->cashierA->id, 'tenant_id' => $this->tenantA,
+            'created_at' => now()->subHours(2),
+        ]);
+
+        $reqRes = $this->actingAs($this->managerA)
+            ->postJson('/api/lifecycle/sale/' . $sale->id . '/reverse', ['reason' => 'Record-level lock test'])
+            ->assertStatus(202);
+        $approvalId = (int) $reqRes->json('data.approval_request_id');
+
+        // Give managerA void_sales so cross-action void attempt is tested cleanly under record lock
+        Permission::findOrCreate('void_sales', 'web');
+        $approverRole = Role::forceCreate(['name' => 'sup_lock_' . $this->tenantA, 'guard_name' => 'web', 'tenant_id' => $this->tenantA]);
+        $approverRole->syncPermissions(['view_sale', 'reverse_sales', 'void_sales', 'approve_sensitive_operations', 'view_lifecycle_audit']);
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+        $approver = User::create([
+            'first_name' => 'SupLock', 'email' => 'suplock-' . $this->tenantA . '@test.local',
+            'password' => Hash::make('pass1234'), 'tenant_id' => $this->tenantA, 'status' => 1, 'email_verified_at' => now(),
+        ]);
+        $approver->assignRole($approverRole);
+        UserStore::create(['user_id' => $approver->id, 'store_id' => Store::where('tenant_id', $this->tenantA)->value('id')]);
+        Subscription::create(['user_id' => $approver->id, 'plan_id' => $this->planId, 'status' => Subscription::ACTIVE, 'start_date' => now()->subDay(), 'end_date' => now()->addYear()]);
+
+        // Simulate held record-level lock during an active operation on this sale
+        $heldLock = \Illuminate\Support\Facades\Cache::lock('lifecycle:sale:' . $sale->id, 15);
+        $this->assertTrue($heldLock->get());
+        try {
+            // Concurrent approval AND concurrent different-action (void) must both block with 409
+            $this->actingAs($approver)
+                ->postJson('/api/lifecycle/approvals/' . $approvalId . '/approve', ['note' => 'Locked check'])
+                ->assertStatus(409)
+                ->assertJsonPath('error_code', 'LIFECYCLE_LOCK_CONFLICT');
+
+            $this->actingAs($approver)
+                ->postJson('/api/lifecycle/sale/' . $sale->id . '/void', ['reason' => 'Concurrent cross-action'])
+                ->assertStatus(409)
+                ->assertJsonPath('error_code', 'LIFECYCLE_LOCK_CONFLICT');
+        } finally {
+            $heldLock->release();
+        }
+
+        // Once released, approval executes cleanly
+        $this->actingAs($approver)
+            ->postJson('/api/lifecycle/approvals/' . $approvalId . '/approve', ['note' => 'Lock released'])
+            ->assertOk();
+
+        // MED-03: Malformed and inverted date filters must return 422 on both endpoints
+        $this->actingAs($approver)->getJson('/api/lifecycle/approvals?start_date=not-a-date')->assertStatus(422);
+        $this->actingAs($approver)->getJson('/api/lifecycle/approvals?start_date=2026-12-25&end_date=2026-12-20')->assertStatus(422);
+        $this->actingAs($approver)->getJson('/api/lifecycle/audit-logs?end_date=bad-date')->assertStatus(422);
+        $this->actingAs($approver)->getJson('/api/lifecycle/audit-logs?start_date=2026-12-25&end_date=2026-12-20')->assertStatus(422);
+
+        // Valid date range returns 200
+        $today = now()->toDateString();
+        $this->actingAs($approver)->getJson("/api/lifecycle/approvals?start_date={$today}&end_date={$today}")->assertOk();
+        $this->actingAs($approver)->getJson("/api/lifecycle/audit-logs?start_date={$today}&end_date={$today}")->assertOk();
+
+        // LOW-03: Portable LIKE escaping treats '%' and '_' as literals instead of wildcards
+        LifecycleApprovalRequest::create([
+            'tenant_id' => $this->tenantA,
+            'entity_type' => 'sale',
+            'entity_id' => $otherSale->id,
+            'entity_reference' => 'SA_100X_NOMATCH',
+            'action' => 'void',
+            'reason' => 'Wildcard negative control',
+            'status' => 'pending',
+            'requested_by' => $this->cashierA->id,
+            'expires_at' => now()->addDay(),
+        ]);
+
+        $literalMatchApprovals = $this->actingAs($approver)
+            ->getJson('/api/lifecycle/approvals?status=&search=' . urlencode('100%_MATCH'))
+            ->assertOk();
+        $matchedRefIds = collect($literalMatchApprovals->json('data.data'))->pluck('entity_reference')->all();
+        $this->assertSame(['SA_100%_MATCH'], $matchedRefIds);
+
+        LifecycleAuditLog::create([
+            'tenant_id' => $this->tenantA,
+            'actor_user_id' => $approver->id,
+            'actor_name' => 'SupLock',
+            'entity_type' => 'sale',
+            'entity_id' => (string) $otherSale->id,
+            'entity_reference' => 'SA_100X_NOMATCH',
+            'action' => 'void',
+            'reason' => 'Negative control log',
+            'created_at' => now(),
+        ]);
+
+        $literalMatchLogs = $this->actingAs($approver)
+            ->getJson('/api/lifecycle/audit-logs?search=' . urlencode('100%_MATCH'))
+            ->assertOk();
+        $matchedLogRefs = collect($literalMatchLogs->json('data.data'))->pluck('entity_reference')->unique()->values()->all();
+        $this->assertSame(['SA_100%_MATCH'], $matchedLogRefs);
+    }
+
     public function test_disabled_plan_feature_blocks_lifecycle_mutation_with_403(): void
     {
         $sale = Sale::forceCreate([
@@ -441,7 +816,7 @@ class LifecycleRbacAuditAndApprovalTest extends TestCase
         }
 
         $tables = [
-            'media', 'variation_products', 'lifecycle_approval_requests', 'lifecycle_audit_logs', 'pos_register', 'stock_movements',
+            'media', 'variation_products', 'lifecycle_approval_requests', 'lifecycle_audit_logs', 'pos_register_shifts', 'pos_register', 'stock_movements',
             'inventory_cost_layers', 'sale_return_items', 'sales_return', 'sales_payments',
             'sale_items', 'sales', 'manage_stocks', 'products', 'main_products',
             'units', 'base_units', 'brands', 'product_categories', 'payment_methods', 'customers', 'warehouses',
@@ -466,8 +841,8 @@ class LifecycleRbacAuditAndApprovalTest extends TestCase
         Schema::create('role_has_permissions', function (Blueprint $t) { $t->unsignedBigInteger('permission_id'); $t->unsignedBigInteger('role_id'); });
         Schema::create('model_has_roles', function (Blueprint $t) { $t->unsignedBigInteger('role_id'); $t->string('model_type'); $t->unsignedBigInteger('model_id'); });
         Schema::create('model_has_permissions', function (Blueprint $t) { $t->unsignedBigInteger('permission_id'); $t->string('model_type'); $t->unsignedBigInteger('model_id'); });
-        Schema::create('warehouses', function (Blueprint $t) { $t->id(); $t->string('name'); $t->string('tenant_id')->nullable(); $t->tinyInteger('status')->default(1); $t->timestamps(); });
-        Schema::create('customers', function (Blueprint $t) { $t->id(); $t->string('name'); $t->string('tenant_id')->nullable(); $t->timestamps(); });
+        Schema::create('warehouses', function (Blueprint $t) { $t->id(); $t->string('name'); $t->string('tenant_id')->nullable(); $t->unsignedBigInteger('store_id')->nullable(); $t->tinyInteger('status')->default(1); $t->timestamps(); });
+        Schema::create('customers', function (Blueprint $t) { $t->id(); $t->string('name'); $t->string('tenant_id')->nullable(); $t->boolean('is_active')->default(true); $t->timestamp('archived_at')->nullable(); $t->unsignedBigInteger('archived_by')->nullable(); $t->string('archive_reason')->nullable(); $t->timestamps(); });
         Schema::create('payment_methods', function (Blueprint $t) { $t->id(); $t->string('name'); $t->tinyInteger('status')->default(1); $t->string('tenant_id')->nullable(); $t->timestamps(); });
         Schema::create('brands', function (Blueprint $t) { $t->id(); $t->string('name'); $t->string('tenant_id')->nullable(); $t->timestamps(); });
         Schema::create('product_categories', function (Blueprint $t) { $t->id(); $t->string('name'); $t->string('tenant_id')->nullable(); $t->timestamps(); });
@@ -486,6 +861,7 @@ class LifecycleRbacAuditAndApprovalTest extends TestCase
         Schema::create('sales_return', function (Blueprint $t) { $t->id(); $t->date('date'); $t->unsignedBigInteger('sale_id')->nullable(); $t->unsignedBigInteger('customer_id')->nullable(); $t->unsignedBigInteger('warehouse_id')->nullable(); $t->float('grand_total')->default(0); $t->tinyInteger('status')->default(1); $t->string('tenant_id')->nullable(); $t->string('lifecycle_state')->default('posted'); $t->timestamps(); });
         Schema::create('sale_return_items', function (Blueprint $t) { $t->id(); $t->unsignedBigInteger('sale_return_id'); $t->unsignedBigInteger('product_id'); $t->float('quantity')->default(0); $t->timestamps(); });
         Schema::create('pos_register', function (Blueprint $t) { $t->id(); $t->unsignedBigInteger('user_id'); $t->string('tenant_id')->nullable(); $t->float('cash_in_hand')->default(0); $t->float('total_sale')->default(0); $t->float('total_return')->default(0); $t->float('total_amount')->default(0); $t->timestamp('closed_at')->nullable(); $t->timestamps(); });
+        Schema::create('pos_register_shifts', function (Blueprint $t) { $t->id(); $t->string('tenant_id')->nullable(); $t->unsignedBigInteger('terminal_id')->nullable(); $t->unsignedBigInteger('assigned_cashier_id')->nullable(); $t->string('status')->default('open'); $t->timestamp('opened_at')->nullable(); $t->timestamp('closed_at')->nullable(); $t->timestamps(); });
         Schema::create('lifecycle_audit_logs', function (Blueprint $t) { $t->id(); $t->string('tenant_id')->nullable(); $t->unsignedBigInteger('store_id')->nullable(); $t->unsignedBigInteger('actor_user_id')->nullable(); $t->string('actor_name')->nullable(); $t->string('actor_role')->nullable(); $t->string('entity_type'); $t->string('entity_id'); $t->string('entity_reference')->nullable(); $t->string('action'); $t->string('reason')->nullable(); $t->json('before_values')->nullable(); $t->json('after_values')->nullable(); $t->json('related_transaction_ids')->nullable(); $t->unsignedBigInteger('approval_request_id')->nullable(); $t->unsignedBigInteger('approved_by_user_id')->nullable(); $t->string('approved_by_role')->nullable(); $t->string('correlation_id')->nullable(); $t->string('ip_address')->nullable(); $t->string('user_agent')->nullable(); $t->timestamp('created_at')->nullable(); });
         Schema::create('lifecycle_approval_requests', function (Blueprint $t) { $t->id(); $t->string('tenant_id')->nullable(); $t->unsignedBigInteger('store_id')->nullable(); $t->string('entity_type'); $t->unsignedBigInteger('entity_id'); $t->string('entity_reference')->nullable(); $t->string('action'); $t->json('payload_json')->nullable(); $t->string('reason'); $t->string('target_state_hash')->nullable(); $t->string('status')->default('pending'); $t->unsignedBigInteger('requested_by'); $t->string('requested_role')->nullable(); $t->unsignedBigInteger('reviewed_by')->nullable(); $t->string('reviewed_role')->nullable(); $t->string('review_note')->nullable(); $t->timestamp('reviewed_at')->nullable(); $t->timestamp('expires_at')->nullable(); $t->timestamps(); });
     }

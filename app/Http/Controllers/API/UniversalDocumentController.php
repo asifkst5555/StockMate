@@ -37,6 +37,7 @@ class UniversalDocumentController extends AppBaseController
             'store_id' => 'nullable|integer|min:1',
             'format' => 'nullable|string|in:a4,80mm,58mm',
             'document_data' => 'nullable|array',
+            'include_denominations' => 'nullable|boolean',
         ]);
 
         $user = Auth::user();

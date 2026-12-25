@@ -62,6 +62,9 @@ class SalesPaymentAPIController extends AppBaseController
 
         // Prevent reassigning a payment to another sale_id via request payload
         $input = Arr::except($request->all(), ['sale_id']);
+        if (! isset($input['idempotency_key']) && $request->header('Idempotency-Key') !== null) {
+            $input['idempotency_key'] = $request->header('Idempotency-Key');
+        }
 
         $salePayment = $this->salesPaymentRepository->updateSalePayment($input, $salesPayment);
 

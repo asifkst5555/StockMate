@@ -53,19 +53,27 @@ const SalePayment = (props) => {
     const itemsValue =
         currencySymbol &&
         customerPayment.length >= 0 &&
-        customerPayment.map((sale) => ({
-            date: getFormattedDate(
-                sale.sale.date,
-                allConfigData && allConfigData
-            ),
-            time: moment(sale.sale.created_at).format("LT"),
-            reference_code: sale.sale.reference_code,
-            payment_type: sale.sale.payment_type,
-            payment_type_name: paymentMethodName(paymentMethods, sale && sale.sale),
-            amount: sale.sale.paid_amount,
-            id: sale.sale.id,
-            currency: currencySymbol,
-        }));
+        customerPayment.map((payment) => {
+            const saleRecord = payment.sale || {};
+            const paymentDate = payment.payment_date || payment.created_at || saleRecord.date;
+            return {
+                date: paymentDate
+                    ? getFormattedDate(paymentDate, allConfigData && allConfigData)
+                    : "-",
+                time: moment(payment.created_at || saleRecord.created_at).format("LT"),
+                reference_code: payment.reference || saleRecord.reference_code || "-",
+                sale_reference: saleRecord.reference_code || "-",
+                payment_type: payment.payment_type ?? saleRecord.payment_type,
+                payment_type_name: paymentMethodName(paymentMethods, {
+                    payment_type: payment.payment_type ?? saleRecord.payment_type,
+                }),
+                amount: payment.amount !== undefined && payment.amount !== null
+                    ? payment.amount
+                    : (saleRecord.paid_amount ?? 0),
+                id: payment.id || saleRecord.id,
+                currency: currencySymbol,
+            };
+        });
 
     const columns = [
         {

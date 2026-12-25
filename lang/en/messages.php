@@ -90,6 +90,13 @@ return [
         'notes' => 'Notes',
         'variation' => 'Variation',
         'variation_type' => 'Variation Type',
+        'payment_method' => 'Payment Method',
+        'cash_received' => 'Cash Received',
+        'change_returned' => 'Change Returned',
+        'amount_applied' => 'Amount Applied',
+        'payment_breakdown' => 'Payment Breakdown',
+        'denomination' => 'Denomination',
+        'denomination_breakdown' => 'Cash Denomination Breakdown',
     ],
 
     'error' => [

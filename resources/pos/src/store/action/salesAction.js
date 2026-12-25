@@ -30,6 +30,9 @@ export const fetchSales =
                     filter.order_By ||
                     filter.created_at ||
                     filter.customer_id ||
+                    filter.user_id ||
+                    filter.terminal_id ||
+                    filter.shift_id ||
                     filter.warehouse_id ||
                     filter.start_date ||
                     filter.end_date ||

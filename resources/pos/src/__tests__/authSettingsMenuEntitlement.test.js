@@ -1,4 +1,4 @@
-import { prepareUserMenuRoutes, adminMenu } from '../config/asideConfig';
+import { prepareUserMenuRoutes, prepareAdminMenuRoutes, adminMenu } from '../config/asideConfig';
 import { Permissions, ROLES } from '../constants';
 
 describe('Auth Settings Menu Visibility & Entitlement Synchronization', () => {
@@ -22,14 +22,16 @@ describe('Auth Settings Menu Visibility & Entitlement Synchronization', () => {
         expect(routes.some((r) => r.name === 'store')).toBe(true);
     });
 
-    test('2. Auth Settings is visible to authorized Store Admin when entitlement is enabled', () => {
+    test('2. Auth Settings and Trial Settings are strictly excluded from Store Admin userMenu even if auth_settings entitlement is true', () => {
         const routes = prepareUserMenuRoutes(
             basePermissions,
-            { is_expired: false, entitlements: { auth_settings: true } },
+            { is_expired: false, entitlements: { auth_settings: true, trial_settings: true } },
             { roles: ROLES.ADMIN }
         );
 
-        expect(routes.some((r) => r.name === 'Auth Settings')).toBe(true);
+        expect(routes.some((r) => r.name === 'Auth Settings')).toBe(false);
+        expect(routes.some((r) => r.name === 'Trial Settings')).toBe(false);
+        expect(routes.some((r) => r.to && r.to.startsWith('/admin/'))).toBe(false);
     });
 
     test('3. Auth Settings is hidden when manage_setting permission is missing', () => {
@@ -52,7 +54,13 @@ describe('Auth Settings Menu Visibility & Entitlement Synchronization', () => {
         expect(routes.some((r) => r.name === 'Auth Settings')).toBe(false);
     });
 
-    test('5. Super Admin retains Auth Settings in adminMenu', () => {
-        expect(adminMenu.some((r) => r.to === '/admin/auth-settings')).toBe(true);
+    test('5. Super Admin retains Auth Settings inside adminMenu Platform Settings submenu', () => {
+        const prepared = prepareAdminMenuRoutes();
+        const hasAuth = prepared.some(
+            (r) =>
+                r.to === '/admin/auth-settings' ||
+                (Array.isArray(r.newRoute) && r.newRoute.some((s) => s.to === '/admin/auth-settings'))
+        );
+        expect(hasAuth).toBe(true);
     });
 });

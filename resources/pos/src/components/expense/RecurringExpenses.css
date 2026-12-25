@@ -1,0 +1,202 @@
+.sm-exp-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+    margin-bottom: 1.15rem;
+    padding-bottom: 0.75rem;
+    border-bottom: 1px solid #e2e8f0;
+}
+
+.sm-exp-tab-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.6rem 1.05rem;
+    border-radius: 0.65rem;
+    border: 1px solid #e2e8f0;
+    background-color: #ffffff;
+    color: #64748b;
+    font-size: 0.875rem;
+    font-weight: 600;
+    text-decoration: none;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    transition: background-color 150ms ease, border-color 150ms ease,
+        color 150ms ease, box-shadow 150ms ease, transform 150ms ease;
+    white-space: nowrap;
+}
+
+.sm-exp-tab-link:hover {
+    color: #0f172a;
+    background-color: #f8fafc;
+    border-color: #cbd5e1;
+    transform: translateY(-1px);
+    text-decoration: none;
+}
+
+.sm-exp-tab-link:focus-visible {
+    outline: none;
+    border-color: #f97316;
+    box-shadow: 0 0 0 0.2rem rgba(249, 115, 22, 0.25);
+}
+
+.sm-exp-tab-link--active,
+.sm-exp-tab-link--active:hover {
+    color: #f97316;
+    background-color: #fff7ed;
+    border: 1.5px solid #f97316;
+    box-shadow: 0 2px 6px rgba(249, 115, 22, 0.14);
+    transform: none;
+}
+
+.sm-re-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.9rem;
+    margin-bottom: 1.15rem;
+}
+
+.sm-re-kpi-card {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 0.75rem;
+    padding: 0.95rem 1.1rem;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    border-top: 3px solid #cbd5e1;
+    transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.sm-re-kpi-card--active {
+    border-top-color: #16a34a;
+}
+
+.sm-re-kpi-card--paused {
+    border-top-color: #f59e0b;
+}
+
+.sm-re-kpi-card--generated {
+    border-top-color: #f97316;
+}
+
+.sm-re-kpi-card--failed {
+    border-top-color: #dc2626;
+}
+
+.sm-re-kpi-label {
+    font-size: 0.73rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: #64748b;
+    margin-bottom: 0.35rem;
+}
+
+.sm-re-kpi-value {
+    font-size: 1.55rem;
+    font-weight: 700;
+    color: #0f172a;
+    line-height: 1.15;
+}
+
+.sm-re-surface {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 0.85rem;
+    padding: 1.15rem;
+    box-shadow: 0 1px 4px rgba(15, 23, 42, 0.04);
+}
+
+.sm-re-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.24rem 0.6rem;
+    border-radius: 999px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    text-transform: capitalize;
+    white-space: nowrap;
+}
+
+.sm-re-badge--active,
+.sm-re-badge--generated {
+    background: #dcfce7;
+    color: #166534;
+    border: 1px solid #bbf7d0;
+}
+
+.sm-re-badge--paused,
+.sm-re-badge--pending,
+.sm-re-badge--processing {
+    background: #fef3c7;
+    color: #92400e;
+    border: 1px solid #fde68a;
+}
+
+.sm-re-badge--failed {
+    background: #fee2e2;
+    color: #991b1b;
+    border: 1px solid #fecaca;
+}
+
+.sm-re-badge--cancelled,
+.sm-re-badge--skipped {
+    background: #f1f5f9;
+    color: #475569;
+    border: 1px solid #cbd5e1;
+}
+
+.sm-re-badge--completed {
+    background: #fff7ed;
+    color: #c2410c;
+    border: 1px solid #fed7aa;
+}
+
+.sm-re-action-btn {
+    border-radius: 0.5rem;
+    padding: 0.25rem 0.6rem;
+    font-size: 0.78rem;
+    font-weight: 600;
+}
+
+.sm-re-filter-input {
+    min-height: 36px;
+    border-radius: 10px !important;
+    border-color: #e5e7eb !important;
+    font-size: 13px !important;
+}
+
+.sm-re-modal-input {
+    min-height: 40px;
+    border-radius: 10px !important;
+    border-color: #e5e7eb !important;
+}
+
+.sm-re-filter-btn {
+    min-height: 36px;
+    border-radius: 10px !important;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+@media (max-width: 992px) {
+    .sm-re-kpi-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 576px) {
+    .sm-exp-tabs {
+        gap: 0.625rem;
+    }
+
+    .sm-exp-tab-link {
+        padding: 0.5rem 0.85rem;
+        font-size: 0.82rem;
+    }
+
+    .sm-re-kpi-grid {
+        grid-template-columns: 1fr;
+    }
+}

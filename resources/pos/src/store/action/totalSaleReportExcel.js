@@ -19,6 +19,15 @@ export const totalSaleReportExcel = (dates, setIsWarehouseValue, filter = {}, is
     if (filter.customer_id && String(filter.customer_id) !== '0') {
         params.set('customer_id', filter.customer_id);
     }
+    if (filter.user_id && String(filter.user_id) !== '0') {
+        params.set('user_id', filter.user_id);
+    }
+    if (filter.terminal_id && String(filter.terminal_id) !== '0') {
+        params.set('terminal_id', filter.terminal_id);
+    }
+    if (filter.shift_id && String(filter.shift_id) !== '0') {
+        params.set('shift_id', filter.shift_id);
+    }
     if (filter.status && String(filter.status) !== '0') {
         params.set('status', filter.status);
     }

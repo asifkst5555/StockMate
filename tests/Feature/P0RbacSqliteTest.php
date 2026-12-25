@@ -269,6 +269,14 @@ class P0RbacSqliteTest extends TestCase
             $table->timestamps();
         });
 
+        Schema::create('payment_methods', function (Blueprint $table) {
+            $table->id();
+            $table->string('name');
+            $table->tinyInteger('status')->default(1);
+            $table->string('tenant_id')->nullable();
+            $table->timestamps();
+        });
+
         Schema::create('expenses', function (Blueprint $table) {
             $table->id();
             $table->string('tenant_id')->nullable();
@@ -758,5 +766,75 @@ class P0RbacSqliteTest extends TestCase
             'role_id' => $presetId,
             'stores' => [$basic['store']->id],
         ])->assertStatus(201);
+    }
+
+    public function test_payment_methods_mutations_restricted_to_account_owner_only(): void
+    {
+        $this->seedCanonicalPermissions();
+        Permission::findOrCreate('manage_setting', 'web');
+        $adv = $this->createOwner('pmowner', true);
+
+        $delegatedRole = Role::withoutGlobalScope('tenant')->create([
+            'name' => 'DelegatedAdminWithSetting',
+            'display_name' => 'Delegated Admin',
+            'guard_name' => 'web',
+            'owner_user_id' => $adv['owner']->id,
+            'tenant_id' => $adv['tenantId'],
+            'is_active' => true,
+        ]);
+        $delegatedRole->syncPermissions(['manage_setting', 'view_pos_screen']);
+
+        $delegatedUser = User::create([
+            'first_name' => 'Delegated',
+            'last_name' => 'Admin',
+            'email' => 'delegated.pm@stockmate.test',
+            'phone' => '19990001111',
+            'password' => Hash::make('Secret@123'),
+            'email_verified_at' => now(),
+            'tenant_id' => $adv['tenantId'],
+            'status' => 1,
+        ]);
+        UserStore::create(['user_id' => $delegatedUser->id, 'store_id' => $adv['store']->id]);
+        $delegatedUser->assignRole($delegatedRole);
+
+        // Account Owner CAN create, read, update, and toggle payment methods
+        $created = $this->actingAs($adv['owner'], 'sanctum')
+            ->postJson('/api/payment-methods', ['name' => 'bKash'])
+            ->assertStatus(201);
+        $pmId = $created->json('data.id');
+
+        $this->actingAs($adv['owner'], 'sanctum')
+            ->getJson('/api/payment-methods/' . $pmId)
+            ->assertStatus(200);
+
+        $this->actingAs($adv['owner'], 'sanctum')
+            ->putJson('/api/payment-methods/' . $pmId, ['name' => 'bKash Merchant'])
+            ->assertStatus(200);
+
+        // Delegated staff WITH manage_setting CAN read index list for POS/checkout,
+        // but CANNOT show/create/update/delete/status-change payment methods (403)
+        $this->actingAs($delegatedUser, 'sanctum')
+            ->getJson('/api/payment-methods')
+            ->assertStatus(200);
+
+        $this->actingAs($delegatedUser, 'sanctum')
+            ->getJson('/api/payment-methods/' . $pmId)
+            ->assertStatus(403);
+
+        $this->actingAs($delegatedUser, 'sanctum')
+            ->postJson('/api/payment-methods', ['name' => 'Nagad'])
+            ->assertStatus(403);
+
+        $this->actingAs($delegatedUser, 'sanctum')
+            ->putJson('/api/payment-methods/' . $pmId, ['name' => 'Hacked'])
+            ->assertStatus(403);
+
+        $this->actingAs($delegatedUser, 'sanctum')
+            ->postJson('/api/payment-methods/status-change/' . $pmId)
+            ->assertStatus(403);
+
+        $this->actingAs($delegatedUser, 'sanctum')
+            ->deleteJson('/api/payment-methods/' . $pmId)
+            ->assertStatus(403);
     }
 }

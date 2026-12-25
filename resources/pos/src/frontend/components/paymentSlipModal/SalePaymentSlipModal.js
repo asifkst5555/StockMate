@@ -297,7 +297,13 @@ const SalePaymentSlipModal = (props) => {
                         )}
                     </div>
                 </div>
-                {updateProducts?.payment_status == paymentStatusOptionsConstant.PAID ? <Table striped className="mb-0">
+                {updateProducts?.payment_status == paymentStatusOptionsConstant.PAID ? (() => {
+                    const slipAllocations = Array.isArray(updateProducts?.payment_allocations) ? updateProducts.payment_allocations : [];
+                    const slipSummary = updateProducts?.payment_summary || null;
+                    const slipCashReceived = slipSummary?.cash_tendered_total ?? updateProducts?.cash_tendered ?? updateProducts?.received_amount ?? 0;
+                    const slipChangeReturn = slipSummary?.change_returned_total ?? updateProducts?.changeReturn ?? 0;
+                    return (
+                    <Table striped className="mb-0">
                     <thead>
                         <tr>
                             <th className="py-2 px-0">
@@ -310,12 +316,35 @@ const SalePaymentSlipModal = (props) => {
                                     "amount.title"
                                 )}
                             </th>
-                            {updateProducts?.changeReturn ? <th className="text-end py-2 px-0">
+                            {Number(slipCashReceived) > 0 ? <th className="text-end py-2 px-0">
+                                Cash Received
+                            </th> : ''}
+                            {Number(slipChangeReturn) > 0 ? <th className="text-end py-2 px-0">
                                 {getFormattedMessage("pos.change-return.label")}
                             </th> : ''}
                         </tr>
                     </thead>
                     <tbody>
+                        {slipAllocations.length > 0 ? (
+                            slipAllocations.map((alloc, idx) => (
+                                <tr key={alloc.id || idx}>
+                                    <td className="py-2 px-0">{alloc.payment_method_name}</td>
+                                    <td className="text-end py-2 px-0">
+                                        {currencySymbolHandling(allConfigData, currency, alloc.amount_applied)}
+                                    </td>
+                                    {Number(slipCashReceived) > 0 ? <td className="text-end py-2 px-0">
+                                        {alloc.is_cash && alloc.cash_tendered !== null
+                                            ? currencySymbolHandling(allConfigData, currency, alloc.cash_tendered)
+                                            : "—"}
+                                    </td> : ''}
+                                    {Number(slipChangeReturn) > 0 ? <td className="text-end py-2 px-0">
+                                        {alloc.is_cash
+                                            ? currencySymbolHandling(allConfigData, currency, alloc.change_returned || 0)
+                                            : "—"}
+                                    </td> : ''}
+                                </tr>
+                            ))
+                        ) : (
                         <tr>
                             <td className="py-2 px-0">
                                 {" "}
@@ -325,19 +354,24 @@ const SalePaymentSlipModal = (props) => {
                                 {currencySymbolHandling(
                                     allConfigData,
                                     currency,
-                                    updateProducts?.grand_total
+                                    slipSummary?.applied_total ?? updateProducts?.paid_amount ?? updateProducts?.grand_total
                                 )}
                             </td>
-                            {updateProducts?.changeReturn ?  <td className="text-end py-2 px-0">
+                            {Number(slipCashReceived) > 0 ? <td className="text-end py-2 px-0">
+                                {currencySymbolHandling(allConfigData, currency, slipCashReceived)}
+                            </td> : ''}
+                            {Number(slipChangeReturn) > 0 ? <td className="text-end py-2 px-0">
                                 {currencySymbolHandling(
                                     allConfigData,
                                     currency,
-                                    updateProducts?.changeReturn || 0
+                                    slipChangeReturn || 0
                                 )}
                             </td> : ''}
                         </tr>
+                        )}
                     </tbody>
-                </Table> : ''}
+                </Table>);
+                })() : ''}
                 {updateProducts?.payment_status == paymentStatusOptionsConstant.PARTIAL ? <Table striped className="mb-0">
                     <thead>
                         <tr>

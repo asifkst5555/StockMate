@@ -2,6 +2,7 @@
 
 namespace App\Services\Documents;
 
+use App\Models\CashCount;
 use App\Models\Expense;
 use App\Models\Purchase;
 use App\Models\PurchaseReturn;
@@ -12,7 +13,9 @@ use App\Models\Setting;
 use App\Models\Store;
 use App\Models\Transfer;
 use App\Models\User;
+use App\Services\CashDrawer\DenominationService;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\Facades\Schema;
 
 class DocumentDataService
 {
@@ -31,7 +34,13 @@ class DocumentDataService
     ): array {
         return match ($documentType) {
             'sale' => $this->buildFromRecord(
-                $this->findTenantScoped(Sale::class, $documentId, $user, ['customer', 'saleItems.product', 'payments']),
+                $this->findTenantScoped(Sale::class, $documentId, $user, [
+                    'user:id,first_name,last_name',
+                    'customer',
+                    'saleItems.product',
+                    'payments.paymentMethod',
+                    'payments.shift.terminal',
+                ]),
                 fn (Sale $r, array $store) => $this->fromSale($r, $store)
             ),
             'purchase' => $this->buildFromRecord(
@@ -43,7 +52,13 @@ class DocumentDataService
                 fn (Quotation $r, array $store) => $this->fromQuotation($r, $store)
             ),
             'sale_return' => $this->buildFromRecord(
-                $this->findTenantScoped(SaleReturn::class, $documentId, $user, ['customer', 'saleReturnItems.product']),
+                $this->findTenantScoped(SaleReturn::class, $documentId, $user, [
+                    'customer',
+                    'saleReturnItems.product',
+                    'refundPaymentMethod',
+                    'shift.terminal',
+                    'sale.user:id,first_name,last_name',
+                ]),
                 fn (SaleReturn $r, array $store) => $this->fromSaleReturn($r, $store)
             ),
             'purchase_return' => $this->buildFromRecord(
@@ -226,13 +241,81 @@ class DocumentDataService
             'subtotal' => (float) $item->sub_total,
         ])->values()->all();
 
-        $paid = (float) ($sale->paid_amount ?? $sale->payments?->sum('amount') ?? 0);
+        $appliedMinor = 0;
+        $cashTenderedMinor = 0;
+        $changeReturnedMinor = 0;
+        $methodNames = [];
+        $allocations = [];
+        $registerName = null;
+
+        foreach ($sale->payments as $payment) {
+            $isReversed = ($payment->lifecycle_state ?? 'posted') === 'reversed'
+                || ($payment->entry_type ?? 'payment') === 'reversal';
+            $rowAppliedMinor = DenominationService::toMinor($payment->amount ?? 0);
+            $appliedMinor += $rowAppliedMinor;
+            if ($isReversed) {
+                continue;
+            }
+
+            $method = $payment->relationLoaded('paymentMethod') ? $payment->paymentMethod : null;
+            $isCash = $method ? $method->isCashMethod() : ((int) $payment->payment_type === Sale::CASH);
+            $methodName = $method?->name ?? ($isCash ? 'Cash' : 'Other');
+            $methodNames[] = $methodName;
+
+            $tenderedMinor = $isCash
+                ? DenominationService::toMinor($payment->tendered_amount ?? $payment->received_amount ?? $payment->amount ?? 0)
+                : $rowAppliedMinor;
+            $changeMinor = $isCash
+                ? DenominationService::toMinor($payment->change_amount ?? max(0, DenominationService::fromMinor($tenderedMinor - $rowAppliedMinor)))
+                : 0;
+
+            if ($isCash) {
+                $cashTenderedMinor += $tenderedMinor;
+                $changeReturnedMinor += $changeMinor;
+            }
+
+            if ($registerName === null && $payment->relationLoaded('shift') && $payment->shift?->relationLoaded('terminal')) {
+                $registerName = $payment->shift->terminal?->name;
+            }
+
+            $allocations[] = [
+                'method' => $methodName,
+                'is_cash' => $isCash,
+                'applied' => DenominationService::fromMinor($rowAppliedMinor),
+                'tendered' => $isCash ? DenominationService::fromMinor($tenderedMinor) : null,
+                'change' => $isCash ? DenominationService::fromMinor($changeMinor) : 0.0,
+            ];
+        }
+
+        $paid = DenominationService::fromMinor($appliedMinor);
+        $grandMinor = DenominationService::toMinor($sale->grand_total ?? 0);
+        $due = DenominationService::fromMinor(max(0, $grandMinor - $appliedMinor));
+        $cashierName = $sale->relationLoaded('user') && $sale->user
+            ? trim(($sale->user->first_name ?? '') . ' ' . ($sale->user->last_name ?? ''))
+            : '';
+
+        $denominations = [];
+        if (request()->boolean('include_denominations') && Schema::hasTable('cash_counts')) {
+            $paymentIds = $sale->payments->pluck('id')->all();
+            $counts = CashCount::with(['items.denomination', 'currency'])
+                ->where('context', CashCount::CONTEXT_CHECKOUT_TENDERED)
+                ->where(function ($q) use ($sale, $paymentIds) {
+                    $q->where(fn ($sub) => $sub->where('reference_type', 'sale')->where('reference_id', $sale->id));
+                    if (! empty($paymentIds)) {
+                        $q->orWhere(fn ($sub) => $sub->where('reference_type', 'sales_payment')->whereIn('reference_id', $paymentIds));
+                    }
+                })
+                ->get();
+            $denominations = DenominationService::formatCashCountsForApi($counts, (string) ($store['currency'] ?? ''));
+        }
 
         return [
             'title' => 'SALES INVOICE',
             'reference' => $sale->reference_code ?? ('SA-' . $sale->id),
             'date' => (string) ($sale->date ?? $sale->created_at?->format('Y-m-d')),
             'status' => $paid >= (float) $sale->grand_total ? 'Paid' : ($paid > 0 ? 'Partial' : 'Unpaid'),
+            'cashier' => $cashierName !== '' ? $cashierName : null,
+            'register' => $registerName,
             'store' => $store,
             'party' => $sale->customer ? [
                 'label' => 'Customer',
@@ -251,7 +334,13 @@ class DocumentDataService
             ],
             'payment' => [
                 'paid' => $paid,
-                'due' => max(0, (float) $sale->grand_total - $paid),
+                'applied' => $paid,
+                'tendered' => DenominationService::fromMinor($cashTenderedMinor),
+                'change' => DenominationService::fromMinor($changeReturnedMinor),
+                'due' => $due,
+                'method_summary' => ! empty($methodNames) ? implode(', ', array_values(array_unique($methodNames))) : null,
+                'allocations' => $allocations,
+                'denominations' => $denominations,
             ],
             'notes' => $sale->note ?? '',
         ];
@@ -364,11 +453,24 @@ class DocumentDataService
             'subtotal' => (float) $item->sub_total,
         ])->values()->all();
 
+        $refunded = (float) ($saleReturn->paid_amount ?? 0);
+        $grandTotal = (float) ($saleReturn->grand_total ?? 0);
+        if ($refunded <= 0 && (int) ($saleReturn->payment_status ?? 0) === SaleReturn::PAID) {
+            $refunded = $grandTotal;
+        }
+        $methodName = $saleReturn->relationLoaded('refundPaymentMethod') && $saleReturn->refundPaymentMethod
+            ? $saleReturn->refundPaymentMethod->name
+            : (((int) $saleReturn->payment_type === SaleReturn::CASH || ! $saleReturn->payment_type) ? 'Cash' : 'Other');
+        $cashierName = $saleReturn->relationLoaded('sale') && $saleReturn->sale?->relationLoaded('user') && $saleReturn->sale->user
+            ? trim(($saleReturn->sale->user->first_name ?? '') . ' ' . ($saleReturn->sale->user->last_name ?? ''))
+            : '';
+
         return [
             'title' => 'SALES RETURN',
             'reference' => $saleReturn->reference_code ?? ('SR-' . $saleReturn->id),
             'date' => (string) ($saleReturn->date ?? $saleReturn->created_at?->format('Y-m-d')),
-            'status' => 'Returned',
+            'status' => $refunded >= $grandTotal ? 'Paid' : ($refunded > 0 ? 'Partial' : 'Unpaid'),
+            'cashier' => $cashierName !== '' ? $cashierName : null,
             'store' => $store,
             'party' => $saleReturn->customer ? [
                 'label' => 'Customer',
@@ -381,7 +483,17 @@ class DocumentDataService
                 'discount' => (float) ($saleReturn->discount ?? 0),
                 'tax' => (float) ($saleReturn->tax_amount ?? 0),
                 'shipping' => (float) ($saleReturn->shipping ?? 0),
-                'grandTotal' => (float) $saleReturn->grand_total,
+                'grandTotal' => $grandTotal,
+            ],
+            'payment' => [
+                'paid' => $refunded,
+                'applied' => $refunded,
+                'tendered' => 0.0,
+                'change' => 0.0,
+                'due' => max(0.0, round($grandTotal - $refunded, 2)),
+                'method_summary' => $methodName,
+                'allocations' => [],
+                'denominations' => [],
             ],
             'notes' => $saleReturn->note ?? '',
         ];

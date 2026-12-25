@@ -7,6 +7,7 @@ use App\Http\Requests\CreateSaleRequest;
 use App\Http\Requests\UpdateSaleRequest;
 use App\Http\Resources\SaleCollection;
 use App\Http\Resources\SaleResource;
+use App\Models\CashCount;
 use App\Models\Customer;
 use App\Models\Hold;
 use App\Models\Product;
@@ -16,7 +17,9 @@ use App\Models\Taxes;
 use App\Models\Setting;
 use App\Models\Warehouse;
 use App\Repositories\SaleRepository;
+use App\Services\CashDrawer\DenominationService;
 use App\Services\Reporting\SalesReportQueryService;
+use Illuminate\Support\Facades\Schema;
 use Exception;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -44,13 +47,21 @@ class SaleAPIController extends AppBaseController
     {
         $perPage = getPageSize($request);
 
-        $salesQuery = Sale::query()->with([
-            'user',
+        $with = [
+            'user:id,first_name,last_name,email',
             'customer',
             'warehouse',
             'saleItems.product.variationProduct.variationType',
-            'payments',
-        ]);
+            'payments.paymentMethod',
+        ];
+        if (Schema::hasTable('pos_register_shifts')) {
+            $with[] = 'payments.shift.terminal';
+        }
+        if (Schema::hasTable('sales_return')) {
+            $with[] = 'saleReturns';
+        }
+
+        $salesQuery = Sale::query()->with($with);
 
         SalesReportQueryService::applyFilters($salesQuery, $request);
         $this->applyTransactionLifecycleFilter($salesQuery, $request, 'sales');
@@ -142,12 +153,21 @@ class SaleAPIController extends AppBaseController
 
     public function show($id): SaleResource
     {
-        $sale = $this->saleRepository->with([
+        $with = [
+            'user:id,first_name,last_name,email',
             'saleItems.product.variationProduct.variationType',
             'customer',
             'warehouse',
-            'payments',
-        ])->find($id);
+            'payments.paymentMethod',
+        ];
+        if (Schema::hasTable('pos_register_shifts')) {
+            $with[] = 'payments.shift.terminal';
+        }
+        if (Schema::hasTable('sales_return')) {
+            $with[] = 'saleReturns.refundPaymentMethod';
+        }
+
+        $sale = $this->saleRepository->with($with)->find($id);
 
         return new SaleResource($sale);
     }
@@ -206,7 +226,16 @@ class SaleAPIController extends AppBaseController
     public function pdfDownload(Sale $sale): JsonResponse
     {
         ini_set('memory_limit', '-1');
-        $sale = $sale->load('customer', 'saleItems.product.variationProduct.variationType', 'payments');
+        $with = [
+            'user:id,first_name,last_name,email',
+            'customer',
+            'saleItems.product.variationProduct.variationType',
+            'payments.paymentMethod',
+        ];
+        if (Schema::hasTable('pos_register_shifts')) {
+            $with[] = 'payments.shift.terminal';
+        }
+        $sale = $sale->load($with);
         $data = [];
         if (Storage::exists('pdf/Sale-' . $sale->reference_code . '.pdf')) {
             Storage::delete('pdf/Sale-' . $sale->reference_code . '.pdf');
@@ -248,7 +277,26 @@ class SaleAPIController extends AppBaseController
 
     public function saleInfo(Sale $sale): JsonResponse
     {
-        $sale = $sale->load('saleItems.product.variationProduct.variationType', 'warehouse', 'customer', 'payments');
+        $with = [
+            'user:id,first_name,last_name,email',
+            'saleItems.product.variationProduct.variationType',
+            'warehouse',
+            'customer',
+            'payments.paymentMethod',
+        ];
+        if (Schema::hasTable('pos_register_shifts')) {
+            $with[] = 'payments.shift.terminal';
+        }
+        if (Schema::hasTable('sales_return')) {
+            $with[] = 'saleReturns.refundPaymentMethod';
+            if (Schema::hasTable('pos_register_shifts')) {
+                $with[] = 'saleReturns.shift.terminal';
+            }
+            if (Schema::hasTable('cash_drawer_movements')) {
+                $with[] = 'saleReturns.cashDrawerMovements';
+            }
+        }
+        $sale = $sale->load($with);
         $keyName = [
             'store_email',
             'store_name',
@@ -261,6 +309,208 @@ class SaleAPIController extends AppBaseController
         }
         $sale->company_info = $companyInfo;
         $sale['barcode_url'] = Storage::url('sales/barcode-' .  $sale->reference_code . '.png');
+
+        $cashierName = trim(($sale->user?->first_name ?? '') . ' ' . ($sale->user?->last_name ?? ''));
+        $sale['cashier'] = [
+            'id' => $sale->user?->id,
+            'name' => $cashierName !== '' ? $cashierName : null,
+        ];
+
+        $paymentIds = $sale->payments->pluck('id')->all();
+        $formattedCounts = [];
+        if (Schema::hasTable('cash_counts')) {
+            $counts = CashCount::with(['items.denomination', 'currency'])
+                ->where(function ($q) use ($sale, $paymentIds) {
+                    $q->where(function ($inner) use ($sale) {
+                        $inner->where('reference_type', 'sale')->where('reference_id', $sale->id);
+                    });
+                    if (! empty($paymentIds)) {
+                        $q->orWhere(function ($inner) use ($paymentIds) {
+                            $inner->where('reference_type', 'sales_payment')->whereIn('reference_id', $paymentIds);
+                        });
+                    }
+                })
+                ->orderBy('id')
+                ->get();
+            $currencySymbol = getCurrencyCode() ?? '';
+            $formattedCounts = DenominationService::formatCashCountsForApi($counts, (string) $currencySymbol);
+        }
+
+        $saleCountTendered = collect($formattedCounts)
+            ->first(fn ($c) => $c['reference_type'] === 'sale' && $c['context'] === CashCount::CONTEXT_CHECKOUT_TENDERED);
+        $saleCountChange = collect($formattedCounts)
+            ->first(fn ($c) => $c['reference_type'] === 'sale' && $c['context'] === CashCount::CONTEXT_CHECKOUT_CHANGE);
+
+        $cashAppliedMinor = 0;
+        $nonCashAppliedMinor = 0;
+        $cashTenderedMinor = 0;
+        $changeReturnedMinor = 0;
+        $netAppliedMinor = 0;
+        $primaryRegister = null;
+        $firstCashPaymentAssigned = false;
+
+        $salePaymentStatusInt = (int) ($sale->payment_status ?? Sale::UNPAID);
+        $salePaymentStatusLabel = match ($salePaymentStatusInt) {
+            Sale::PAID => 'Paid',
+            Sale::PARTIAL_PAID => 'Partial',
+            default => 'Unpaid',
+        };
+
+        $allocations = $sale->payments->map(function ($payment) use (
+            $cashierName,
+            $salePaymentStatusInt,
+            $salePaymentStatusLabel,
+            $formattedCounts,
+            $saleCountTendered,
+            $saleCountChange,
+            &$cashAppliedMinor,
+            &$nonCashAppliedMinor,
+            &$cashTenderedMinor,
+            &$changeReturnedMinor,
+            &$netAppliedMinor,
+            &$primaryRegister,
+            &$firstCashPaymentAssigned
+        ) {
+            $isReversed = ($payment->lifecycle_state ?? 'posted') === 'reversed'
+                || ($payment->entry_type ?? 'payment') === 'reversal';
+            $method = $payment->relationLoaded('paymentMethod') ? $payment->paymentMethod : null;
+            $isCash = $method ? $method->isCashMethod() : ((int) $payment->payment_type === Sale::CASH);
+
+            $appliedMinor = DenominationService::toMinor($payment->amount ?? 0);
+            $tenderedRaw = $isCash
+                ? ($payment->tendered_amount ?? $payment->received_amount ?? $payment->amount ?? 0)
+                : ($payment->amount ?? 0);
+            $tenderedMinor = DenominationService::toMinor($tenderedRaw);
+            $changeMinor = $isCash
+                ? DenominationService::toMinor($payment->change_amount ?? max(0, (float) $tenderedRaw - (float) ($payment->amount ?? 0)))
+                : 0;
+
+            $netAppliedMinor += $appliedMinor;
+            if (! $isReversed) {
+                if ($isCash) {
+                    $cashAppliedMinor += $appliedMinor;
+                    $cashTenderedMinor += $tenderedMinor;
+                    $changeReturnedMinor += $changeMinor;
+                } else {
+                    $nonCashAppliedMinor += $appliedMinor;
+                }
+            }
+
+            $shift = $payment->relationLoaded('shift') ? $payment->shift : null;
+            $terminal = $shift && $shift->relationLoaded('terminal') ? $shift->terminal : null;
+            if ($primaryRegister === null && ($shift || $terminal)) {
+                $primaryRegister = [
+                    'terminal_id' => $terminal?->id,
+                    'terminal_name' => $terminal?->name,
+                    'terminal_code' => $terminal?->code,
+                    'shift_id' => $shift?->id,
+                    'shift_reference' => $shift?->reference_code ?? ($shift ? ('SH-' . $shift->id) : null),
+                ];
+            }
+
+            $denomSnapshot = null;
+            $changeDenomSnapshot = null;
+            if ($isCash) {
+                $paymentSpecificTendered = collect($formattedCounts)
+                    ->first(fn ($c) => $c['reference_type'] === 'sales_payment' && (int) $c['reference_id'] === (int) $payment->id && $c['context'] === CashCount::CONTEXT_CHECKOUT_TENDERED);
+                $paymentSpecificChange = collect($formattedCounts)
+                    ->first(fn ($c) => $c['reference_type'] === 'sales_payment' && (int) $c['reference_id'] === (int) $payment->id && $c['context'] === CashCount::CONTEXT_CHECKOUT_CHANGE);
+
+                if ($paymentSpecificTendered) {
+                    $denomSnapshot = $paymentSpecificTendered;
+                    $changeDenomSnapshot = $paymentSpecificChange;
+                } elseif (! $firstCashPaymentAssigned && $saleCountTendered) {
+                    $denomSnapshot = $saleCountTendered;
+                    $changeDenomSnapshot = $saleCountChange;
+                    $firstCashPaymentAssigned = true;
+                }
+            }
+
+            return [
+                'id' => $payment->id,
+                'reference' => $payment->reference,
+                'payment_date' => $payment->payment_date,
+                'payment_type' => $payment->payment_type,
+                'payment_method_name' => $method?->name ?? ((int) $payment->payment_type === Sale::CASH ? 'Cash' : 'Other'),
+                'is_cash' => $isCash,
+                'amount_applied' => DenominationService::fromMinor($appliedMinor),
+                'cash_tendered' => $isCash ? DenominationService::fromMinor($tenderedMinor) : null,
+                'change_returned' => $isCash ? DenominationService::fromMinor($changeMinor) : null,
+                'entry_type' => $payment->entry_type ?? 'payment',
+                'lifecycle_state' => $payment->lifecycle_state ?? 'posted',
+                'payment_status' => $isReversed ? 'reversed' : $salePaymentStatusInt,
+                'payment_status_label' => $isReversed ? 'Reversed' : $salePaymentStatusLabel,
+                'cashier_name' => $cashierName !== '' ? $cashierName : null,
+                'terminal_name' => $terminal?->name,
+                'shift_id' => $payment->shift_id,
+                'shift_reference' => $shift?->reference_code ?? ($shift ? ('SH-' . $shift->id) : null),
+                'denominations' => $denomSnapshot,
+                'change_denominations' => $changeDenomSnapshot,
+            ];
+        })->values()->all();
+
+        $refundedMinor = 0;
+        $refundHistory = $sale->relationLoaded('saleReturns') ? $sale->saleReturns->map(function (SaleReturn $ret) use (&$refundedMinor) {
+            $isActive = ! in_array((string) ($ret->lifecycle_state ?? 'posted'), ['voided', 'reversed'], true);
+            $paid = (float) ($ret->paid_amount ?? 0);
+            if ($paid <= 0 && (int) ($ret->payment_status ?? 0) === SaleReturn::PAID) {
+                $paid = (float) ($ret->grand_total ?? 0);
+            }
+            if ($isActive) {
+                $refundedMinor += DenominationService::toMinor($paid);
+            }
+
+            $methodName = $ret->relationLoaded('refundPaymentMethod') && $ret->refundPaymentMethod
+                ? $ret->refundPaymentMethod->name
+                : (((int) $ret->payment_type === SaleReturn::CASH || ! $ret->payment_type) ? 'Cash' : 'Other');
+            $shift = $ret->relationLoaded('shift') ? $ret->shift : null;
+            $terminal = $shift && $shift->relationLoaded('terminal') ? $shift->terminal : null;
+
+            return [
+                'id' => $ret->id,
+                'reference_code' => $ret->reference_code,
+                'date' => optional($ret->date)->format('Y-m-d') ?? (string) $ret->date,
+                'grand_total' => (float) ($ret->grand_total ?? 0),
+                'paid_amount' => $paid,
+                'payment_status' => (int) ($ret->payment_status ?? SaleReturn::UNPAID),
+                'lifecycle_state' => $ret->lifecycle_state ?? 'posted',
+                'refund_payment_method_id' => $ret->refund_payment_method_id ?? $ret->payment_type,
+                'refund_payment_method_name' => $methodName,
+                'shift_id' => $ret->shift_id,
+                'shift_reference' => $shift?->reference_code ?? ($shift ? ('SH-' . $shift->id) : null),
+                'terminal_name' => $terminal?->name,
+                'cash_drawer_movements' => $ret->relationLoaded('cashDrawerMovements')
+                    ? $ret->cashDrawerMovements->map(fn ($m) => [
+                        'id' => $m->id,
+                        'movement_type' => $m->movement_type,
+                        'direction' => $m->direction,
+                        'amount' => (float) $m->amount,
+                        'reason' => $m->reason,
+                        'created_at' => $m->created_at,
+                    ])->values()->all()
+                    : [],
+            ];
+        })->values()->all() : [];
+
+        $grandTotalMinor = DenominationService::toMinor($sale->grand_total ?? 0);
+        $dueMinor = max(0, $grandTotalMinor - $netAppliedMinor);
+
+        $sale['register'] = $primaryRegister;
+        $sale['payment_allocations'] = $allocations;
+        $sale['cash_counts'] = $formattedCounts;
+        $sale['refund_history'] = $refundHistory;
+        $sale['payment_summary'] = [
+            'grand_total' => DenominationService::fromMinor($grandTotalMinor),
+            'applied_total' => DenominationService::fromMinor($netAppliedMinor),
+            'cash_applied_total' => DenominationService::fromMinor($cashAppliedMinor),
+            'non_cash_applied_total' => DenominationService::fromMinor($nonCashAppliedMinor),
+            'cash_tendered_total' => DenominationService::fromMinor($cashTenderedMinor),
+            'change_returned_total' => DenominationService::fromMinor($changeReturnedMinor),
+            'due_amount' => DenominationService::fromMinor($dueMinor),
+            'refunded_total' => DenominationService::fromMinor($refundedMinor),
+            'payment_status' => (int) ($sale->payment_status ?? Sale::UNPAID),
+        ];
+
         if (Product::canViewProductCost()) {
             $sale['profit_summary'] = app(\App\Services\ProfitCalculationService::class)->calculateSaleProfit($sale);
         } else {

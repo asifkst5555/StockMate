@@ -107,6 +107,12 @@
                 @if(!empty($doc['status']))
                     <div>Status: {{ $doc['status'] }}</div>
                 @endif
+                @if(!empty($doc['cashier']))
+                    <div>Cashier: {{ $doc['cashier'] }}</div>
+                @endif
+                @if(!empty($doc['register']))
+                    <div>Register: {{ $doc['register'] }}</div>
+                @endif
             </td>
         </tr>
     </table>
@@ -197,7 +203,78 @@
                 <td class="text-right"><strong>{{ $currency }}{{ number_format((float)$doc['summary']['grandTotal'], 2) }}</strong></td>
             </tr>
         @endif
+        @if(!empty($doc['payment']))
+            @if(!empty($doc['payment']['method_summary']))
+                <tr><td>Payment Method</td><td class="text-right">{{ $doc['payment']['method_summary'] }}</td></tr>
+            @endif
+            @if(isset($doc['payment']['paid']))
+                <tr><td>Paid / Applied</td><td class="text-right">{{ $currency }}{{ number_format((float)$doc['payment']['paid'], 2) }}</td></tr>
+            @endif
+            @if(!empty($doc['payment']['tendered']) && (float)$doc['payment']['tendered'] > 0)
+                <tr><td>Cash Received</td><td class="text-right">{{ $currency }}{{ number_format((float)$doc['payment']['tendered'], 2) }}</td></tr>
+            @endif
+            @if(!empty($doc['payment']['change']) && (float)$doc['payment']['change'] > 0)
+                <tr><td>Change Returned</td><td class="text-right">{{ $currency }}{{ number_format((float)$doc['payment']['change'], 2) }}</td></tr>
+            @endif
+            @if(isset($doc['payment']['due']) && (float)$doc['payment']['due'] > 0)
+                <tr><td><strong>Due Amount</strong></td><td class="text-right"><strong>{{ $currency }}{{ number_format((float)$doc['payment']['due'], 2) }}</strong></td></tr>
+            @endif
+        @endif
     </table>
+@endif
+
+@if(!empty($doc['payment']['allocations']) && count($doc['payment']['allocations']) > 1)
+    <div style="clear:both; margin-top:12px;">
+        <strong>Payment Allocations</strong>
+        <table class="tbl" style="margin-top:4px;">
+            <thead>
+                <tr>
+                    <th>Method</th>
+                    <th class="text-right">Applied</th>
+                    <th class="text-right">Cash Tendered</th>
+                    <th class="text-right">Change</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach($doc['payment']['allocations'] as $alloc)
+                    <tr>
+                        <td>{{ $alloc['method'] }}</td>
+                        <td class="text-right">{{ $currency }}{{ number_format((float)$alloc['applied'], 2) }}</td>
+                        <td class="text-right">{{ $alloc['tendered'] !== null ? $currency . number_format((float)$alloc['tendered'], 2) : '—' }}</td>
+                        <td class="text-right">{{ $currency }}{{ number_format((float)($alloc['change'] ?? 0), 2) }}</td>
+                    </tr>
+                @endforeach
+            </tbody>
+        </table>
+    </div>
+@endif
+
+@if(!empty($doc['payment']['denominations']))
+    <div style="clear:both; margin-top:10px;">
+        <strong>Cash Denomination Breakdown</strong>
+        @foreach($doc['payment']['denominations'] as $denomCount)
+            @if(!empty($denomCount['items']))
+                <table class="tbl" style="margin-top:4px;">
+                    <thead>
+                        <tr>
+                            <th>Denomination</th>
+                            <th class="text-right">Qty</th>
+                            <th class="text-right">Total</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach($denomCount['items'] as $dItem)
+                            <tr>
+                                <td>{{ $dItem['display_label'] ?? $dItem['label'] }}</td>
+                                <td class="text-right">{{ $dItem['quantity'] }}</td>
+                                <td class="text-right">{{ $currency }}{{ number_format((float)$dItem['subtotal'], 2) }}</td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            @endif
+        @endforeach
+    </div>
 @endif
 
 @if(!empty($doc['notes']))

@@ -80,24 +80,51 @@ if (! function_exists('encodeStoreLogoDataUrl')) {
             return $source;
         }
 
-        $parsedPath = parse_url($source, PHP_URL_PATH);
-        $relative = ltrim((string) ($parsedPath ?: $source), '/');
-
-        $candidates = [];
-        if ($relative !== '') {
-            $candidates[] = public_path($relative);
-            $candidates[] = storage_path('app/public/' . preg_replace('#^storage/#', '', $relative));
-            $candidates[] = storage_path('app/public/' . preg_replace('#^uploads/#', '', $relative));
+        $decodedSource = rawurldecode((string) $source);
+        if (str_contains($source, '..') || str_contains($decodedSource, '..') || str_contains($decodedSource, "\0")) {
+            return '';
         }
+
+        $parsedPath = parse_url($source, PHP_URL_PATH);
+        $relative = ltrim(str_replace('\\', '/', (string) ($parsedPath ?: $source)), '/');
+        if ($relative === '' || str_contains($relative, '..')) {
+            return '';
+        }
+
+        $allowedRoots = array_filter([
+            realpath(public_path()),
+            realpath(storage_path('app/public')),
+        ]);
+
+        $candidates = [
+            public_path($relative),
+            storage_path('app/public/' . preg_replace('#^storage/#', '', $relative)),
+            storage_path('app/public/' . preg_replace('#^uploads/#', '', $relative)),
+        ];
 
         foreach ($candidates as $path) {
             $realPath = realpath($path);
-            if ($realPath && is_file($realPath) && is_readable($realPath)) {
-                try {
-                    return (string) \Intervention\Image\Facades\Image::make($realPath)->encode('data-url');
-                } catch (\Throwable $e) {
-                    // Fall through to safe empty return
+            if (! $realPath || ! is_file($realPath) || ! is_readable($realPath)) {
+                continue;
+            }
+
+            $withinAllowedRoot = false;
+            foreach ($allowedRoots as $root) {
+                $prefix = rtrim($root, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
+                if ($realPath === $root || str_starts_with($realPath, $prefix)) {
+                    $withinAllowedRoot = true;
+                    break;
                 }
+            }
+
+            if (! $withinAllowedRoot) {
+                continue;
+            }
+
+            try {
+                return (string) \Intervention\Image\Facades\Image::make($realPath)->encode('data-url');
+            } catch (\Throwable $e) {
+                // Fall through to safe empty return
             }
         }
 
@@ -157,9 +184,12 @@ function canDelete(array $models, string $columnName, int $id): bool
 
 function getCurrencyCode()
 {
-    $currencyId = Setting::where('key', '=', 'currency')->first()->value;
+    $currencyId = Setting::where('key', '=', 'currency')->value('value');
+    if ($currencyId === null || $currencyId === '') {
+        return '';
+    }
 
-    return Currency::whereId($currencyId)->first()->symbol;
+    return (string) (Currency::whereKey($currencyId)->value('symbol') ?? '');
 }
 
 function getLoginUserLanguage(): string
@@ -295,23 +325,23 @@ if (! function_exists('getLogo')) {
 if (! function_exists('currencyAlignment')) {
     function currencyAlignment($amount)
     {
-        if (getSettingValue('is_currency_right') != 1) {
-            return getCurrencyCode() . ' ' . $amount;
+        $currencyCode = getCurrencyCode();
+        if ($currencyCode === '') {
+            return (string) $amount;
         }
 
-        return $amount . ' ' . getCurrencyCode();
+        if (getSettingValue('is_currency_right') != 1) {
+            return $currencyCode . ' ' . $amount;
+        }
+
+        return $amount . ' ' . $currencyCode;
     }
 }
 
 if (! function_exists('currentTenantId')) {
     function currentTenantId()
     {
-        static $currentTenantId;
-        if (empty($currentTenantId) && Auth::check()) {
-            $currentTenantId = Auth::user()->tenant_id;
-        }
-
-        return $currentTenantId;
+        return Auth::check() ? Auth::user()->tenant_id : null;
     }
 }
 

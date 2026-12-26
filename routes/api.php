@@ -799,9 +799,7 @@ Route::middleware(['auth:sanctum', 'verified', 'active_user'])->group(function (
             Route::resource('coupon-codes', CouponCodeAPIController::class);
         });
         Route::get('front-setting', [SettingAPIController::class, 'getFrontSettingsValue'])->name('front-settings');
-        Route::middleware('permission:manage_reports|manage_sale|manage_purchase|manage_pos_screen|manage_setting')->group(function () {
-            Route::get('private-files/{path}', [SecureFileController::class, 'download'])->where('path', '.*')->name('private-files.download');
-        });
+        Route::get('private-files/{path}', [SecureFileController::class, 'download'])->where('path', '.*')->name('private-files.download');
     });
 });
 

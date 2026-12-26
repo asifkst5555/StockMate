@@ -57,7 +57,7 @@ class BrandAPIController extends AppBaseController
 
     public function store(CreateBrandRequest $request): BrandResource
     {
-        $input = $request->all();
+        $input = $request->only(['name', 'description', 'image']);
         $brand = $this->brandRepository->storeBrand($input);
 
         BrandResource::usingWithCollection();
@@ -74,7 +74,7 @@ class BrandAPIController extends AppBaseController
 
     public function update(UpdateBrandRequest $request, $id)
     {
-        $input = $request->all();
+        $input = $request->only(['name', 'description', 'image']);
 
         $brand = $this->brandRepository->updateBrand($input, $id);
 

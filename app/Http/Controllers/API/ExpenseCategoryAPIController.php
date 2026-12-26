@@ -11,6 +11,7 @@ use App\Models\Expense;
 use App\Repositories\ExpenseCategoryRepository;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Prettus\Validator\Exceptions\ValidatorException;
 
 /**
@@ -45,7 +46,7 @@ class ExpenseCategoryAPIController extends AppBaseController
      */
     public function store(CreateExpenseCategoryRequest $request): ExpenseCategoryResource
     {
-        $input = $request->all();
+        $input = Arr::only($request->validated(), ['name', 'description']);
         $expenseCategory = $this->expenseCategoryRepository->create($input);
 
         return new ExpenseCategoryResource($expenseCategory);
@@ -63,7 +64,7 @@ class ExpenseCategoryAPIController extends AppBaseController
      */
     public function update(UpdateExpenseCategoryRequest $request, $id): ExpenseCategoryResource
     {
-        $input = $request->all();
+        $input = Arr::only($request->validated(), ['name', 'description']);
         $expenseCategory = $this->expenseCategoryRepository->update($input, $id);
 
         return new ExpenseCategoryResource($expenseCategory);

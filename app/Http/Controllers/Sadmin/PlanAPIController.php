@@ -38,10 +38,31 @@ class PlanAPIController extends AppBaseController
         return new PlanCollection($plans);
     }
 
+    private const PLAN_ALLOWED_FIELDS = [
+        'name',
+        'tier',
+        'price',
+        'frequency',
+        'assign_while_register',
+        'is_active',
+        'is_public',
+        'trial_days',
+        'custom_duration_days',
+        'currency_id',
+        'no_of_stores',
+        'features',
+        'max_stores',
+        'max_products',
+        'max_customers',
+        'max_suppliers',
+        'max_monthly_sales',
+        'max_users',
+        'max_warehouses',
+    ];
+
     public function store(CreatePlanRequest $request): PlanResource
     {
-
-        $input = $request->all();
+        $input = $request->only(self::PLAN_ALLOWED_FIELDS);
         $plan = $this->planRepository->storePlan($input);
 
         return new PlanResource($plan);
@@ -57,8 +78,7 @@ class PlanAPIController extends AppBaseController
      */
     public function update(UpdatePlanRequest $request, Plan $plan)
     {
-
-        $input = $request->all();
+        $input = $request->only(self::PLAN_ALLOWED_FIELDS);
         $plan = $this->planRepository->updatePlan($input, $plan->id);
 
         return new PlanResource($plan);

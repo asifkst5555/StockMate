@@ -12,6 +12,7 @@ use App\Models\Taxes;
 use App\Repositories\TaxRepository;
 use Exception;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
@@ -39,9 +40,9 @@ class TaxesAPIController extends AppBaseController
     {
         try {
             DB::beginTransaction();
-            $input = $request->all();
+            $input = $request->validated();
             $tax = $this->taxRepository->create([
-                'tenant_id' => Auth::user()->tenant_id,
+                'tenant_id' => getActiveStore()?->tenant_id ?? Auth::user()?->tenant_id,
                 'name' => $input['name'],
                 'number' => $input['number'],
                 'status' => 0,
@@ -65,7 +66,7 @@ class TaxesAPIController extends AppBaseController
     {
         try {
             DB::beginTransaction();
-            $input = $request->all();
+            $input = Arr::only($request->validated(), ['name', 'number']);
             $tax = $this->taxRepository->update($input, $tax);
             DB::commit();
             return new TaxResource($tax);

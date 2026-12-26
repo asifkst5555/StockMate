@@ -3,8 +3,8 @@
 namespace App\Repositories;
 
 use App\Models\Variation;
-use App\Models\VariationType;
 use Exception;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 
@@ -42,14 +42,13 @@ class VariationRepository extends BaseRepository
     {
         try {
             DB::beginTransaction();
-            $variation = $this->create($input);
-            if (isset($input['variation_types'])) {
-                foreach ($input['variation_types'] as $type) {
-                    VariationType::create([
-                        'name' => $type['name'],
-                        'variation_id' => $variation->id,
-                    ]);
-                }
+            $variation = $this->create([
+                'name' => $input['name'],
+            ]);
+            foreach ($input['variation_types'] ?? [] as $type) {
+                $variation->variation_types()->create([
+                    'name' => $type['name'],
+                ]);
             }
             DB::commit();
         } catch (Exception $e) {
@@ -57,7 +56,7 @@ class VariationRepository extends BaseRepository
             throw new UnprocessableEntityHttpException($e->getMessage());
         }
 
-        return $variation;
+        return $variation->load('variation_types');
     }
 
     public function update($input, $id)
@@ -70,39 +69,43 @@ class VariationRepository extends BaseRepository
                 'name' => $input['name'],
             ]);
 
-
-            $input['deleted_variation_types'] = $input['deleted_variation_types'] ?? [];
-            foreach ($input['deleted_variation_types'] as $type) {
+            foreach ($input['deleted_variation_types'] ?? [] as $type) {
                 if (isset($type['id'])) {
-                    $variationType = VariationType::withCount('variationProducts')->findOrFail($type['id']);
+                    // Enforce strict parent ownership so cross-parent/cross-tenant IDs fail before delete.
+                    $variationType = $variation->variation_types()
+                        ->withCount('variationProducts')
+                        ->findOrFail((int) $type['id']);
                     if ($variationType->variation_products_count) {
                         throw new UnprocessableEntityHttpException('Variation Type "' . $variationType->name .
                             '" is already in use');
-                        return false;
                     }
                     $variationType->delete();
                 }
             }
 
-            foreach ($input['variation_types'] as $type) {
-                if (isset($type['id'])) {
-                    VariationType::where('id', $type['id'])->update([
+            foreach ($input['variation_types'] ?? [] as $type) {
+                if (! empty($type['id'])) {
+                    // Enforce strict parent ownership so cross-parent/cross-tenant IDs fail before update.
+                    $variationType = $variation->variation_types()->findOrFail((int) $type['id']);
+                    $variationType->update([
                         'name' => $type['name'],
                     ]);
                 } else {
-                    VariationType::create([
+                    $variation->variation_types()->create([
                         'name' => $type['name'],
-                        'variation_id' => $variation->id,
                     ]);
                 }
             }
 
             DB::commit();
+        } catch (ModelNotFoundException $e) {
+            DB::rollBack();
+            throw $e;
         } catch (Exception $e) {
             DB::rollBack();
             throw new UnprocessableEntityHttpException($e->getMessage());
         }
 
-        return $variation;
+        return $variation->fresh('variation_types');
     }
 }

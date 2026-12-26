@@ -11,6 +11,7 @@ use App\Models\BaseUnit;
 use App\Repositories\BaseUnitRepository;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Prettus\Validator\Exceptions\ValidatorException;
 
 /**
@@ -46,7 +47,7 @@ class BaseUnitAPIController extends AppBaseController
      */
     public function store(CreateBaseUnitRequest $request): BaseUnitResource
     {
-        $input = $request->all();
+        $input = Arr::only($request->validated(), ['name']);
         $baseUnit = $this->baseUnitRepository->create($input);
         BaseUnitResource::usingWithCollection();
 
@@ -72,7 +73,7 @@ class BaseUnitAPIController extends AppBaseController
      */
     public function update(UpdateBaseUnitRequest $request, $id): BaseUnitResource
     {
-        $input = $request->all();
+        $input = Arr::only($request->validated(), ['name']);
         $baseUnit = $this->baseUnitRepository->update($input, $id);
 
         return new BaseUnitResource($baseUnit);

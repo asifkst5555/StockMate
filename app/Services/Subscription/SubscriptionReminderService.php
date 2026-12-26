@@ -7,6 +7,8 @@ use App\Models\Role;
 use App\Models\Subscription;
 use App\Models\SubscriptionReminderLog;
 use App\Models\User;
+use App\Models\SystemNotification;
+use App\Services\NotificationService;
 use Carbon\Carbon;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
@@ -18,13 +20,16 @@ class SubscriptionReminderService
 {
     protected SubscriptionLifecycleService  $lifecycleService;
     protected SubscriptionOwnershipResolver $ownershipResolver;
+    protected NotificationService $notificationService;
 
     public function __construct(
         ?SubscriptionLifecycleService  $lifecycleService = null,
-        ?SubscriptionOwnershipResolver $ownershipResolver = null
+        ?SubscriptionOwnershipResolver $ownershipResolver = null,
+        ?NotificationService $notificationService = null
     ) {
         $this->lifecycleService  = $lifecycleService ?? app(SubscriptionLifecycleService::class);
         $this->ownershipResolver = $ownershipResolver ?? app(SubscriptionOwnershipResolver::class);
+        $this->notificationService = $notificationService ?? app(NotificationService::class);
     }
 
     /**
@@ -43,6 +48,9 @@ class SubscriptionReminderService
             'retried'   => 0,
             'failed'    => 0,
             'skipped'   => 0,
+            'in_app_sent' => 0,
+            'in_app_failed' => 0,
+            'in_app_skipped' => 0,
             'dry_run'   => $dryRun,
             'timezone'  => $tz,
         ];
@@ -54,7 +62,7 @@ class SubscriptionReminderService
                     $stats['evaluated']++;
 
                     $owner = $this->resolveRecipientOwner($subscription);
-                    if (! $owner || empty($owner->email)) {
+                    if (! $owner) {
                         $stats['skipped']++;
                         continue;
                     }
@@ -75,6 +83,10 @@ class SubscriptionReminderService
                             $dryRun
                         );
                         $stats[$outcome]++;
+                        if (! $dryRun) {
+                            $inAppOutcome = $this->dispatchInAppStage($subscription, $owner, $stage, $now);
+                            $stats['in_app_' . $inAppOutcome]++;
+                        }
                     }
                 }
             });
@@ -105,6 +117,8 @@ class SubscriptionReminderService
                     $stages[] = SubscriptionReminderLog::STAGE_1_DAY_BEFORE;
                 } elseif ($daysLeft <= 3) {
                     $stages[] = SubscriptionReminderLog::STAGE_3_DAYS_BEFORE;
+                } elseif ($daysLeft <= 5) {
+                    $stages[] = SubscriptionReminderLog::STAGE_5_DAYS_BEFORE;
                 } elseif ($daysLeft <= 7) {
                     $stages[] = SubscriptionReminderLog::STAGE_7_DAYS_BEFORE;
                 }
@@ -148,6 +162,10 @@ class SubscriptionReminderService
     ): string {
         $channel = SubscriptionReminderLog::CHANNEL_EMAIL;
 
+        if (empty($owner->email)) {
+            return 'skipped';
+        }
+
         if ($dryRun) {
             $existing = SubscriptionReminderLog::where('subscription_id', $subscription->id)
                 ->where('reminder_stage', $stage)
@@ -161,7 +179,15 @@ class SubscriptionReminderService
             return 'sent';
         }
 
-        $claim = $this->claimReminderSlot($subscription->id, $stage, $channel, $owner->email, $maxRetries);
+        $expiryDate = $subscription->end_date ? Carbon::parse($subscription->end_date)->toIso8601String() : null;
+        $claim = $this->claimReminderSlot(
+            $subscription->id,
+            $stage,
+            $channel,
+            $owner->email,
+            $maxRetries,
+            $expiryDate
+        );
 
         if ($claim['action'] === 'skip') {
             return 'skipped';
@@ -179,10 +205,11 @@ class SubscriptionReminderService
                 'status'     => SubscriptionReminderLog::STATUS_SENT,
                 'sent_at'    => $now,
                 'last_error' => null,
-                'meta'       => [
+                'meta'       => array_merge((array) ($log->meta ?? []), [
                     'plan_id'   => $subscription->plan_id,
                     'timezone'  => $now->timezoneName,
-                ],
+                    'expiry_date' => $subscription->end_date ? Carbon::parse($subscription->end_date)->toIso8601String() : null,
+                ]),
             ]);
 
             return $isRetry ? 'retried' : 'sent';
@@ -216,10 +243,11 @@ class SubscriptionReminderService
         string $stage,
         string $channel,
         string $recipientEmail,
-        int $maxRetries
+        int $maxRetries,
+        ?string $expiryDate
     ): array {
         try {
-            return DB::transaction(function () use ($subscriptionId, $stage, $channel, $recipientEmail, $maxRetries) {
+            return DB::transaction(function () use ($subscriptionId, $stage, $channel, $recipientEmail, $maxRetries, $expiryDate) {
                 $existing = SubscriptionReminderLog::where('subscription_id', $subscriptionId)
                     ->where('reminder_stage', $stage)
                     ->where('channel', $channel)
@@ -234,9 +262,24 @@ class SubscriptionReminderService
                         'sent_to'         => $recipientEmail,
                         'status'          => SubscriptionReminderLog::STATUS_PENDING_RETRY,
                         'attempts'        => 1,
+                        'meta'            => ['expiry_date' => $expiryDate],
                     ]);
 
                     return ['action' => 'send', 'log' => $log];
+                }
+
+                $existingExpiry = data_get($existing->meta, 'expiry_date');
+                if ($existingExpiry !== $expiryDate) {
+                    $existing->update([
+                        'sent_to' => $recipientEmail,
+                        'status' => SubscriptionReminderLog::STATUS_PENDING_RETRY,
+                        'attempts' => 1,
+                        'sent_at' => null,
+                        'last_error' => null,
+                        'meta' => array_merge((array) ($existing->meta ?? []), ['expiry_date' => $expiryDate]),
+                    ]);
+
+                    return ['action' => 'send', 'log' => $existing->fresh()];
                 }
 
                 if ($existing->status === SubscriptionReminderLog::STATUS_SENT) {
@@ -258,6 +301,77 @@ class SubscriptionReminderService
             // Unique constraint (sub_reminder_dedup_unique) caught concurrent insert race
             return ['action' => 'skip', 'log' => null];
         }
+    }
+
+    protected function dispatchInAppStage(
+        Subscription $subscription,
+        User $owner,
+        string $stage,
+        Carbon $now
+    ): string {
+        $expiryDate = $subscription->end_date ? Carbon::parse($subscription->end_date)->toIso8601String() : null;
+        $claim = $this->claimReminderSlot(
+            $subscription->id,
+            $stage,
+            SubscriptionReminderLog::CHANNEL_IN_APP,
+            (string) $owner->id,
+            1,
+            $expiryDate
+        );
+
+        if ($claim['action'] === 'skip') {
+            return 'skipped';
+        }
+
+        /** @var SubscriptionReminderLog $log */
+        $log = $claim['log'];
+        $payload = $this->buildMailPayload($subscription, $owner, $stage);
+
+        [$type, $priority] = match ($stage) {
+            SubscriptionReminderLog::STAGE_ON_EXPIRY,
+            SubscriptionReminderLog::STAGE_SUSPENDED => [SystemNotification::TYPE_SUBSCRIPTION_EXPIRED, SystemNotification::PRIORITY_CRITICAL],
+            SubscriptionReminderLog::STAGE_GRACE_STARTED,
+            SubscriptionReminderLog::STAGE_GRACE_PERIOD_ENDING => [SystemNotification::TYPE_SUBSCRIPTION_GRACE, SystemNotification::PRIORITY_HIGH],
+            default => [SystemNotification::TYPE_SUBSCRIPTION_EXPIRING, SystemNotification::PRIORITY_HIGH],
+        };
+
+        $created = $this->notificationService->createAndDeliver([
+            'recipient_user_ids' => [$owner->id],
+            'tenant_id' => $owner->tenant_id,
+            'subscription_id' => $subscription->id,
+            'category' => SystemNotification::CATEGORY_SUBSCRIPTION,
+            'event_type' => $type,
+            'type' => $type,
+            'priority' => $priority,
+            'title' => $payload['headline'],
+            'message' => implode(' ', $payload['body_lines']),
+            'action_url' => $payload['portal_url'],
+            'entity_type' => 'subscription',
+            'entity_id' => $subscription->id,
+            'dedupe_key' => 'subscription:' . $subscription->id . ':' . $stage . ':' . ($expiryDate ?: 'none'),
+            'dedupe_minutes' => 10080,
+            'data' => [
+                'stage' => $stage,
+                'expires_at' => $payload['expires_at'],
+                'plan_name' => $payload['plan_name'],
+            ],
+        ]);
+
+        if ($created->isEmpty()) {
+            $log->update([
+                'status' => SubscriptionReminderLog::STATUS_FAILED,
+                'last_error' => 'In-app notification was not created by NotificationService.',
+            ]);
+            return 'failed';
+        }
+
+        $log->update([
+            'status' => SubscriptionReminderLog::STATUS_SENT,
+            'sent_at' => $now,
+            'last_error' => null,
+        ]);
+
+        return 'sent';
     }
 
     protected function resolveRecipientOwner(Subscription $subscription): ?User
@@ -291,6 +405,7 @@ class SubscriptionReminderService
                 ['Your free trial period is ending soon. Choose a subscription plan to continue uninterrupted access.'],
             ],
             SubscriptionReminderLog::STAGE_7_DAYS_BEFORE,
+            SubscriptionReminderLog::STAGE_5_DAYS_BEFORE,
             SubscriptionReminderLog::STAGE_3_DAYS_BEFORE,
             SubscriptionReminderLog::STAGE_1_DAY_BEFORE => [
                 'Your StockMate Subscription Is Expiring Soon',

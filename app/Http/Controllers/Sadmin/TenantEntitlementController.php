@@ -60,7 +60,8 @@ class TenantEntitlementController extends AppBaseController
             'tenant_id' => ['nullable', 'string', 'max:255'],
             'feature_id' => ['nullable', 'integer', 'exists:saas_features,id'],
             'module_id' => ['nullable', 'integer', 'exists:saas_modules,id'],
-            'override_mode' => ['required', 'in:enable,disable'],
+            'override_mode' => ['required', 'in:enable,disable,limit'],
+            'limit_value' => ['required_if:override_mode,limit', 'nullable', 'integer', 'min:-1', 'max:100000'],
             'reason' => ['nullable', 'string', 'max:500'],
             'expires_at' => ['nullable', 'date'],
         ]);

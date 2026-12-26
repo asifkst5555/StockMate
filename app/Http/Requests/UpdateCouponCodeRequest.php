@@ -4,6 +4,7 @@ namespace App\Http\Requests;
 
 use App\Models\CouponCode;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class UpdateCouponCodeRequest extends FormRequest
 {
@@ -24,10 +25,13 @@ class UpdateCouponCodeRequest extends FormRequest
     {
         $rules = \App\Rules\TenantExists::scopeRules(
             CouponCode::$rules,
-            [],
             ['products.*' => 'products']
         );
-        $rules['code'] = 'required|unique:coupon_codes,code,'.$this->route('coupon_code')->id;
+        $rules['products'] = 'required|array|min:1';
+        $rules['code'] = [
+            'required',
+            Rule::unique('coupon_codes', 'code')->ignore($this->route('coupon_code')),
+        ];
 
         return $rules;
     }

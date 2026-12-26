@@ -88,7 +88,7 @@ class ProductCategoryAPIController extends AppBaseController
 
     public function store(CreateProductCategoryRequest $request): ProductCategoryResource
     {
-        $input = $request->all();
+        $input = \Illuminate\Support\Arr::only($request->validated(), ['name', 'image']);
         $productCategory = $this->productCategoryRepository->storeProductCategory($input);
 
         return new ProductCategoryResource($productCategory);
@@ -103,7 +103,7 @@ class ProductCategoryAPIController extends AppBaseController
 
     public function update(UpdateProductCategoryRequest $request, $id): ProductCategoryResource
     {
-        $input = $request->all();
+        $input = \Illuminate\Support\Arr::only($request->validated(), ['name', 'image']);
         $productCategory = $this->productCategoryRepository->updateProductCategory($input, $id);
 
         return new ProductCategoryResource($productCategory);

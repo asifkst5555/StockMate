@@ -70,7 +70,7 @@ class SmsTemplateAPIController extends AppBaseController
 
     public function update(SmsTemplateUpdateRequest $request, $id): SmsTemplateResource
     {
-        $input = $request->all();
+        $input = $request->only(['content']);
 
         $smsTemplate = $this->smsTemplateRepository->updateSmsTemplate($input, $id);
 

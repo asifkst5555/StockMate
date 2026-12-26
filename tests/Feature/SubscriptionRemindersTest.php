@@ -63,6 +63,14 @@ class SubscriptionRemindersTest extends TestCase
                 $t->unsignedBigInteger('role_id');
             });
         }
+        if (!Schema::hasTable('model_has_permissions')) {
+            Schema::create('model_has_permissions', function ($t) {
+                $t->unsignedBigInteger('permission_id');
+                $t->string('model_type');
+                $t->unsignedBigInteger('model_id');
+                $t->index(['model_id', 'model_type']);
+            });
+        }
         if (!Schema::hasTable('model_has_roles')) {
             Schema::create('model_has_roles', function ($t) {
                 $t->unsignedBigInteger('role_id');
@@ -281,6 +289,32 @@ class SubscriptionRemindersTest extends TestCase
 
         // Verify subscriptions were NOT mutated
         $this->assertEquals(Subscription::ACTIVE, $expiredSub->fresh()->status);
+    }
+
+    public function test_five_day_reminder_and_expiry_change_reset_deduplication(): void
+    {
+        Mail::fake();
+
+        $sub = Subscription::create([
+            'user_id' => $this->ownerA->id,
+            'plan_id' => $this->plan->id,
+            'start_date' => Carbon::now()->subDays(25),
+            'end_date' => Carbon::now()->addDays(5),
+            'status' => Subscription::ACTIVE,
+        ]);
+
+        $firstRun = $this->reminderService->dispatchDueReminders(false, 'UTC');
+        $this->assertEquals(1, $firstRun['sent']);
+        $this->assertDatabaseHas('subscription_reminder_logs', [
+            'subscription_id' => $sub->id,
+            'reminder_stage' => SubscriptionReminderLog::STAGE_5_DAYS_BEFORE,
+            'channel' => SubscriptionReminderLog::CHANNEL_EMAIL,
+            'status' => SubscriptionReminderLog::STATUS_SENT,
+        ]);
+
+        $sub->update(['end_date' => Carbon::now()->addDays(6)]);
+        $secondRun = $this->reminderService->dispatchDueReminders(false, 'UTC');
+        $this->assertEquals(1, $secondRun['sent']);
     }
 
     public function test_duplicate_prevention_on_repeated_and_concurrent_runs(): void

@@ -30,6 +30,7 @@ const emptyOverrideForm = {
     tenant_id: "",
     feature_id: "",
     override_mode: "enable",
+    limit_value: "",
     expires_at: "",
     reason: "",
 };
@@ -101,6 +102,9 @@ const TenantEntitlements = () => {
                 tenant_id: form.tenant_id || null,
                 feature_id: Number(form.feature_id),
                 override_mode: form.override_mode,
+                limit_value: form.override_mode === "limit" && form.limit_value !== ""
+                    ? Number(form.limit_value)
+                    : null,
                 expires_at: form.expires_at || null,
                 reason: form.reason || null,
             });
@@ -228,7 +232,9 @@ const TenantEntitlements = () => {
                                                     className={`badge ${
                                                         ov.override_mode === "enable"
                                                             ? "bg-success text-white"
-                                                            : "bg-danger text-white"
+                                                            : ov.override_mode === "disable"
+                                                                ? "bg-danger text-white"
+                                                                : "bg-info text-white"
                                                     } text-uppercase`}
                                                 >
                                                     {ov.override_mode}
@@ -369,11 +375,25 @@ const TenantEntitlements = () => {
                                         options={[
                                             { value: "enable", label: "Force Enable" },
                                             { value: "disable", label: "Force Disable" },
+                                            { value: "limit", label: "Custom Limit" },
                                         ]}
                                     />
                                 </Form.Group>
                             </Col>
                         </Row>
+                        {form.override_mode === "limit" && (
+                            <Form.Group className="mb-3">
+                                <Form.Label>Limit Value (-1 for unlimited)</Form.Label>
+                                <Form.Control
+                                    type="number"
+                                    min="-1"
+                                    max="100000"
+                                    value={form.limit_value}
+                                    onChange={(e) => setForm({ ...form, limit_value: e.target.value })}
+                                    required
+                                />
+                            </Form.Group>
+                        )}
                         <Form.Group className="mb-3">
                             <Form.Label htmlFor="override-expires-at">Expires At (Optional)</Form.Label>
                             <StockMateDatePicker

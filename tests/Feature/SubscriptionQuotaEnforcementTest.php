@@ -6,8 +6,11 @@ use App\Models\Currency;
 use App\Models\Plan;
 use App\Models\PlanLimit;
 use App\Models\Role;
+use App\Models\SaasFeature;
+use App\Models\SaasModule;
 use App\Models\Store;
 use App\Models\Subscription;
+use App\Models\TenantEntitlementOverride;
 use App\Models\User;
 use App\Services\Subscription\SubscriptionQuotaService;
 use Carbon\Carbon;
@@ -68,6 +71,14 @@ class SubscriptionQuotaEnforcementTest extends TestCase
         if (!Schema::hasTable('model_has_roles')) {
             Schema::create('model_has_roles', function ($t) {
                 $t->unsignedBigInteger('role_id');
+                $t->string('model_type');
+                $t->unsignedBigInteger('model_id');
+                $t->index(['model_id', 'model_type']);
+            });
+        }
+        if (!Schema::hasTable('model_has_permissions')) {
+            Schema::create('model_has_permissions', function ($t) {
+                $t->unsignedBigInteger('permission_id');
                 $t->string('model_type');
                 $t->unsignedBigInteger('model_id');
                 $t->index(['model_id', 'model_type']);
@@ -173,6 +184,17 @@ class SubscriptionQuotaEnforcementTest extends TestCase
                 $t->string('tenant_id')->nullable();
                 $t->timestamps();
             });
+        }
+        if (!Schema::hasTable('tenants')) {
+            Schema::create('tenants', function ($t) {
+                $t->string('id')->primary();
+                $t->unsignedBigInteger('store_id')->nullable();
+                $t->timestamps();
+            });
+        }
+        if (!Schema::hasTable('saas_modules')) {
+            $migration = require database_path('migrations/2026_12_05_000001_create_saas_module_feature_registry_tables.php');
+            $migration->up();
         }
     }
 
@@ -398,6 +420,50 @@ class SubscriptionQuotaEnforcementTest extends TestCase
 
         // Super Admin bypasses quota
         $this->quotaService->assertCanCreate($this->superAdmin, SubscriptionQuotaService::RESOURCE_PRODUCTS);
+    }
+
+    public function test_tenant_limit_override_changes_effective_product_quota(): void
+    {
+        config(['subscription.enforce_quotas' => true]);
+        DB::table('tenants')->insertOrIgnore([
+            'id' => 'tenant_alpha',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $module = SaasModule::create([
+            'key' => 'inventory',
+            'category' => 'inventory',
+            'name' => 'Inventory',
+            'is_core' => false,
+            'is_active' => true,
+        ]);
+        $feature = SaasFeature::create([
+            'module_id' => $module->id,
+            'key' => 'inventory_management',
+            'name' => 'Inventory Management',
+            'is_active' => true,
+        ]);
+
+        TenantEntitlementOverride::create([
+            'owner_user_id' => $this->storeAdminA->id,
+            'tenant_id' => 'tenant_alpha',
+            'module_id' => $module->id,
+            'feature_id' => $feature->id,
+            'scope_key' => 'tenant_alpha:feature:' . $feature->id,
+            'override_mode' => TenantEntitlementOverride::MODE_LIMIT,
+            'limit_value' => 5,
+            'reason' => 'Temporary product allowance',
+            'created_by' => $this->superAdmin->id,
+        ]);
+
+        $evaluation = $this->quotaService->evaluateQuota(
+            $this->storeAdminA,
+            SubscriptionQuotaService::RESOURCE_PRODUCTS
+        );
+
+        $this->assertEquals(5, $evaluation['max_allowed']);
+        $this->assertTrue($evaluation['allowed']);
     }
 
     public function test_transactional_quota_check_serializes_inside_db_transaction(): void

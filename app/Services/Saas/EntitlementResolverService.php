@@ -154,6 +154,52 @@ class EntitlementResolverService
         return (bool) $planFeature->{$featureKey};
     }
 
+    public function resolveEffectiveLimit(
+        int $ownerUserId,
+        ?string $tenantId,
+        string $featureKey,
+        int $planLimit
+    ): int {
+        if (! Schema::hasTable('tenant_entitlement_overrides')) {
+            return $planLimit;
+        }
+
+        $feature = SaasFeature::with('module')->where('key', $featureKey)->first();
+        if (! $feature) {
+            return $planLimit;
+        }
+
+        $override = $this->findActiveOverride($ownerUserId, $tenantId, $feature);
+        if (! $override || $override->override_mode !== TenantEntitlementOverride::MODE_LIMIT) {
+            return $planLimit;
+        }
+
+        return $override->limit_value !== null
+            ? (int) $override->limit_value
+            : $planLimit;
+    }
+
+    public function findActiveLimitOverride(
+        int $ownerUserId,
+        ?string $tenantId,
+        string $featureKey
+    ): ?TenantEntitlementOverride {
+        if (! $tenantId || ! Schema::hasTable('tenant_entitlement_overrides')) {
+            return null;
+        }
+
+        $feature = SaasFeature::with('module')->where('key', $featureKey)->first();
+        if (! $feature) {
+            return null;
+        }
+
+        $override = $this->findActiveOverride($ownerUserId, $tenantId, $feature);
+
+        return $override && $override->override_mode === TenantEntitlementOverride::MODE_LIMIT
+            ? $override
+            : null;
+    }
+
     public function getPlanEntitlements(int $planId): array
     {
         $plan = Plan::with('planFeature')->findOrFail($planId);

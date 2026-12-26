@@ -262,6 +262,38 @@ class User extends Authenticatable implements HasMedia, JsonResourceful, CanRese
 
     public function prepareAttributes(): array
     {
+        $subscriptionSummary = null;
+        if ($this->relationLoaded('subscriptions')) {
+            $activeSubscription = $this->subscriptions
+                ->sortByDesc('id')
+                ->first(fn ($subscription) => (int) $subscription->status === Subscription::ACTIVE);
+            $subscriptionSummary = $activeSubscription ? [
+                'id' => $activeSubscription->id,
+                'plan_id' => $activeSubscription->plan_id,
+                'plan_name' => $activeSubscription->plan?->name,
+                'status' => $activeSubscription->status,
+                'effective_status' => app(\App\Services\Subscription\SubscriptionLifecycleService::class)
+                    ->evaluateLifecycleState($activeSubscription),
+                'start_date' => $activeSubscription->start_date,
+                'end_date' => $activeSubscription->end_date,
+                'grace_period_ends_at' => $activeSubscription->grace_period_ends_at,
+            ] : null;
+        }
+
+        $storeDetails = null;
+        if ($this->relationLoaded('stores')) {
+            $storeDetails = $this->stores
+                ->filter(fn ($pivot) => $pivot->store !== null)
+                ->map(fn ($pivot) => [
+                    'id' => $pivot->store->id,
+                    'name' => $pivot->store->name,
+                    'tenant_id' => $pivot->store->tenant_id,
+                    'status' => $pivot->store->status,
+                ])
+                ->values()
+                ->all();
+        }
+
         $fields = [
             'first_name' => $this->first_name,
             'last_name' => $this->last_name,
@@ -291,6 +323,8 @@ class User extends Authenticatable implements HasMedia, JsonResourceful, CanRese
             'language' => $this->language,
             'status' => $this->status ? true : false,
             'stores' => $this->stores ? $this->stores->pluck('store_id')->toArray() : null,
+            'store_details' => $storeDetails,
+            'subscription_summary' => $subscriptionSummary,
             'store_limit_override' => $this->store_limit_override,
             'store_limit_summary' => $this->hasRole(Role::ADMIN)
                 ? app(\App\Services\StoreLimitService::class)->getStoreLimitSummary($this)

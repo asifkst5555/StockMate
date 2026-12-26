@@ -184,9 +184,7 @@ const LifecycleActionModal = ({
     const permissions = Array.isArray(allConfigData?.permissions)
         ? allConfigData.permissions
         : [];
-    const hasApprovePerm =
-        permissions.includes("approve_sensitive_operations") ||
-        permissions.includes("manage_setting");
+    const hasApprovePerm = permissions.includes("approve_sensitive_operations");
 
     return (
         <>

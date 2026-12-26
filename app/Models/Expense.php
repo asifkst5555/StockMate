@@ -8,6 +8,7 @@ use App\Traits\InvalidatesProfitCache;
 use App\Traits\Multitenantable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Stancl\Tenancy\Database\Concerns\BelongsToTenant;
 
 /**
@@ -110,7 +111,22 @@ class Expense extends BaseModel
             'created_at' => $this->created_at,
         ];
 
+        if ($this->relationLoaded('recurringOccurrence') && $this->recurringOccurrence) {
+            $fields['is_recurring_generated'] = true;
+            $fields['recurring_expense_id'] = (int) $this->recurringOccurrence->recurring_expense_id;
+            $fields['recurring_occurrence_id'] = (int) $this->recurringOccurrence->id;
+        } else {
+            $fields['is_recurring_generated'] = false;
+            $fields['recurring_expense_id'] = null;
+            $fields['recurring_occurrence_id'] = null;
+        }
+
         return $fields;
+    }
+
+    public function recurringOccurrence(): HasOne
+    {
+        return $this->hasOne(RecurringExpenseOccurrence::class, 'expense_id', 'id');
     }
 
     public function warehouse(): BelongsTo

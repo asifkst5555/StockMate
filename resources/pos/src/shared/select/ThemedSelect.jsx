@@ -20,6 +20,7 @@ const ThemedSelect = ({
     size = "md",
     ariaLabel,
     menuPortal = true,
+    isInvalid = false,
 }) => {
     const normalizedOptions = useMemo(
         () =>
@@ -46,10 +47,27 @@ const ThemedSelect = ({
     const styles = useMemo(
         () =>
             createOrangeSelectStyles({
-                control: (base) => ({
+                control: (base, state) => ({
                     ...base,
                     minHeight: size === "sm" ? "36px" : "40px",
                     fontSize: size === "sm" ? "13px" : "14px",
+                    ...(isInvalid
+                        ? {
+                              borderColor: "#DC2626",
+                              boxShadow: state.isFocused
+                                  ? "0 0 0 0.2rem rgba(220, 38, 38, 0.20)"
+                                  : "none",
+                              "&:hover": { borderColor: "#DC2626" },
+                          }
+                        : {}),
+                }),
+                valueContainer: (base) => ({
+                    ...base,
+                    padding: size === "sm" ? "1px 8px" : "2px 10px",
+                }),
+                dropdownIndicator: (base) => ({
+                    ...base,
+                    padding: size === "sm" ? "5px 6px" : "8px",
                 }),
                 menu: (base) => ({
                     ...base,
@@ -62,7 +80,7 @@ const ThemedSelect = ({
                     zIndex: 1090,
                 }),
             }),
-        [size]
+        [size, isInvalid]
     );
 
     const autoSearchable =

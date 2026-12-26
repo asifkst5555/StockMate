@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import {
     ProSidebar,
     SidebarHeader,
@@ -9,7 +9,7 @@ import {
     SubMenu,
 } from "react-pro-sidebar";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faAngleDown, faBars, faCheck, faSearch, faStore, faTimes } from "@fortawesome/free-solid-svg-icons";
+import { faAngleDown, faBars, faSearch, faTimes } from "@fortawesome/free-solid-svg-icons";
 import "react-pro-sidebar/dist/css/styles.css";
 import {
     getFormattedMessage,
@@ -18,12 +18,49 @@ import {
 import { useIntl } from "react-intl";
 import { ROLES, Tokens } from "../../constants";
 import { useDispatch, useSelector } from "react-redux";
-import { changeStore, fetchStore } from "../../store/action/storeAction";
-import { Dropdown } from "react-bootstrap";
+import { fetchStore } from "../../store/action/storeAction";
 import {
     getSharedUnreadCount,
     subscribeUnreadCount,
 } from "../notifications/notificationHelpers";
+
+export const isMenuRouteActive = (pathname = "", target = "", extraPaths = []) => {
+    if (!pathname) return false;
+
+    const matchesSingle = (candidate) => {
+        if (!candidate || typeof candidate !== "string") return false;
+        if (candidate === "/user/sales" && pathname.startsWith("/user/sales/return")) {
+            return false;
+        }
+        if (candidate === "/user/purchases" && pathname.startsWith("/user/purchases/return")) {
+            return false;
+        }
+        if (candidate === "/user/sale-return" && pathname.startsWith("/user/sales/return")) {
+            return true;
+        }
+        if (candidate === "/user/purchase-return" && pathname.startsWith("/user/purchases/return")) {
+            return true;
+        }
+        if (candidate === "/user/warehouses" && pathname.startsWith("/user/warehouse/")) {
+            return true;
+        }
+        if (candidate === "/user/report/report-stock" && pathname.startsWith("/user/report/report-detail-stock")) {
+            return true;
+        }
+        if (candidate === "/user/report/customers" && pathname.startsWith("/user/report/customers/details")) {
+            return true;
+        }
+        if (candidate === "/user/report/suppliers" && pathname.startsWith("/user/report/suppliers/details")) {
+            return true;
+        }
+        return pathname === candidate || pathname.startsWith(candidate + "/");
+    };
+
+    if (matchesSingle(target)) {
+        return true;
+    }
+    return (extraPaths || []).some((p) => matchesSingle(p));
+};
 
 const AsideMenu = (props) => {
     const {
@@ -36,11 +73,10 @@ const AsideMenu = (props) => {
     } = props;
 
     const location = useLocation();
-    const navigate = useNavigate();
     const dispatch = useDispatch();
     const intl = useIntl();
-    const { id } = useParams();
     const [searchTerm, setSearchTerm] = useState("");
+    const [openSubMenus, setOpenSubMenus] = useState({});
     const [collapsedGroups, setCollapsedGroups] = useState({});
     const toggleGroup = (groupName) => {
         setCollapsedGroups((prev) => ({
@@ -49,8 +85,7 @@ const AsideMenu = (props) => {
         }));
     };
     const updatedLanguage = localStorage.getItem(Tokens.UPDATED_LANGUAGE);
-    const { loginUser, stores } = useSelector(state => state)
-    const [selectedStore, setSelectedStore] = useState(null);
+    const { loginUser } = useSelector((state) => state);
     const [unreadNotificationCount, setUnreadNotificationCount] = useState(() =>
         getSharedUnreadCount()
     );
@@ -86,183 +121,98 @@ const AsideMenu = (props) => {
     };
 
     useEffect(() => {
-        if(loginUser?.roles != ROLES.SUPER_ADMIN ) {
+        if (loginUser?.roles != ROLES.SUPER_ADMIN) {
             dispatch(fetchStore());
         }
-    },[])
-
-    useEffect(() => {
-        if (stores.length > 0) {
-            setSelectedStore(stores?.find((store) => store?.attributes?.active));
-        }
-    }, [stores, selectedStore]);
-
-    const handleStore = (store) => {
-        dispatch(changeStore(store.id, {tenant_id: store?.attributes?.tenant_id, name: store?.attributes?.name}, setSelectedStore, navigate));
-    }
+    }, []);
 
     // search-bar handling
-    const filterMenu = (asideConfig, searchTerm) => {
-        if (!searchTerm) {
-            return asideConfig;
+    const formatTitleText = (title) => {
+        if (!title) return "";
+        try {
+            return intl
+                .formatMessage({ id: `${title}`, defaultMessage: `${title}` })
+                .toLowerCase();
+        } catch {
+            return String(title).toLowerCase();
         }
-        return asideConfig.filter((post) => {
-            if (post.newRoute || post.subTitles) {
-                if (post.newRoute) {
-                    const allrouth = post.newRoute.map((posts) => {
-                        const postName = intl
-                            .formatMessage({ id: `${posts.title}`, defaultMessage: posts.title })
-                            .toLowerCase();
-                        return postName.includes(searchTerm.toLowerCase());
-                    });
-                    return allrouth.includes(true);
-                } else {
-                    const allrouth = post.subTitles.map((posts) => {
-                        const postName = intl
-                            .formatMessage({ id: `${posts.title}`, defaultMessage: posts.title })
-                            .toLowerCase();
-                        return postName.includes(searchTerm.toLowerCase());
-                    });
-                    return allrouth.includes(true);
+    };
+
+    const filterMenu = (menuList, query) => {
+        const normalized = (query || "").trim().toLowerCase();
+        if (!normalized) {
+            return menuList;
+        }
+        return (menuList || []).reduce((acc, post) => {
+            if (!post) return acc;
+            const parentMatches = formatTitleText(post.title).includes(normalized);
+            if (Array.isArray(post.newRoute) && post.newRoute.length > 0) {
+                const matchingChildren = parentMatches
+                    ? post.newRoute
+                    : post.newRoute.filter((sub) =>
+                          formatTitleText(sub.title).includes(normalized)
+                      );
+                if (matchingChildren.length > 0) {
+                    acc.push({ ...post, newRoute: matchingChildren });
                 }
-            } else {
-                const postName = intl
-                    .formatMessage({ id: `${post.title}`, defaultMessage: post.title })
-                    .toLowerCase();
-                return postName.includes(searchTerm.toLowerCase());
+                return acc;
             }
-        });
+            if (Array.isArray(post.subTitles) && post.subTitles.length > 0) {
+                const subMatches = post.subTitles.some((sub) =>
+                    formatTitleText(sub.title).includes(normalized)
+                );
+                if (parentMatches || subMatches) {
+                    acc.push(post);
+                }
+                return acc;
+            }
+            if (parentMatches) {
+                acc.push(post);
+            }
+            return acc;
+        }, []);
     };
 
     const filteredMenu = filterMenu(asideConfig, searchTerm);
 
-    // side sub-menu handling
+    // Sync active SubMenu open state cleanly via React state (no DOM listener leaks)
     useEffect(() => {
-        if (filteredMenu) {
-            var element = document.getElementsByClassName("myDIV");
-            var content = document.getElementsByClassName("pro-item-content");
-            var arrow = document.getElementsByClassName("pro-arrow-wrapper");
-            filteredMenu.map((SubMenus) => {
-                for (let index = 0; index < element.length; index++) {
-                    if (SubMenus.newRoute && searchTerm.length > 0) {
-                        element[index].lastChild.classList.remove("closed");
-                        element[index].lastChild.style.height = "auto";
-                        element[index].classList.add("open");
-                        if (updatedLanguage === "ar") {
-                            arrow[index].style.textAlign = "end";
-                        }
-                    } else {
-                        if (!searchTerm) {
-                            element[index].lastChild.classList.add("closed");
-                            element[index].classList.remove("open");
-                            if (updatedLanguage === "ar") {
-                                arrow[index].style.textAlign = "end";
-                            }
-                        }
-                    }
-                }
-                for (let index = 0; index < content.length; index++) {
-                    if (SubMenus.newRoute && searchTerm.length) {
-                        const postName =
-                            content[index].children[0]?.innerText.toLowerCase();
-                        if (postName !== undefined) {
-                            if (
-                                postName.includes(searchTerm.toLowerCase()) ===
-                                    true ||
-                                postName === "reports"
-                            ) {
-                                const hideElement =
-                                    content[index].firstChild.parentElement
-                                        .parentElement.parentElement;
-                                hideElement.classList.remove("notShow");
-                                hideElement.classList.add("d-flex");
-                            } else {
-                                const hideElement =
-                                    content[index].firstChild.parentElement
-                                        .parentElement.parentElement;
-                                hideElement.classList.remove("d-flex");
-                                hideElement.classList.add("notShow");
-                            }
-                        }
-                    } else {
-                        if (!searchTerm) {
-                            const showElement =
-                                content[index].parentElement.parentElement;
-                            showElement.classList.remove("notShow");
-                        }
-                    }
-                }
-            });
+        const activeSubKeys = {};
+        (asideConfig || []).forEach((item) => {
+            if (!item || !Array.isArray(item.newRoute) || item.newRoute.length === 0) {
+                return;
+            }
+            const subKey = item.name || item.to || item.title;
+            const isSubActive = item.newRoute.some((sub) =>
+                isMenuRouteActive(location.pathname, sub.to, [sub.path].filter(Boolean))
+            );
+            if (isSubActive) {
+                activeSubKeys[subKey] = true;
+            }
+        });
+        if (Object.keys(activeSubKeys).length > 0) {
+            setOpenSubMenus((prev) => ({ ...prev, ...activeSubKeys }));
         }
-    }, [filteredMenu && searchTerm.length]);
+    }, [location.pathname, asideConfig]);
 
-    // default open side-menu handling
     useEffect(() => {
-        var content = document.getElementsByClassName("pro-item-content");
-        var element = document.getElementsByClassName("myDIV");
-        for (let index = 0; index < content.length; index++) {
-            const hideElementOne =
-                content[index].firstChild.parentElement.parentElement
-                    .parentElement;
-            if (
-                hideElementOne.classList.value.includes(
-                    "pro-menu-item d-flex flex-column active"
-                )
-            ) {
-                let closedElement =
-                    hideElementOne.parentElement.parentElement.parentElement;
-                closedElement.classList.add("openMenu");
-                let activeElementOne = closedElement.parentElement;
-                activeElementOne.classList.add("pro-active-sub");
+        if (!isResponsiveMenu) return undefined;
+        const onKeyDown = (event) => {
+            if (event.key === "Escape") {
+                menuClick();
             }
-        }
-        for (let index = 0; index < element.length; index++) {
-            if (element[index].classList.value.includes("pro-active-sub")) {
-                let closeMenu = element[index].firstChild.lastChild.firstChild;
-                if (updatedLanguage === "ar") {
-                    closeMenu.style.transform = "rotate(-45deg)";
-                } else {
-                    closeMenu.style.transform = "rotate(45deg)";
-                }
-                element[index].addEventListener("click", () => {
-                    let opneElement = element[index].lastChild;
-                    if (
-                        opneElement.classList.value.includes(
-                            "closed openMenu transitioning"
-                        ) ||
-                        opneElement.classList.value.includes(
-                            "openMenu transitioning closed"
-                        ) ||
-                        opneElement.classList.value.includes(
-                            "transitioning openMenu closed"
-                        )
-                    ) {
-                        opneElement.classList.toggle("closeMenu", "closeMenu");
-                        opneElement.classList.toggle("openMenu", "");
-                        if (updatedLanguage === "ar") {
-                            closeMenu.style.transform = "rotate(45deg)";
-                        } else {
-                            closeMenu.style.transform = "rotate(-45deg)";
-                        }
-                    } else {
-                        if (updatedLanguage === "ar") {
-                            closeMenu.style.transform = "rotate(-45deg)";
-                        } else {
-                            closeMenu.style.transform = "rotate(45deg)";
-                        }
-                        opneElement.classList.toggle("closeMenu", "");
-                        opneElement.classList.toggle("openMenu", "openMenu");
-                        opneElement.classList.add("closed");
-                    }
-                });
-            }
-        }
-    }, [location.pathname]);
+        };
+        window.addEventListener("keydown", onKeyDown);
+        return () => window.removeEventListener("keydown", onKeyDown);
+    }, [isResponsiveMenu, menuClick]);
 
     return (
         <>
             <ProSidebar
                 collapsed={isMenuCollapse}
+                aria-label="Primary navigation"
+                role={isResponsiveMenu ? "dialog" : undefined}
+                aria-modal={isResponsiveMenu ? "true" : undefined}
                 className={`${
                     isResponsiveMenu === true ? "open-menu" : "hide-menu"
                 } aside-menu-container`}
@@ -306,70 +256,6 @@ const AsideMenu = (props) => {
                         </button>
                     </div>
 
-                    {loginUser?.roles != ROLES.SUPER_ADMIN && !isMenuCollapse && (
-                        <div className="sm-sidebar-store-bar">
-                            <Dropdown className="sm-sidebar-store-dropdown store-dropdown w-100">
-                                <Dropdown.Toggle
-                                    as="button"
-                                    type="button"
-                                    id="store-dropdown"
-                                    className="sm-sidebar-store-toggle"
-                                    title={selectedStore ? selectedStore?.attributes?.name : ""}
-                                    aria-label={
-                                        selectedStore?.attributes?.name
-                                            ? `${getFormattedMessage("store.header.name.title")}: ${selectedStore.attributes.name}`
-                                            : getFormattedMessage("store.header.name.title")
-                                    }
-                                >
-                                    <span className="sm-sidebar-store-icon" aria-hidden="true">
-                                        <FontAwesomeIcon icon={faStore} />
-                                    </span>
-                                    <span className="sm-sidebar-store-copy">
-                                        <span className="sm-sidebar-store-label">
-                                            {getFormattedMessage("store.header.name.title")}
-                                        </span>
-                                        <span className="sm-sidebar-store-name store-name">
-                                            {selectedStore ? selectedStore?.attributes?.name : ""}
-                                        </span>
-                                    </span>
-                                    <span className="sm-sidebar-store-chevron" aria-hidden="true">
-                                        <FontAwesomeIcon icon={faAngleDown} />
-                                    </span>
-                                </Dropdown.Toggle>
-
-                                <Dropdown.Menu className="sm-sidebar-store-menu">
-                                    <div className="sm-sidebar-store-menu-head">
-                                        {getFormattedMessage("store.header.name.title")}
-                                    </div>
-                                    {stores
-                                        .filter((store) => store.attributes.status == 1)
-                                        .map((store, index) => {
-                                            const isSelected = selectedStore?.id == store.id;
-                                            return (
-                                                <Dropdown.Item
-                                                    key={store.id || index}
-                                                    as="button"
-                                                    type="button"
-                                                    onClick={() => handleStore(store)}
-                                                    className={`sm-sidebar-store-item${isSelected ? " is-active" : ""}`}
-                                                    active={false}
-                                                    title={store.attributes.name}
-                                                >
-                                                    <span className="sm-sidebar-store-item-name">
-                                                        {store.attributes.name}
-                                                    </span>
-                                                    {isSelected && (
-                                                        <span className="sm-sidebar-store-item-check" aria-hidden="true">
-                                                            <FontAwesomeIcon icon={faCheck} />
-                                                        </span>
-                                                    )}
-                                                </Dropdown.Item>
-                                            );
-                                        })}
-                                </Dropdown.Menu>
-                            </Dropdown>
-                        </div>
-                    )}
                 </SidebarHeader>
                 <SidebarContent className="sidebar-scrolling">
                     <div
@@ -413,34 +299,44 @@ const AsideMenu = (props) => {
                                     !searchTerm &&
                                     Boolean(collapsedGroups[mainItems.group]);
 
+                                const subMenuKey = mainItems.name || mainItems.to || mainItems.title;
+                                const isSubMenuActive = Boolean(
+                                    mainItems?.newRoute &&
+                                        mainItems.newRoute.some((sub) =>
+                                            isMenuRouteActive(location.pathname, sub.to, [
+                                                sub.path,
+                                                ...(sub.items ? sub.items.map((i) => i.to) : []),
+                                            ])
+                                        )
+                                );
+                                const isSubMenuOpen = Boolean(searchTerm.trim()) || Boolean(openSubMenus[subMenuKey]);
+
                                 const itemNode = mainItems.newRoute ? (
                                     <SubMenu
-                                        key={index}
+                                        key={subMenuKey || index}
                                         title={intl.formatMessage({
                                             id: `${mainItems.title}`,
+                                            defaultMessage: mainItems.title,
                                         })}
+                                        open={isMenuCollapse ? undefined : isSubMenuOpen}
+                                        onOpenChange={(nextOpen) =>
+                                            setOpenSubMenus((prev) => ({
+                                                ...prev,
+                                                [subMenuKey]: nextOpen,
+                                            }))
+                                        }
                                         className={
-                                            (mainItems?.subPath &&
-                                                Object.values(mainItems.subPath).some(
-                                                    (p) => location.pathname === p || (p && location.pathname.startsWith(p))
-                                                )) ||
-                                            (mainItems?.newRoute &&
-                                                mainItems.newRoute.some(
-                                                    (sub) =>
-                                                        location.pathname === sub.to ||
-                                                        location.pathname === sub.path ||
-                                                        (sub.to && location.pathname.startsWith(sub.to))
-                                                ))
+                                            isSubMenuActive
                                                 ? "pro-active-sub myDIV"
                                                 : "myDIV"
                                         }
                                         icon={mainItems.fontIcon}
                                     >
                                         {mainItems.newRoute.map(
-                                            (subMainItems, index) => {
+                                            (subMainItems, subIndex) => {
                                                 return (
                                                     <MenuItem
-                                                        key={index}
+                                                        key={subMainItems.to || subIndex}
                                                         icon={
                                                             subMainItems.fontIcon
                                                         }
@@ -450,29 +346,15 @@ const AsideMenu = (props) => {
                                                                 ? subMainItems.class
                                                                 : ""
                                                         } flex-column`}
-                                                        active={
-                                                            location.pathname ===
-                                                                subMainItems.to ||
-                                                            location.pathname ===
-                                                                subMainItems.path ||
-                                                            location.pathname.includes(
-                                                                subMainItems.to
-                                                            ) ||
-                                                            location.pathname ===
-                                                                subMainItems.stockPath ||
-                                                            location.pathname ===
-                                                                subMainItems.productPath ||
-                                                            location.pathname ===
-                                                                subMainItems.purchasePath ||
-                                                            location.pathname ===
-                                                                subMainItems.topSellingPath ||
-                                                            location.pathname ===
-                                                                subMainItems.productQuantityAlertPath ||
-                                                            location.pathname ===
-                                                                subMainItems.stockDetailPath +
-                                                                    "/" +
-                                                                    id
-                                                        }
+                                                        active={isMenuRouteActive(
+                                                            location.pathname,
+                                                            subMainItems.to,
+                                                            [
+                                                                subMainItems.path,
+                                                                subMainItems.privacyDetail,
+                                                                subMainItems.refundDetail,
+                                                            ].filter(Boolean)
+                                                        )}
                                                     >
                                                         <Link
                                                             to={subMainItems.to}
@@ -480,6 +362,7 @@ const AsideMenu = (props) => {
                                                             {intl.formatMessage(
                                                                 {
                                                                     id: `${subMainItems.title}`,
+                                                                    defaultMessage: subMainItems.title,
                                                                 }
                                                             )}
                                                         </Link>
@@ -491,84 +374,32 @@ const AsideMenu = (props) => {
                                 ) : (
                                     mainItems.to !== "/user/pos" && (
                                         <MenuItem
-                                            key={index}
+                                            key={mainItems.to || index}
                                             icon={mainItems.fontIcon}
                                             className={`${
                                                 isMenuCollapse === false
                                                     ? mainItems.class
                                                     : ""
                                             } flex-column`}
-                                            active={
-                                                location.pathname ===
-                                                    mainItems.to ||
-                                                location.pathname ===
-                                                    mainItems.path ||
-                                                location.pathname ===
-                                                    mainItems.mailSettingsPath ||
-                                                location.pathname ===
-                                                    mainItems.paymentSettingsPath ||
-                                                location.pathname ===
-                                                    mainItems.partnersPath ||
-                                                location.pathname ===
-                                                    mainItems.whyChoosUsPath ||
-                                                location.pathname ===
-                                                    mainItems.testimonialsPath ||
-                                                location.pathname ===
-                                                    mainItems.faqsPath ||
-                                                location.pathname ===
-                                                    mainItems.featurePath ||
-                                                location.pathname ===
-                                                    mainItems.stepPath ||
-                                                location.pathname ===
-                                                    mainItems.pagesPath ||
-                                                location.pathname ===
-                                                    mainItems.prefixesPath ||
-                                                location.pathname ===
-                                                    mainItems.receiptSettingsPath ||
-                                                location.pathname ===
-                                                    mainItems.taxesPath ||
-                                                location.pathname ===
-                                                    mainItems.posSettingsPath ||
-                                                location.pathname ===
-                                                    mainItems.profitLossReportPath ||
-                                                location.pathname.includes(
-                                                    mainItems.to
-                                                ) ||
-                                                location.pathname ===
-                                                    mainItems.stockPath ||
-                                                location.pathname ===
-                                                    mainItems.pagesPath ||
-                                                location.pathname ===
-                                                    mainItems.termsPath ||
-                                                location.pathname ===
-                                                    mainItems.privacyPath ||
-                                                location.pathname ===
-                                                    mainItems.refundPath ||
-                                                location.pathname ===
-                                                    mainItems.productPath ||
-                                                location.pathname ===
-                                                    mainItems.purchasePath ||
-                                                location.pathname ===
-                                                    mainItems.topSellingPath ||
-                                                location.pathname ===
-                                                    mainItems.productQuantityAlertPath ||
-                                                location.pathname ===
-                                                    mainItems.supplierReportPath ||
-                                                location.pathname ===
-                                                    mainItems.customerReportPath ||
-                                                location.pathname ===
-                                                    mainItems.bestCustomerReportPath ||
-                                                location.pathname ===
-                                                    mainItems.registerReportPath ||
-                                                location.pathname ===
-                                                    mainItems.supplierReportDetailsPath +
-                                                        "/" +
-                                                        id ||
-                                                location.pathname ===
-                                                    mainItems.customerReportDetailsPath +
-                                                        "/" +
-                                                        id
-                                            }
+                                            active={isMenuRouteActive(
+                                                location.pathname,
+                                                mainItems.to,
+                                                [
+                                                    mainItems.path,
+                                                    mainItems.mailSettingsPath,
+                                                    mainItems.paymentSettingsPath,
+                                                    mainItems.partnersPath,
+                                                    mainItems.whyChoosUsPath,
+                                                    mainItems.testimonialsPath,
+                                                    mainItems.faqsPath,
+                                                    mainItems.featurePath,
+                                                    mainItems.stepPath,
+                                                    mainItems.pagesPath,
+                                                    mainItems.termsPath,
+                                                    mainItems.privacyPath,
+                                                    mainItems.refundPath,
+                                                ].filter(Boolean)
+                                            )}
                                         >
                                             <Link
                                                 to={mainItems.to}
@@ -606,6 +437,7 @@ const AsideMenu = (props) => {
                                             <button
                                                 type="button"
                                                 className="sm-sadmin-nav-group"
+                                                aria-expanded={!isGroupCollapsed}
                                                 onClick={() => toggleGroup(mainItems.group)}
                                             >
                                                 <span>{mainItems.group}</span>

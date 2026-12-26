@@ -24,11 +24,16 @@ const EMPTY_SUMMARY = {
     sales_count: 0,
     grand_total: 0,
     paid_amount: 0,
+    cash_applied: 0,
+    cash_tendered: 0,
+    change_returned: 0,
+    non_cash_amount: 0,
     due_amount: 0,
     discount: 0,
     tax_amount: 0,
     returns_count: 0,
     return_amount: 0,
+    refund_amount: 0,
     net_sales_total: 0,
 };
 
@@ -50,6 +55,7 @@ const SaleReport = (props) => {
 
     const [isWarehouseValue, setIsWarehouseValue] = useState(false);
     const [selectedCustomerId, setSelectedCustomerId] = useState("");
+    const [showCashBreakdownCols, setShowCashBreakdownCols] = useState(true);
     const [reportSummary, setReportSummary] = useState(null);
     const [errorMessage, setErrorMessage] = useState("");
     const activeFilterRef = useRef({});
@@ -126,13 +132,20 @@ const SaleReport = (props) => {
                     time: attrs.created_at ? moment(attrs.created_at).format("LT") : "",
                     reference_code: attrs.reference_code || `#${sale?.id ?? ""}`,
                     customer_name: attrs.customer_name || "-",
+                    cashier_name: attrs.cashier_name || attrs.user_name || "-",
                     warehouse_name: attrs.warehouse_name || "-",
                     status: attrs.status,
                     payment_status: attrs.payment_status,
+                    payment_method_name: attrs.payment_method_name || "-",
                     discount: Number(attrs.discount) || 0,
                     tax_amount: Number(attrs.tax_amount) || 0,
                     grand_total: grandTotal,
                     paid_amount: paidAmount,
+                    cash_applied: Number(attrs.cash_applied) || 0,
+                    cash_tendered: Number(attrs.cash_tendered) || 0,
+                    change_returned: Number(attrs.change_returned) || 0,
+                    non_cash_amount: Number(attrs.non_cash_amount) || 0,
+                    refund_amount: Number(attrs.refund_amount) || 0,
                     due_amount: dueAmount,
                     currency: currencySymbol,
                     lifecycle_state: attrs.lifecycle_state || "posted",
@@ -152,6 +165,11 @@ const SaleReport = (props) => {
                 sales_count: acc.sales_count + 1,
                 grand_total: acc.grand_total + row.grand_total,
                 paid_amount: acc.paid_amount + row.paid_amount,
+                cash_applied: acc.cash_applied + row.cash_applied,
+                cash_tendered: acc.cash_tendered + row.cash_tendered,
+                change_returned: acc.change_returned + row.change_returned,
+                non_cash_amount: acc.non_cash_amount + row.non_cash_amount,
+                refund_amount: acc.refund_amount + row.refund_amount,
                 due_amount: acc.due_amount + row.due_amount,
                 discount: acc.discount + row.discount,
                 tax_amount: acc.tax_amount + row.tax_amount,
@@ -269,6 +287,35 @@ const SaleReport = (props) => {
                 sortField: "due_amount",
                 sortable: false,
             },
+            ...(showCashBreakdownCols
+                ? [
+                      {
+                          name: "Cash Applied",
+                          selector: (row) => currencySymbolHandling(allConfigData, row.currency, row.cash_applied),
+                          sortable: false,
+                      },
+                      {
+                          name: "Cash Tendered",
+                          selector: (row) => currencySymbolHandling(allConfigData, row.currency, row.cash_tendered),
+                          sortable: false,
+                      },
+                      {
+                          name: "Change Returned",
+                          selector: (row) => currencySymbolHandling(allConfigData, row.currency, row.change_returned),
+                          sortable: false,
+                      },
+                      {
+                          name: "Non-Cash",
+                          selector: (row) => currencySymbolHandling(allConfigData, row.currency, row.non_cash_amount),
+                          sortable: false,
+                      },
+                      {
+                          name: "Refunds",
+                          selector: (row) => currencySymbolHandling(allConfigData, row.currency, row.refund_amount),
+                          sortable: false,
+                      },
+                  ]
+                : []),
             {
                 name: getFormattedMessage("globally.detail.payment.status"),
                 sortField: "payment_status",
@@ -299,7 +346,7 @@ const SaleReport = (props) => {
                 },
             },
         ],
-        [allConfigData]
+        [allConfigData, showCashBreakdownCols]
     );
 
     const onChange = useCallback(
@@ -324,6 +371,11 @@ const SaleReport = (props) => {
                 tax_amount: row.tax_amount,
                 grand_total: row.grand_total,
                 paid_amount: row.paid_amount,
+                cash_applied: row.cash_applied,
+                cash_tendered: row.cash_tendered,
+                change_returned: row.change_returned,
+                non_cash_amount: row.non_cash_amount,
+                refund_amount: row.refund_amount,
                 due_amount: row.due_amount,
             })),
         [itemsValue]
@@ -341,9 +393,17 @@ const SaleReport = (props) => {
                 <div className="card-body py-3 px-4">
                     <div className="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3">
                         <div>
-                            <h2 className="fs-4 fw-bold mb-1">
-                                {getFormattedMessage("sale.reports.title")}
-                            </h2>
+                            <div className="d-flex flex-wrap align-items-center gap-2">
+                                <h2 className="fs-4 fw-bold mb-1">
+                                    {getFormattedMessage("sale.reports.title")}
+                                </h2>
+                                <Link
+                                    to="/user/report/report-payment"
+                                    className="btn btn-sm btn-outline-primary mb-1"
+                                >
+                                    Payment Report
+                                </Link>
+                            </div>
                             <p className="text-muted small mb-0">
                                 Filtered sales revenue, collections, dues, discounts, taxes, and returns.
                             </p>
@@ -395,6 +455,18 @@ const SaleReport = (props) => {
                                     ))}
                                 </select>
                             </div>
+
+                            <div className="col-12 col-sm-auto d-flex align-items-center">
+                                <label className="form-check form-switch mb-1 d-flex align-items-center gap-2">
+                                    <input
+                                        type="checkbox"
+                                        className="form-check-input"
+                                        checked={showCashBreakdownCols}
+                                        onChange={(e) => setShowCashBreakdownCols(e.target.checked)}
+                                    />
+                                    <span className="small text-muted">Cash Columns</span>
+                                </label>
+                            </div>
                         </div>
                     </div>
 
@@ -435,9 +507,23 @@ const SaleReport = (props) => {
                         </div>
                         <div className="col-12 col-sm-6 col-md-4 col-xl-2">
                             <div className="p-3 rounded bg-light-success h-100">
-                                <div className="text-muted small">Paid Amount</div>
+                                <div className="text-muted small">Payments Applied</div>
                                 <div className="fs-5 fw-bold mt-1">
                                     {formatAmount(summary.paid_amount)}
+                                </div>
+                                <div className="small text-muted">
+                                    Cash Retained: {formatAmount(summary.cash_applied)}
+                                </div>
+                            </div>
+                        </div>
+                        <div className="col-12 col-sm-6 col-md-4 col-xl-2">
+                            <div className="p-3 rounded bg-light-warning h-100">
+                                <div className="text-muted small">Cash Tendered / Change</div>
+                                <div className="fw-bold mt-1 small">
+                                    Tendered: {formatAmount(summary.cash_tendered)}
+                                </div>
+                                <div className="small text-muted">
+                                    Change: {formatAmount(summary.change_returned)} · Non-Cash: {formatAmount(summary.non_cash_amount)}
                                 </div>
                             </div>
                         </div>
@@ -450,23 +536,15 @@ const SaleReport = (props) => {
                             </div>
                         </div>
                         <div className="col-12 col-sm-6 col-md-4 col-xl-2">
-                            <div className="p-3 rounded bg-light-warning h-100">
-                                <div className="text-muted small">Discounts &amp; Tax</div>
-                                <div className="fw-bold mt-1 small">
-                                    Disc: {formatAmount(summary.discount)}
-                                </div>
-                                <div className="small text-muted">
-                                    Tax: {formatAmount(summary.tax_amount)}
-                                </div>
-                            </div>
-                        </div>
-                        <div className="col-12 col-sm-6 col-md-4 col-xl-2">
                             <div className="p-3 rounded bg-light-info h-100">
                                 <div className="text-muted small">
-                                    Returns ({summary.returns_count})
+                                    Refunds ({summary.returns_count})
                                 </div>
                                 <div className="fs-5 fw-bold mt-1">
-                                    {formatAmount(summary.return_amount)}
+                                    {formatAmount(summary.refund_amount ?? summary.return_amount)}
+                                </div>
+                                <div className="small text-muted">
+                                    Disc: {formatAmount(summary.discount)} · Tax: {formatAmount(summary.tax_amount)}
                                 </div>
                             </div>
                         </div>
@@ -513,6 +591,11 @@ const SaleReport = (props) => {
                     { key: "tax_amount", label: "Tax", type: "currency", align: "right" },
                     { key: "grand_total", label: "Grand Total", type: "currency", align: "right" },
                     { key: "paid_amount", label: "Paid", type: "currency", align: "right" },
+                    { key: "cash_applied", label: "Cash Applied", type: "currency", align: "right" },
+                    { key: "cash_tendered", label: "Cash Tendered", type: "currency", align: "right" },
+                    { key: "change_returned", label: "Change Returned", type: "currency", align: "right" },
+                    { key: "non_cash_amount", label: "Non-Cash", type: "currency", align: "right" },
+                    { key: "refund_amount", label: "Refunds", type: "currency", align: "right" },
                     { key: "due_amount", label: "Due", type: "currency", align: "right" },
                 ]}
                 rows={reportRows}

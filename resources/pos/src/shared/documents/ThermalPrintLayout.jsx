@@ -18,6 +18,8 @@ const ThermalPrintLayout = ({
         items = [],
         summary = {},
         payment = {},
+        cashier = null,
+        register = null,
         footerNote = "Thank you for your business!",
         title = "RECEIPT",
     } = documentData;
@@ -73,6 +75,16 @@ const ThermalPrintLayout = ({
                 {date && (
                     <div>
                         <strong>Date:</strong> {date}
+                    </div>
+                )}
+                {cashier && (
+                    <div>
+                        <strong>Cashier:</strong> {cashier}
+                    </div>
+                )}
+                {register && (
+                    <div>
+                        <strong>Register:</strong> {register}
                     </div>
                 )}
                 {party?.name && (
@@ -163,22 +175,44 @@ const ThermalPrintLayout = ({
                     <span>Grand Total</span>
                     <span>{formatMoney(summary.grandTotal ?? 0, currencySymbol)}</span>
                 </div>
-                {payment?.method && (
+                {(payment?.method_summary || payment?.method) && (
                     <div style={{ display: "flex", justifyContent: "space-between", marginTop: 3 }}>
-                        <span>Payment ({payment.method})</span>
+                        <span>Payment ({payment.method_summary || payment.method})</span>
                         <span>{payment.status || ""}</span>
                     </div>
                 )}
                 {payment?.paid !== undefined && (
                     <div style={{ display: "flex", justifyContent: "space-between" }}>
-                        <span>Paid</span>
+                        <span>Paid / Applied</span>
                         <span>{formatMoney(payment.paid, currencySymbol)}</span>
+                    </div>
+                )}
+                {Number(payment?.tendered || 0) > 0 && (
+                    <div style={{ display: "flex", justifyContent: "space-between" }}>
+                        <span>Cash Received</span>
+                        <span>{formatMoney(payment.tendered, currencySymbol)}</span>
+                    </div>
+                )}
+                {Number(payment?.change || 0) > 0 && (
+                    <div style={{ display: "flex", justifyContent: "space-between" }}>
+                        <span>Change Returned</span>
+                        <span>{formatMoney(payment.change, currencySymbol)}</span>
                     </div>
                 )}
                 {Number(payment?.due || 0) > 0 && (
                     <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 600 }}>
                         <span>Due</span>
                         <span>{formatMoney(payment.due, currencySymbol)}</span>
+                    </div>
+                )}
+                {Array.isArray(payment?.allocations) && payment.allocations.length > 1 && (
+                    <div style={{ borderTop: "1px dashed #999", marginTop: 4, paddingTop: 3, fontSize: is58 ? "8.5px" : "9.5px" }}>
+                        {payment.allocations.map((alloc, aIdx) => (
+                            <div key={aIdx} style={{ display: "flex", justifyContent: "space-between" }}>
+                                <span>{alloc.method}</span>
+                                <span>{formatMoney(alloc.applied ?? alloc.amount ?? 0, currencySymbol)}</span>
+                            </div>
+                        ))}
                     </div>
                 )}
             </div>

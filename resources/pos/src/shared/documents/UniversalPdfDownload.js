@@ -14,18 +14,33 @@ export const downloadUniversalPdf = async ({
     fileName = "document.pdf",
     endpoint = "documents/pdf",
     storeId = null,
+    includeDenominations = false,
 }) => {
     if (typeof onLegacyPdfDownload === "function") {
         return onLegacyPdfDownload();
     }
 
-    const response = await apiConfig.post(endpoint, {
+    const shouldIncludeDenominations =
+        Boolean(includeDenominations) ||
+        Boolean(documentData?.include_denominations);
+
+    const requestEndpoint = shouldIncludeDenominations
+        ? `${endpoint}${endpoint.includes("?") ? "&" : "?"}include_denominations=1`
+        : endpoint;
+
+    const payload = {
         document_type: documentType,
         document_id: documentId,
         store_id: storeId,
         format,
         document_data: documentData,
-    });
+    };
+
+    if (shouldIncludeDenominations) {
+        payload.include_denominations = 1;
+    }
+
+    const response = await apiConfig.post(requestEndpoint, payload);
 
     const pdfUrl = response?.data?.data?.pdf_url;
     if (!pdfUrl) {

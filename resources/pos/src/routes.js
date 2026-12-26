@@ -36,6 +36,8 @@ const StoreBackup = lazy(() => import(/* webpackChunkName: "store-backup" */ "./
 const LifecycleAuditViewer = lazy(() => import(/* webpackChunkName: "lifecycle-governance" */ "./shared/lifecycle/LifecycleAuditViewer"));
 const ExpenseCategory = lazy(() => import(/* webpackChunkName: "expenses" */ "./components/expense-category/ExpenseCategory"));
 const Expenses = lazy(() => import(/* webpackChunkName: "expenses" */ "./components/expense/Expenses"));
+const RecurringExpenses = lazy(() => import(/* webpackChunkName: "expenses" */ "./components/expense/RecurringExpenses"));
+const RecurringExpenseHistory = lazy(() => import(/* webpackChunkName: "expenses" */ "./components/expense/RecurringExpenseHistory"));
 const CreateExpense = lazy(() => import(/* webpackChunkName: "expenses" */ "./components/expense/CreateExpense"));
 const EditExpense = lazy(() => import(/* webpackChunkName: "expenses" */ "./components/expense/EditExpense"));
 const Purchases = lazy(() => import(/* webpackChunkName: "purchases" */ "./components/purchase/Purchases"));
@@ -58,6 +60,7 @@ const EditPurchaseReturn = lazy(() => import(/* webpackChunkName: "purchases" */
 const PurchaseReturnDetails = lazy(() => import(/* webpackChunkName: "purchases" */ "./components/purchaseReturn/PurchaseReturnDetails"));
 const WarehouseReport = lazy(() => import(/* webpackChunkName: "reports" */ "./components/report/warehouseReport/WarehouseReport"));
 const SaleReport = lazy(() => import(/* webpackChunkName: "reports" */ "./components/report/saleReport/SaleReport"));
+const PaymentReport = lazy(() => import(/* webpackChunkName: "reports" */ "./components/report/paymentReport/PaymentReport"));
 const StockReport = lazy(() => import(/* webpackChunkName: "reports" */ "./components/report/stockReport/StockReport"));
 const StockDetails = lazy(() => import(/* webpackChunkName: "reports" */ "./components/report/stockReport/StockDetails"));
 const TopSellingProductsReport = lazy(() => import(/* webpackChunkName: "reports" */ "./components/report/topSellingReport/TopSellingProductsReport"));
@@ -474,6 +477,28 @@ export const route = [
         permission: [Permissions.EDIT_EXPENSES, Permissions.MANAGE_EXPENSES],
     },
     {
+        path: "recurring-expenses",
+        ele: <RecurringExpenses />,
+        permission: [
+            Permissions.VIEW_EXPENSES,
+            Permissions.CREATE_EXPENSES,
+            Permissions.EDIT_EXPENSES,
+            Permissions.DELETE_EXPENSES,
+            Permissions.MANAGE_EXPENSES,
+        ],
+    },
+    {
+        path: "recurring-expenses/history",
+        ele: <RecurringExpenseHistory />,
+        permission: [
+            Permissions.VIEW_EXPENSES,
+            Permissions.CREATE_EXPENSES,
+            Permissions.EDIT_EXPENSES,
+            Permissions.DELETE_EXPENSES,
+            Permissions.MANAGE_EXPENSES,
+        ],
+    },
+    {
         path: "purchases",
         ele: <Purchases />,
         planFeature: "inventory_management",
@@ -676,6 +701,12 @@ export const route = [
         permission: [Permissions.VIEW_SALES_REPORTS, Permissions.MANAGE_REPORTS],
     },
     {
+        path: "report/report-payment",
+        ele: <PaymentReport />,
+        planFeature: "reports",
+        permission: [Permissions.VIEW_SALES_REPORTS, Permissions.MANAGE_REPORTS],
+    },
+    {
         path: "report/report-stock",
         ele: <StockReport />,
         planFeature: "reports",
@@ -823,10 +854,10 @@ export const route = [
     {
         path: "lifecycle-governance",
         ele: <LifecycleAuditViewer />,
+        allowOwnerAccess: true,
         permission: [
             Permissions.VIEW_LIFECYCLE_AUDIT,
             Permissions.APPROVE_SENSITIVE_OPERATIONS,
-            Permissions.MANAGE_SETTING,
         ],
     },
     {
@@ -938,6 +969,7 @@ export const route = [
         path: "payment-methods",
         ele: <PaymentMethod />,
         adminOnly: true,
+        accountOwnerOnly: true,
         permission: '',
     },
     {

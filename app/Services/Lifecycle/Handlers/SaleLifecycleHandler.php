@@ -2,12 +2,17 @@
 
 namespace App\Services\Lifecycle\Handlers;
 
+use App\Models\CashDrawerMovement;
 use App\Models\Hold;
+use App\Models\PaymentMethod;
+use App\Models\PosRegisterShift;
 use App\Models\Quotation;
 use App\Models\Sale;
 use App\Models\SaleReturn;
 use App\Models\SalesPayment;
 use App\Models\User;
+use App\Services\CashDrawer\CashDrawerSettingsService;
+use App\Services\CashDrawer\CashDrawerShiftService;
 use App\Services\InventoryCostingService;
 use App\Services\Lifecycle\ApprovalWorkflowService;
 use App\Services\Lifecycle\DependencyInspectorService;
@@ -333,7 +338,48 @@ class SaleLifecycleHandler extends BaseLifecycleHandler
             $revData['lifecycle_reason'] = mb_substr($reason, 0, 500);
         }
 
-        return SalesPayment::create($revData);
+        $openOriginalShift = null;
+        if (! empty($original->shift_id) && Schema::hasTable('pos_register_shifts')) {
+            $candidateShift = PosRegisterShift::withoutGlobalScope('tenant')
+                ->whereKey((int) $original->shift_id)
+                ->first();
+            if ($candidateShift && $candidateShift->isOpen()) {
+                $openOriginalShift = $candidateShift;
+                if (Schema::hasColumn('sales_payments', 'shift_id')) {
+                    $revData['shift_id'] = $candidateShift->id;
+                }
+            }
+        }
+
+        $reversal = SalesPayment::create($revData);
+
+        $reversedAmount = abs((float) $original->amount);
+        if (
+            $openOriginalShift
+            && $reversedAmount > 0
+            && Schema::hasTable('cash_drawer_movements')
+            && app(CashDrawerSettingsService::class)->isEnabled((string) $openOriginalShift->tenant_id)
+        ) {
+            $method = $original->payment_type
+                ? PaymentMethod::withoutGlobalScope('tenant')->whereKey((int) $original->payment_type)->first()
+                : null;
+            if ($method && $method->isCashMethod()) {
+                app(CashDrawerShiftService::class)->recordMovement(
+                    $openOriginalShift,
+                    $actor,
+                    CashDrawerMovement::TYPE_PAYMENT_REVERSAL,
+                    CashDrawerMovement::DIRECTION_OUT,
+                    $reversedAmount,
+                    [
+                        'reference_type' => 'sales_payment',
+                        'reference_id' => $reversal->id,
+                        'reason' => 'Reversal of cash payment #' . $original->id . ': ' . mb_substr($reason, 0, 300),
+                    ]
+                );
+            }
+        }
+
+        return $reversal;
     }
 
     private function executeSaleReturn(SaleReturn $saleReturn, string $action, User $actor, array $payload): LifecycleResult
@@ -405,6 +451,51 @@ class SaleLifecycleHandler extends BaseLifecycleHandler
             $updates['lifecycle_reason'] = mb_substr($reason, 0, 500);
         }
         $saleReturn->forceFill($updates)->save();
+
+        // Restore drawer expected balance if a cash refund movement was recorded on a still-open shift
+        if (
+            Schema::hasTable('cash_drawer_movements')
+            && Schema::hasTable('pos_register_shifts')
+            && ! empty($saleReturn->shift_id)
+        ) {
+            $shift = PosRegisterShift::withoutGlobalScope('tenant')
+                ->whereKey((int) $saleReturn->shift_id)
+                ->first();
+            if ($shift && $shift->isOpen() && app(CashDrawerSettingsService::class)->isEnabled((string) $shift->tenant_id)) {
+                $refundedMinor = (int) CashDrawerMovement::withoutGlobalScope('tenant')
+                    ->where('shift_id', $shift->id)
+                    ->where('movement_type', CashDrawerMovement::TYPE_REFUND_CASH)
+                    ->where('reference_type', 'sale_return')
+                    ->where('reference_id', $saleReturn->id)
+                    ->sum('amount_minor');
+
+                if ($refundedMinor > 0) {
+                    $alreadyReversedMinor = (int) CashDrawerMovement::withoutGlobalScope('tenant')
+                        ->where('shift_id', $shift->id)
+                        ->where('movement_type', CashDrawerMovement::TYPE_RECONCILIATION_ADJUSTMENT)
+                        ->where('direction', CashDrawerMovement::DIRECTION_IN)
+                        ->where('reference_type', 'sale_return_reversal')
+                        ->where('reference_id', $saleReturn->id)
+                        ->sum('amount_minor');
+
+                    $compensateMinor = max(0, $refundedMinor - $alreadyReversedMinor);
+                    if ($compensateMinor > 0) {
+                        app(CashDrawerShiftService::class)->recordMovement(
+                            $shift,
+                            $actor,
+                            CashDrawerMovement::TYPE_RECONCILIATION_ADJUSTMENT,
+                            CashDrawerMovement::DIRECTION_IN,
+                            \App\Services\CashDrawer\DenominationService::fromMinor($compensateMinor),
+                            [
+                                'reference_type' => 'sale_return_reversal',
+                                'reference_id' => $saleReturn->id,
+                                'reason' => "Refund reversal ({$targetState}) for " . ($saleReturn->reference_code ?? ('SR-' . $saleReturn->id)) . ': ' . mb_substr($reason, 0, 250),
+                            ]
+                        );
+                    }
+                }
+            }
+        }
 
         if ($sale) {
             $hasOtherActive = SaleReturn::withoutGlobalScope('tenant')

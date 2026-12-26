@@ -4,9 +4,10 @@ namespace App\Services\Lifecycle;
 
 use App\Models\LifecycleApprovalRequest;
 use App\Models\POSRegister;
+use App\Models\PosRegisterShift;
 use App\Models\Role;
+use App\Models\SalesPayment;
 use App\Models\Setting;
-use App\Models\Store;
 use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Model;
@@ -71,9 +72,11 @@ class ApprovalWorkflowService
         }
 
         $tenantId = $record->tenant_id ?? $actor->tenant_id;
-        $storeId = $tenantId && Schema::hasTable('stores')
-            ? Store::withoutGlobalScope('tenant')->where('tenant_id', $tenantId)->value('id')
-            : null;
+        $storeId = app(LifecycleAuditService::class)->resolveStoreId(
+            $tenantId ? (string) $tenantId : null,
+            $record,
+            $actor
+        );
 
         $stateHash = $this->computeTargetStateHash($record);
         $hours = max(1, (int) config('lifecycle.approval_expiration_hours', 72));
@@ -85,11 +88,20 @@ class ApprovalWorkflowService
         } catch (\Throwable) {
         }
 
+        // Expire any overdue pending requests for this target before checking for active pending duplicates.
+        $this->syncExpiredRequests(
+            tenantId: $tenantId ? (string) $tenantId : null,
+            entityType: $entityType,
+            entityId: (int) $record->getKey(),
+            action: $action
+        );
+
         $existing = LifecycleApprovalRequest::where('tenant_id', $tenantId)
             ->where('entity_type', $entityType)
             ->where('entity_id', (int) $record->getKey())
             ->where('action', $action)
             ->where('status', LifecycleApprovalRequest::STATUS_PENDING)
+            ->lockForUpdate()
             ->first();
 
         if ($existing) {
@@ -140,6 +152,36 @@ class ApprovalWorkflowService
         }
     }
 
+    public function syncExpiredRequests(
+        ?string $tenantId = null,
+        ?string $entityType = null,
+        ?int $entityId = null,
+        ?string $action = null
+    ): int {
+        if (! Schema::hasTable('lifecycle_approval_requests')) {
+            return 0;
+        }
+
+        $query = LifecycleApprovalRequest::where('status', LifecycleApprovalRequest::STATUS_PENDING)
+            ->whereNotNull('expires_at')
+            ->where('expires_at', '<=', now());
+
+        if ($tenantId !== null && $tenantId !== '') {
+            $query->where('tenant_id', $tenantId);
+        }
+        if ($entityType !== null && $entityType !== '') {
+            $query->where('entity_type', $entityType);
+        }
+        if ($entityId !== null) {
+            $query->where('entity_id', $entityId);
+        }
+        if ($action !== null && $action !== '') {
+            $query->where('action', $action);
+        }
+
+        return $query->update(['status' => LifecycleApprovalRequest::STATUS_EXPIRED]);
+    }
+
     public function assertTargetStateUnchanged(LifecycleApprovalRequest $request, Model $record): void
     {
         if (! $request->target_state_hash) {
@@ -169,6 +211,35 @@ class ApprovalWorkflowService
 
     public function isSaleInClosedRegister(Model $sale): bool
     {
+        if ($sale->getKey() && Schema::hasTable('pos_register_shifts')) {
+            if (Schema::hasTable('sales_payments') && Schema::hasColumn('sales_payments', 'shift_id')) {
+                $linkedClosedShift = SalesPayment::where('sale_id', $sale->getKey())
+                    ->whereNotNull('shift_id')
+                    ->whereHas('shift', function ($q) {
+                        $q->withoutGlobalScope('tenant')
+                            ->where('status', '!=', PosRegisterShift::STATUS_OPEN);
+                    })
+                    ->exists();
+                if ($linkedClosedShift) {
+                    return true;
+                }
+            }
+
+            if ($sale->user_id && $sale->created_at) {
+                $timeMatchedClosedShift = PosRegisterShift::withoutGlobalScope('tenant')
+                    ->where('tenant_id', $sale->tenant_id)
+                    ->where('assigned_cashier_id', $sale->user_id)
+                    ->where('status', '!=', PosRegisterShift::STATUS_OPEN)
+                    ->whereNotNull('closed_at')
+                    ->where('opened_at', '<=', $sale->created_at)
+                    ->where('closed_at', '>=', $sale->created_at)
+                    ->exists();
+                if ($timeMatchedClosedShift) {
+                    return true;
+                }
+            }
+        }
+
         if (! Schema::hasTable('pos_register') || ! $sale->user_id || ! $sale->created_at) {
             return false;
         }

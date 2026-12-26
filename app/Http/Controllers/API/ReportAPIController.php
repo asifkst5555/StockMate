@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\API;
 
 use App\Exports\ExpenseWarehouseReportExport;
+use App\Exports\PaymentReportExport;
 use App\Exports\ProductPurchaseReportExport;
 use App\Exports\ProductPurchaseReturnReportExport;
 use App\Exports\ProductSaleReportExport;
@@ -37,6 +38,7 @@ use App\Repositories\ManageStockRepository;
 use App\Repositories\PurchaseRepository;
 use App\Repositories\PurchaseReturnRepository;
 use App\Repositories\SupplierRepository;
+use App\Services\Reporting\PaymentReportQueryService;
 use App\Services\Reporting\SalesReportQueryService;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
@@ -725,5 +727,19 @@ class ReportAPIController extends AppBaseController
         $salesData['totalSalesDue'] = $salesData['totalAmount'] - $salesData['totalPaid'];
 
         return $this->sendResponse($salesData, 'Customer info retrieved successfully');
+    }
+
+    public function getPaymentReport(Request $request): JsonResponse
+    {
+        $result = PaymentReportQueryService::paginateAndSummarize($request);
+
+        return $this->sendResponse($result, 'Payment report retrieved successfully');
+    }
+
+    public function getPaymentReportExcel(Request $request): JsonResponse
+    {
+        $data['payment_excel_url'] = \App\Services\ProtectedExportService::storeExcel(new PaymentReportExport, 'payment-report-excel');
+
+        return $this->sendResponse($data, 'Payment report excel retrieved successfully');
     }
 }

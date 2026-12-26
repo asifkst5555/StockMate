@@ -110,8 +110,12 @@ function App() {
             "/forgot-password",
             "/register",
             "/user/manage-subscription/upgrade",
+            "/user/manage-subscription/portal",
         ];
-        const isResetPasswordPath = location.pathname.startsWith("/reset-password") || location.pathname.startsWith("/user/compare-plan");
+        const isResetPasswordPath =
+            location.pathname.startsWith("/reset-password") ||
+            location.pathname.startsWith("/user/compare-plan") ||
+            location.pathname.startsWith("/user/manage-subscription/portal");
         const isAllowedPath = allowedPaths.includes(location.pathname) || isResetPasswordPath;
         if (
             allConfigData?.is_expired == true &&
@@ -119,7 +123,7 @@ function App() {
             !isAllowedPath
         ) {
             if(loginUser?.roles === ROLES.ADMIN && !allConfigData?.is_sub_user){
-                navigate("/user/manage-subscription/upgrade");
+                navigate("/user/manage-subscription/portal");
             }
         }
     }, [allConfigData, loginUser, location.pathname]);

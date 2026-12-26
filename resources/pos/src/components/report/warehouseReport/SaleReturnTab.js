@@ -98,12 +98,13 @@ const SaleReturnTab = (props) => {
         },
         {
             name: getFormattedMessage("globally.detail.due"),
-            selector: (row) =>
-                currencySymbolHandling(
-                    allConfigData,
-                    row.currency,
-                    parseFloat(row?.due_amount)
-                ),
+            selector: (row) => {
+                const due =
+                    row?.due_amount !== undefined && row?.due_amount !== null && !Number.isNaN(Number(row.due_amount))
+                        ? Number(row.due_amount)
+                        : Math.max(0, Number(row?.grand_total || 0) - Number(row?.paid_amount || 0));
+                return currencySymbolHandling(allConfigData, row.currency, due);
+            },
             sortField: "due",
         },
         {

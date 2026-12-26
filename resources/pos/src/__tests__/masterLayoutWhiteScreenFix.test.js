@@ -77,7 +77,7 @@ describe('MasterLayout White Screen Regression Fix', () => {
         expect(topNames).toContain('settings');
     });
 
-    test('shows Auth Settings in both AsideDefault and AsideTopSubMenuItem when entitlement is enabled', () => {
+    test('excludes Auth Settings and Trial Settings from Store Admin even if auth_settings entitlement is enabled', () => {
         const store = createStore(() => ({
             permissions: [],
             settings: {},
@@ -102,7 +102,8 @@ describe('MasterLayout White Screen Regression Fix', () => {
         );
 
         const topNames = JSON.parse(screen.getByTestId('aside-top-submenu').getAttribute('data-names'));
-        expect(topNames).toContain('Auth Settings');
+        expect(topNames).not.toContain('Auth Settings');
+        expect(topNames).not.toContain('Trial Settings');
     });
 
     test('Super Admin receives adminMenu unchanged in AsideDefault and AsideTopSubMenuItem', () => {

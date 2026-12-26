@@ -49,7 +49,8 @@ describe("Phase 2 Super Admin UI & Design System", () => {
         expect(content).toContain('"/admin/auth-settings"');
         expect(content).toContain('"/admin/trial-settings"');
         expect(content).toContain('name: "Transactions"');
-        expect(content).toContain('group: "Modules & Entitlements"');
+        expect(content).toContain('name: "Modules & Entitlements"');
+        expect(content).toContain('group: "Platform Control"');
     });
 
     test("AdminDashboard uses StockMate Orange KPI classes instead of legacy blue/purple gradients", () => {

@@ -147,6 +147,24 @@ export default (
         }
         url = url + "customer_id=" + filters.customer_id;
     }
+    if (filters.user_id) {
+        if (baseUrl.indexOf("?") > 0 || (url.includes("?") && url.length > 1)) {
+            url += "&";
+        }
+        url = url + "user_id=" + filters.user_id;
+    }
+    if (filters.terminal_id) {
+        if (baseUrl.indexOf("?") > 0 || (url.includes("?") && url.length > 1)) {
+            url += "&";
+        }
+        url = url + "terminal_id=" + filters.terminal_id;
+    }
+    if (filters.shift_id) {
+        if (baseUrl.indexOf("?") > 0 || (url.includes("?") && url.length > 1)) {
+            url += "&";
+        }
+        url = url + "shift_id=" + filters.shift_id;
+    }
     if (filters.product_category_id) {
         if (baseUrl.indexOf("?") > 0 || (url.includes("?") && url.length > 1)) {
             url += "&";

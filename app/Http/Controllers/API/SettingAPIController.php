@@ -42,6 +42,17 @@ class SettingAPIController extends AppBaseController
         'pos_show_category_filter' => 'true',
         'pos_show_brand_filter' => 'true',
         'pos_use_default_warehouse' => 'true',
+        'pos_cash_drawer_enabled' => 'false',
+        'pos_cash_drawer_mode' => 'hybrid',
+        'pos_cd_denomination_tracking' => 'true',
+        'pos_cd_require_checkout_denominations' => 'false',
+        'pos_cd_allow_over_tender_change' => 'true',
+        'pos_cd_opening_cash_balance' => 'true',
+        'pos_cd_cash_in_out' => 'true',
+        'pos_cd_closing_cash_count' => 'true',
+        'pos_cd_blind_closing' => 'false',
+        'pos_cd_variance_tracking' => 'true',
+        'pos_cd_auto_open_on_cash_sale' => 'false',
     ];
 
     private const TENANT_SECRET_KEYS = [
@@ -54,6 +65,7 @@ class SettingAPIController extends AppBaseController
         'paystack_secret',
         'twillo_token',
         'smtp_password',
+        'pos_cd_bridge_secret',
     ];
 
     public function index(): JsonResponse
@@ -479,9 +491,12 @@ class SettingAPIController extends AppBaseController
             'enable_pos_click_audio',
             'click_audio',
             'show_pos_stock_product',
+            'pos_cd_bridge_secret',
         ], array_keys(self::POS_SETTING_DEFAULTS));
 
         $settings = Setting::whereIn('key', $getArray)->pluck('value', 'key')->toArray();
+        $settings['pos_cd_bridge_secret_configured'] = ! empty($settings['pos_cd_bridge_secret']);
+        unset($settings['pos_cd_bridge_secret']);
         $settings['enable_pos_click_audio'] = $settings['enable_pos_click_audio'] ?? false;
         $settings['show_pos_stock_product'] = $settings['show_pos_stock_product'] ?? false;
         foreach (self::POS_SETTING_DEFAULTS as $posKey => $posDefault) {
@@ -489,6 +504,21 @@ class SettingAPIController extends AppBaseController
                 $settings[$posKey] = $posDefault;
             }
         }
+        $tenantId = getActiveStore()?->tenant_id ?? Auth::user()?->tenant_id;
+        $denomCatalog = app(\App\Services\CashDrawer\DenominationService::class)->getStoreCatalog($tenantId);
+        $settings['cash_drawer_currency'] = $denomCatalog['currency'] ? [
+            'id' => $denomCatalog['currency']->id,
+            'code' => $denomCatalog['currency']->code,
+            'symbol' => $denomCatalog['currency']->symbol,
+            'name' => $denomCatalog['currency']->name,
+        ] : null;
+        $settings['cash_drawer_denominations'] = $denomCatalog['denominations']->map(fn ($d) => [
+            'id' => $d->id,
+            'value' => $d->value,
+            'label' => $d->label,
+            'type' => $d->type,
+            'is_active' => (bool) $d->is_active,
+        ])->values()->all();
         if (!isset($settings['click_audio'])) {
             $settings['click_audio'] = asset('images/click_audio.mp3');
             Setting::updateOrCreate(['key' => 'click_audio'], ['value' => $settings['click_audio']]);
@@ -531,6 +561,18 @@ class SettingAPIController extends AppBaseController
             'pos_show_category_filter' => ['nullable', $booleanLikeRule],
             'pos_show_brand_filter' => ['nullable', $booleanLikeRule],
             'pos_use_default_warehouse' => ['nullable', $booleanLikeRule],
+            'pos_cash_drawer_enabled' => ['nullable', $booleanLikeRule],
+            'pos_cash_drawer_mode' => ['nullable', 'string', 'in:manual,physical,hybrid'],
+            'pos_cd_denomination_tracking' => ['nullable', $booleanLikeRule],
+            'pos_cd_require_checkout_denominations' => ['nullable', $booleanLikeRule],
+            'pos_cd_allow_over_tender_change' => ['nullable', $booleanLikeRule],
+            'pos_cd_opening_cash_balance' => ['nullable', $booleanLikeRule],
+            'pos_cd_cash_in_out' => ['nullable', $booleanLikeRule],
+            'pos_cd_closing_cash_count' => ['nullable', $booleanLikeRule],
+            'pos_cd_blind_closing' => ['nullable', $booleanLikeRule],
+            'pos_cd_variance_tracking' => ['nullable', $booleanLikeRule],
+            'pos_cd_auto_open_on_cash_sale' => ['nullable', $booleanLikeRule],
+            'pos_cd_bridge_secret' => ['nullable', 'string', 'max:255'],
             'pos_warehouses' => ['nullable', 'array'],
             'pos_warehouses.*.id' => [
                 'bail',
@@ -566,6 +608,8 @@ class SettingAPIController extends AppBaseController
             'click_audio',
             'show_pos_stock_product',
             'pos_grid_columns',
+            'pos_cash_drawer_mode',
+            'pos_cd_bridge_secret',
             'pos_warehouses',
             'pos_show_product_image',
             'pos_show_product_name',
@@ -576,6 +620,16 @@ class SettingAPIController extends AppBaseController
             'pos_show_category_filter',
             'pos_show_brand_filter',
             'pos_use_default_warehouse',
+            'pos_cash_drawer_enabled',
+            'pos_cd_denomination_tracking',
+            'pos_cd_require_checkout_denominations',
+            'pos_cd_allow_over_tender_change',
+            'pos_cd_opening_cash_balance',
+            'pos_cd_cash_in_out',
+            'pos_cd_closing_cash_count',
+            'pos_cd_blind_closing',
+            'pos_cd_variance_tracking',
+            'pos_cd_auto_open_on_cash_sale',
         ]);
         if ($request->hasFile('click_audio')) {
             $input['click_audio'] = $request->file('click_audio');

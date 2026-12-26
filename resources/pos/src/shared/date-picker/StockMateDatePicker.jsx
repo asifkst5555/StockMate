@@ -63,6 +63,7 @@ const StockMateDatePicker = ({
     usePortal = true,
     className = "",
     ariaLabel,
+    isInvalid = false,
 }) => {
     const pickerRef = useRef(null);
 
@@ -114,7 +115,11 @@ const StockMateDatePicker = ({
     const inputSizeClass = size === "sm" ? "form-control-sm sm-datepicker-input-sm" : "";
 
     return (
-        <div className={`sm-datepicker-wrap ${className}`.trim()}>
+        <div
+            className={`sm-datepicker-wrap ${
+                isInvalid ? "sm-datepicker-wrap--invalid" : ""
+            } ${className}`.trim()}
+        >
             <DatePicker
                 ref={pickerRef}
                 id={id}

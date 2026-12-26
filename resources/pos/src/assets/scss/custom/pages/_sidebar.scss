@@ -133,7 +133,8 @@
 
 }
 
-.pro-sidebar.collapsed .pro-menu>ul>.pro-menu-item.pro-sub-menu:hover{
+.pro-sidebar.collapsed .pro-menu>ul>.pro-menu-item.pro-sub-menu:hover,
+.pro-sidebar.collapsed .pro-menu>ul>.pro-menu-item.pro-sub-menu:focus-within{
     .react-slidedown.pro-inner-list-item{
         transition: visibility,transform .3s;
         position: fixed;
@@ -146,6 +147,14 @@
         margin-top: -44px;
         box-shadow: 0 4px 20px 1px rgb(0 0 0 / 6%), 0 1px 4px rgb(0 0 0 / 8%) !important;
         }
+}
+
+[dir="rtl"] .pro-sidebar.collapsed .pro-menu>ul>.pro-menu-item.pro-sub-menu:hover,
+[dir="rtl"] .pro-sidebar.collapsed .pro-menu>ul>.pro-menu-item.pro-sub-menu:focus-within{
+    .react-slidedown.pro-inner-list-item{
+        left: auto;
+        right: 82px;
+    }
 }
 
 .react-slidedown {

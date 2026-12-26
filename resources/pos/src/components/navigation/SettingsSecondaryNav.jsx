@@ -10,6 +10,8 @@ import {
     faShieldHalved,
     faSliders,
     faSort,
+    faDisplay,
+    faMoneyCheck,
 } from "@fortawesome/free-solid-svg-icons";
 import { useSelector } from "react-redux";
 import { Permissions } from "../../constants";
@@ -42,7 +44,7 @@ const settingsNavItems = [
         permission: Permissions.MANAGE_SETTING,
     },
     {
-        title: "POS settings",
+        title: "POS Settings",
         to: "/user/pos-settings",
         icon: faTableColumns,
         planFeature: "pos_management",
@@ -54,6 +56,21 @@ const settingsNavItems = [
         icon: faSort,
         planFeature: "pos_management",
         permission: Permissions.MANAGE_SETTING,
+    },
+    {
+        title: "Dual Screen Settings",
+        to: "/user/dual-screen-settings",
+        icon: faDisplay,
+        planFeature: "pos_management",
+        permission: Permissions.MANAGE_SETTING,
+    },
+    {
+        title: "Payment Methods",
+        to: "/user/payment-methods",
+        icon: faMoneyCheck,
+        adminOnly: true,
+        accountOwnerOnly: true,
+        permission: "",
     },
     {
         title: "Backup & Restore",
@@ -71,6 +88,12 @@ const settingsNavItems = [
     {
         title: "Dashboard Customization",
         to: "/user/dashboard-customization",
+        icon: faSliders,
+        permission: [Permissions.MANAGE_DASHBOARD, Permissions.MANAGE_SETTING],
+    },
+    {
+        title: "Form Field Settings",
+        to: "/user/form-field-settings",
         icon: faSliders,
         permission: Permissions.MANAGE_SETTING,
     },

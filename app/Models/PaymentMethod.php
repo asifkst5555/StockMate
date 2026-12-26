@@ -21,13 +21,44 @@ class PaymentMethod extends BaseModel implements JsonResourceful
         'tenant_id',
         'name',
         'status',
+        'drawer_impact_type',
+        'is_system_default',
     ];
+
+    protected $casts = [
+        'status' => 'boolean',
+        'is_system_default' => 'boolean',
+    ];
+
+    public const IMPACT_CASH = 'cash';
+    public const IMPACT_NON_CASH = 'non_cash';
+    public const IMPACT_NONE = 'none';
+
+    private const CASH_METHOD_NAMES = [
+        'cash',
+        'efectivo',
+        'contant',
+        'bargeld',
+        'gotówka',
+        'gotowka',
+        'наличные',
+    ];
+
+    public function isCashMethod(): bool
+    {
+        if (! empty($this->drawer_impact_type)) {
+            return $this->drawer_impact_type === self::IMPACT_CASH;
+        }
+
+        return in_array(mb_strtolower(trim((string) $this->name)), self::CASH_METHOD_NAMES, true);
+    }
 
     public static function rules(): array
     {
         return [
             'name' => 'required|string|max:255|unique:payment_methods,name,NULL,id,tenant_id,' . Auth::user()->tenant_id,
             'status' => 'sometimes|boolean',
+            'drawer_impact_type' => 'sometimes|string|in:cash,non_cash,none',
         ];
     }
 
@@ -43,6 +74,8 @@ class PaymentMethod extends BaseModel implements JsonResourceful
         return [
             'name' => $this->name,
             'status' => $this->status,
+            'drawer_impact_type' => $this->drawer_impact_type ?? ($this->isCashMethod() ? self::IMPACT_CASH : self::IMPACT_NON_CASH),
+            'is_system_default' => (bool) ($this->is_system_default ?? false),
         ];
     }
 

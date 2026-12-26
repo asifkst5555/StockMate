@@ -18,6 +18,7 @@ import RegisterDetailsModel from "../../../frontend/components/register-detailsM
 import PrintRegisterDetailsData from "../../../frontend/components/printModal/PrintRegisterDetailsData";
 import { useReactToPrint } from "react-to-print";
 import DocumentActionMenu from "../../../shared/documents/DocumentActionMenu";
+import ShiftReconciliationView from "../../cashDrawer/ShiftReconciliationView";
 
 const RegisterReport = () => {
     const dispatch = useDispatch();
@@ -42,6 +43,7 @@ const RegisterReport = () => {
     const [tableFilter, setTableFilter] = useState({});
     const [lgShow, setLgShow] = useState(false);
     const [report, setReport] = useState();
+    const [activeTab, setActiveTab] = useState("shifts");
 
     useEffect(() => {
         dispatch(fetchUsers({}, true, "?page[size]=0&returnAll=true"));
@@ -123,12 +125,17 @@ const RegisterReport = () => {
                 "LT"
             ),
             user_first_name: registerReport?.attributes?.user?.first_name,
-            user_last_name: registerReport?.attributes?.user?.last_namez,
+            user_last_name: registerReport?.attributes?.user?.last_name,
             user_email: registerReport?.attributes?.user?.email,
             user_image: registerReport?.attributes?.user?.image_url,
+            terminal_name: registerReport?.attributes?.terminal?.name || "Default",
+            shift_id: registerReport?.attributes?.shift_id || null,
             cash_in_hand: registerReport?.attributes?.cash_in_hand,
             cash_in_hand_while_closing:
                 registerReport?.attributes?.cash_in_hand_while_closing,
+            expected_closing_cash: registerReport?.attributes?.expected_closing_cash,
+            cash_variance: registerReport?.attributes?.cash_variance,
+            closed_amount: registerReport?.attributes?.cash_in_hand_while_closing,
             currency: frontSetting?.value?.currency_symbol,
             notes: registerReport?.attributes?.notes ? registerReport?.attributes?.notes : '-',
         }));
@@ -352,72 +359,102 @@ const RegisterReport = () => {
             <TopProgressBar />
             <TabTitle title={placeholderText("register.report.title")} />
             {loadRegisterDetailsPrint()}
-            <div className="mx-auto col-12 col-md-4">
-                <ReactSelect
-                    multiLanguageOption={usersData?.usersDataOptions}
-                    onChange={onUserChange}
-                    defaultValue={usersData?.userDataOptiosType[0]}
-                    title={getFormattedMessage("users.title")}
-                    errors={""}
-                    placeholder={placeholderText("select.user.label")}
-                    isRequired
-                />
+            <div className="d-flex flex-wrap gap-2 mb-4" role="tablist" aria-label="Register report views">
+                <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activeTab === "shifts"}
+                    className={`btn btn-sm ${
+                        activeTab === "shifts" ? "btn-primary" : "btn-outline-secondary"
+                    }`}
+                    onClick={() => setActiveTab("shifts")}
+                >
+                    Cash Drawer Shifts &amp; Reconciliation
+                </button>
+                <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activeTab === "legacy"}
+                    className={`btn btn-sm ${
+                        activeTab === "legacy" ? "btn-primary" : "btn-outline-secondary"
+                    }`}
+                    onClick={() => setActiveTab("legacy")}
+                >
+                    Register History Report
+                </button>
             </div>
-            <div>
-                <ReactDataTable
-                    columns={columns}
-                    isShowSearch
-                    items={itemsValue}
-                    onChange={onChange}
-                    isLoading={isLoading}
-                    totalRows={totalRecord}
-                    isShowDateRangeField
-                />
-                <div className="d-flex justify-content-end mt-3">
-                    <DocumentActionMenu
-                        documentType="report"
-                        allowThermal={false}
-                        currencySymbol={frontSetting?.value?.currency_symbol || "৳"}
-                        label="Print / PDF Report"
-                        documentData={{
-                            title: "REGISTER REPORT",
-                            date: moment().format("YYYY-MM-DD"),
-                            store: {
-                                name: frontSetting?.value?.company_name || frontSetting?.value?.store_name || "",
-                                address: frontSetting?.value?.address || "",
-                                phone: frontSetting?.value?.phone || "",
-                            },
-                            filters: [
-                                ...(dates?.start_date && dates?.end_date
-                                    ? [{ label: "Date Range", value: `${dates.start_date} to ${dates.end_date}` }]
-                                    : []),
-                            ],
-                            columns: [
-                                { key: "user", label: "User" },
-                                { key: "open_date", label: "Opened On" },
-                                { key: "close_date", label: "Closed On" },
-                                { key: "cash_in_hand", label: "Opening Cash", align: "right" },
-                                { key: "closed_amount", label: "Closing Cash", align: "right" },
-                            ],
-                            rows: (registerReportDetails || []).map((r) => ({
-                                user: `${r.user_first_name || ""} ${r.user_last_name || ""}`.trim() || "—",
-                                open_date: r.created_at ? moment(r.created_at).format("YYYY-MM-DD HH:mm") : "—",
-                                close_date: r.closed_at ? moment(r.closed_at).format("YYYY-MM-DD HH:mm") : "Open",
-                                cash_in_hand: currencySymbolHandling(
-                                    allConfigData,
-                                    frontSetting?.value?.currency_symbol || "৳",
-                                    r.cash_in_hand ?? 0
-                                ),
-                                closed_amount: currencySymbolHandling(
-                                    allConfigData,
-                                    frontSetting?.value?.currency_symbol || "৳",
-                                    r.closed_amount ?? 0
-                                ),
-                            })),
-                        }}
-                    />
-                </div>
-            </div>
+            {activeTab === "shifts" ? (
+                <ShiftReconciliationView />
+            ) : (
+                <>
+                    <div className="mx-auto col-12 col-md-4">
+                        <ReactSelect
+                            multiLanguageOption={usersData?.usersDataOptions}
+                            onChange={onUserChange}
+                            defaultValue={usersData?.userDataOptiosType[0]}
+                            title={getFormattedMessage("users.title")}
+                            errors={""}
+                            placeholder={placeholderText("select.user.label")}
+                            isRequired
+                        />
+                    </div>
+                    <div>
+                        <ReactDataTable
+                            columns={columns}
+                            isShowSearch
+                            items={itemsValue}
+                            onChange={onChange}
+                            isLoading={isLoading}
+                            totalRows={totalRecord}
+                            isShowDateRangeField
+                        />
+                        <div className="d-flex justify-content-end mt-3">
+                            <DocumentActionMenu
+                                documentType="report"
+                                allowThermal={false}
+                                currencySymbol={frontSetting?.value?.currency_symbol || "৳"}
+                                label="Print / PDF Report"
+                                documentData={{
+                                    title: "REGISTER REPORT",
+                                    date: moment().format("YYYY-MM-DD"),
+                                    store: {
+                                        name: frontSetting?.value?.company_name || frontSetting?.value?.store_name || "",
+                                        address: frontSetting?.value?.address || "",
+                                        phone: frontSetting?.value?.phone || "",
+                                    },
+                                    filters: [
+                                        ...(dates?.start_date && dates?.end_date
+                                            ? [{ label: "Date Range", value: `${dates.start_date} to ${dates.end_date}` }]
+                                            : []),
+                                    ],
+                                    columns: [
+                                        { key: "user", label: "User" },
+                                        { key: "open_date", label: "Opened On" },
+                                        { key: "close_date", label: "Closed On" },
+                                        { key: "cash_in_hand", label: "Opening Cash", align: "right" },
+                                        { key: "closed_amount", label: "Closing Cash", align: "right" },
+                                    ],
+                                    rows: (Array.isArray(itemsValue) ? itemsValue : []).map((r) => ({
+                                        user: `${r.user_first_name || ""} ${r.user_last_name || ""}`.trim() || "—",
+                                        open_date: `${r.open_date || ""} ${r.open_time || ""}`.trim() || "—",
+                                        close_date: `${r.close_date || ""} ${r.close_time || ""}`.trim() || "Open",
+                                        cash_in_hand: currencySymbolHandling(
+                                            allConfigData,
+                                            frontSetting?.value?.currency_symbol || "৳",
+                                            r.cash_in_hand ?? 0
+                                        ),
+                                        closed_amount: currencySymbolHandling(
+                                            allConfigData,
+                                            frontSetting?.value?.currency_symbol || "৳",
+                                            r.cash_in_hand_while_closing ?? 0
+                                        ),
+                                    })),
+                                }}
+                            />
+                        </div>
+                    </div>
+                </>
+            )}
             {lgShow && (
                 <RegisterDetailsModel
                     printRegisterDetails={printRegisterDetails}

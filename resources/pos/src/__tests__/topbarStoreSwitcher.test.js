@@ -230,7 +230,7 @@ describe("Topbar Active Store Switcher Dropdown", () => {
         expect(indicatorCss).toMatch(/@media\s*\(max-width:\s*575\.98px\)[\s\S]*\.sm-active-store-menu\s*\{[\s\S]*position:\s*fixed\s*!important;/);
     });
 
-    test("clicking topbar toggle opens identical store list as sidebar, supports outside click & Escape, and marks active store", () => {
+    test("clicking topbar toggle opens authorized store list without duplicate sidebar store dropdown, supports outside click & Escape, and marks active store", () => {
         const reduxStore = createTestReduxStore();
         apiConfig.get.mockResolvedValue({ data: { data: makeStoreList(1062) } });
 
@@ -255,10 +255,9 @@ describe("Topbar Active Store Switcher Dropdown", () => {
         const topbarToggle = document.getElementById("sm-active-store-toggle");
         const sidebarToggle = document.getElementById("store-dropdown");
         expect(topbarToggle).toBeInTheDocument();
-        expect(sidebarToggle).toBeInTheDocument();
+        expect(sidebarToggle).not.toBeInTheDocument();
 
         expect(topbarToggle).toHaveTextContent("Lounge By Hishna");
-        expect(sidebarToggle).toHaveTextContent("Lounge By Hishna");
         expect(topbarToggle).toHaveAttribute("aria-expanded", "false");
 
         // Open Topbar dropdown
@@ -269,7 +268,7 @@ describe("Topbar Active Store Switcher Dropdown", () => {
         expect(topbarMenu).toBeInTheDocument();
         expect(topbarMenu).toHaveClass("show");
 
-        // Same authorized stores in Topbar as Sidebar, inactive store filtered out
+        // Authorized stores rendered in Topbar, inactive store filtered out
         const topbarItems = Array.from(topbarMenu.querySelectorAll(".sm-active-store-option"));
         expect(topbarItems).toHaveLength(2);
         expect(within(topbarMenu).getByText("Lounge By Hishna")).toBeInTheDocument();
@@ -281,14 +280,6 @@ describe("Topbar Active Store Switcher Dropdown", () => {
         expect(topbarItems[0]).toHaveAttribute("aria-current", "true");
         expect(within(topbarItems[0]).getByText("Active")).toBeInTheDocument();
         expect(topbarItems[1]).not.toHaveClass("is-active");
-
-        // Open Sidebar dropdown and compare store names
-        fireEvent.click(sidebarToggle);
-        const sidebarMenu = container.querySelector(".sm-sidebar-store-menu");
-        const sidebarNames = Array.from(sidebarMenu.querySelectorAll(".sm-sidebar-store-item-name")).map(
-            (el) => el.textContent.trim()
-        );
-        expect(sidebarNames).toEqual(["Lounge By Hishna", "Hishna Agro Food"]);
 
         // Escape closes Topbar dropdown
         fireEvent.keyDown(topbarMenu, { key: "Escape", code: "Escape" });
@@ -304,7 +295,7 @@ describe("Topbar Active Store Switcher Dropdown", () => {
         expect(topbarMenu).not.toHaveClass("show");
     });
 
-    test("selecting another store from Topbar calls change-store API and updates both Topbar and Sidebar immediately", async () => {
+    test("selecting another store from Topbar calls change-store API and updates Topbar immediately", async () => {
         const reduxStore = createTestReduxStore();
 
         apiConfig.post.mockResolvedValue({
@@ -359,9 +350,7 @@ describe("Topbar Active Store Switcher Dropdown", () => {
         );
 
         const topbarToggle = document.getElementById("sm-active-store-toggle");
-        const sidebarToggle = document.getElementById("store-dropdown");
         expect(topbarToggle).toHaveTextContent("Lounge By Hishna");
-        expect(sidebarToggle).toHaveTextContent("Lounge By Hishna");
 
         fireEvent.click(topbarToggle);
         const targetOption = within(document.querySelector(".sm-active-store-menu")).getByText(
@@ -378,9 +367,6 @@ describe("Topbar Active Store Switcher Dropdown", () => {
 
         await waitFor(() => {
             expect(document.getElementById("sm-active-store-toggle")).toHaveTextContent(
-                "Hishna Agro Food"
-            );
-            expect(document.getElementById("store-dropdown")).toHaveTextContent(
                 "Hishna Agro Food"
             );
         });

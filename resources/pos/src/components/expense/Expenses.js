@@ -20,6 +20,7 @@ import ActionButton from "../../shared/action-buttons/ActionButton";
 import TopProgressBar from "../../shared/components/loaders/TopProgressBar";
 import { Permissions } from "../../constants";
 import ReportCustomizationPanel from "../../shared/reports/ReportCustomizationPanel";
+import ExpensesSecondaryNav from "./ExpensesSecondaryNav";
 
 const Expenses = (props) => {
     const {
@@ -78,6 +79,7 @@ const Expenses = (props) => {
             details: expense.attributes.details,
             id: expense.id,
             currency: currencySymbol,
+            is_recurring_generated: Boolean(expense.attributes.is_recurring_generated),
             lifecycle_state: expense.attributes.lifecycle_state || "posted",
             lifecycle_reason: expense.attributes.lifecycle_reason || null,
         }));
@@ -106,6 +108,25 @@ const Expenses = (props) => {
             selector: (row) => row.title,
             sortField: "title",
             sortable: false,
+            cell: (row) => (
+                <div className="d-flex flex-wrap align-items-center gap-2">
+                    <span>{row.title}</span>
+                    {row.is_recurring_generated && (
+                        <span
+                            className="badge"
+                            style={{
+                                backgroundColor: "#fff7ed",
+                                color: "#c2410c",
+                                border: "1px solid #fed7aa",
+                                fontSize: "0.7rem",
+                                whiteSpace: "nowrap",
+                            }}
+                        >
+                            Recurring
+                        </span>
+                    )}
+                </div>
+            ),
         },
         {
             name: getFormattedMessage("warehouse.title"),
@@ -190,6 +211,7 @@ const Expenses = (props) => {
         <MasterLayout>
             <TopProgressBar />
             <TabTitle title={placeholderText("expenses.title")} />
+            <ExpensesSecondaryNav />
             <ReactDataTable
                 columns={columns}
                 items={itemsValue}

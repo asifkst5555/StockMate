@@ -391,14 +391,18 @@ class PrintData extends React.PureComponent {
                             {currencySymbolHandling(
                                 allConfigData,
                                 currency,
-                                parseFloat(paymentPrint.grandTotal || 0) + (paymentPrint.changeReturn || 0)
+                                paymentPrint.paid_amount !== undefined && paymentPrint.paid_amount !== null
+                                    ? paymentPrint.paid_amount
+                                    : (paymentPrint?.payment_status?.value === paymentStatusOptionsConstant.UNPAID
+                                        ? 0
+                                        : parseFloat(paymentPrint.grandTotal || 0))
                             )}
                         </div>
                     </div>
                 </section>
 
                 {paymentPrint?.payment_status?.value === paymentStatusOptionsConstant.PAID
-                    && paymentPrint.paid_amount >= parseFloat(paymentPrint.grandTotal)
+                    && (paymentPrint.paid_amount === undefined || paymentPrint.paid_amount >= parseFloat(paymentPrint.grandTotal))
                     ? <Table
                     style={{
                         padding: "none !important",
@@ -424,73 +428,89 @@ class PrintData extends React.PureComponent {
                                     "pos-sale.detail.paid-by.title"
                                 )}
                             </th>
-                            <th
-                                className="fw-bold"
-                                style={{
-                                    textAlign: "center",
-                                    padding: "8px 15px",
+                                <th
+                                    className="fw-bold"
+                                    style={{
+                                        textAlign: "center",
+                                        padding: "8px 10px",
+                                        color: "#000000",
+                                    }}
+                                >
+                                    {getFormattedMessage(
+                                        "amount.title"
+                                    )}
+                                </th>
+                                {Number(paymentPrint.tendered_amount || paymentPrint.received_amount || 0) > 0 && (
+                                    <th
+                                        className="fw-bold"
+                                        style={{
+                                            textAlign: "center",
+                                            padding: "8px 10px",
+                                            color: "#000000",
+                                        }}
+                                    >
+                                        Cash Received
+                                    </th>
+                                )}
+                                <th
+                                    className="fw-bold"
+                                    style={{
+                                        textAlign: "end",
+                                        padding: "8px 15px",
 
-                                    color: "#000000",
-                                }}
-                            >
-                                {getFormattedMessage(
-                                    "amount.title"
-                                )}
-                            </th>
-                            <th
-                                className="fw-bold"
-                                style={{
-                                    textAlign: "end",
-                                    padding: "8px 15px",
-
-                                    color: "#000000",
-                                }}
-                            >
-                                {getFormattedMessage("pos.change-return.label")}
-                            </th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr
-                            style={{
-                                padding: "none !important",
-                            }}
-                        >
-                            <td
-                                style={{
-                                    padding: "8px 15px",
-                                    color: "#000000",
-                                }}
-                            >
-                                {paymentType}
-                            </td>
-                            <td
-                                style={{
-                                    textAlign: "center",
-                                    padding: "8px 15px",
-                                    color: "#000000",
-                                }}
-                            >
-                                {currencySymbolHandling(
-                                    allConfigData,
-                                    currency,
-                                    paymentPrint.grandTotal
-                                )}
-                            </td>
-                            <td
-                                style={{
-                                    textAlign: "end",
-                                    padding: "8px 15px",
-                                    color: "#000000",
-                                }}
-                            >
-                                {currencySymbolHandling(
-                                    allConfigData,
-                                    currency,
-                                    paymentPrint.changeReturn
-                                )}
-                            </td>
-                        </tr>
+                                        color: "#000000",
+                                    }}
+                                >
+                                    {getFormattedMessage("pos.change-return.label")}
+                                </th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {Array.isArray(paymentPrint.payment_allocations) && paymentPrint.payment_allocations.length > 0 ? (
+                                paymentPrint.payment_allocations.map((alloc, idx) => (
+                                    <tr key={idx} style={{ padding: "none !important" }}>
+                                        <td style={{ padding: "8px 15px", color: "#000000" }}>
+                                            {alloc.payment_method_name}
+                                        </td>
+                                        <td style={{ textAlign: "center", padding: "8px 10px", color: "#000000" }}>
+                                            {currencySymbolHandling(allConfigData, currency, alloc.amount_applied)}
+                                        </td>
+                                        {Number(paymentPrint.tendered_amount || paymentPrint.received_amount || 0) > 0 && (
+                                            <td style={{ textAlign: "center", padding: "8px 10px", color: "#000000" }}>
+                                                {currencySymbolHandling(allConfigData, currency, alloc.cash_tendered ?? alloc.amount_applied)}
+                                            </td>
+                                        )}
+                                        <td style={{ textAlign: "end", padding: "8px 15px", color: "#000000" }}>
+                                            {currencySymbolHandling(allConfigData, currency, alloc.change_returned || 0)}
+                                        </td>
+                                    </tr>
+                                ))
+                            ) : (
+                                <tr style={{ padding: "none !important" }}>
+                                    <td style={{ padding: "8px 15px", color: "#000000" }}>
+                                        {paymentPrint.payment_method_summary || paymentType}
+                                    </td>
+                                    <td style={{ textAlign: "center", padding: "8px 10px", color: "#000000" }}>
+                                        {currencySymbolHandling(
+                                            allConfigData,
+                                            currency,
+                                            paymentPrint.paid_amount ?? paymentPrint.grandTotal
+                                        )}
+                                    </td>
+                                    {Number(paymentPrint.tendered_amount || paymentPrint.received_amount || 0) > 0 && (
+                                        <td style={{ textAlign: "center", padding: "8px 10px", color: "#000000" }}>
+                                            {currencySymbolHandling(
+                                                allConfigData,
+                                                currency,
+                                                paymentPrint.tendered_amount || paymentPrint.received_amount
+                                            )}
+                                        </td>
+                                    )}
+                                    <td style={{ textAlign: "end", padding: "8px 15px", color: "#000000" }}>
+                                        {currencySymbolHandling(allConfigData, currency, paymentPrint.changeReturn)}
+                                    </td>
+                                </tr>
+                            )}
                     </tbody>
                 </Table> : ''}
 
@@ -560,7 +580,7 @@ class PrintData extends React.PureComponent {
                                     color: "#000000",
                                 }}
                             >
-                                {paymentType}
+                                {paymentPrint.payment_method_summary || paymentType}
                             </td>
                             <td
                                 style={{
@@ -591,6 +611,26 @@ class PrintData extends React.PureComponent {
                         </tr>
                     </tbody>
                 </Table> : ''}
+
+                {Array.isArray(paymentPrint?.tendered_denominations) && paymentPrint.tendered_denominations.length > 0 && (
+                    <div style={{ marginTop: "8px", fontSize: "11px", borderTop: "1px dashed #999", paddingTop: "6px" }}>
+                        <div className="fw-bold mb-1">Cash Denomination Breakdown</div>
+                        {paymentPrint.tendered_denominations
+                            .filter((d) => Number(d.quantity || 0) > 0)
+                            .map((d, dIdx) => (
+                                <div key={dIdx} className="d-flex justify-content-between">
+                                    <span>{d.label || d.value} x {d.quantity}</span>
+                                    <span>
+                                        {currencySymbolHandling(
+                                            allConfigData,
+                                            currency,
+                                            (Number(d.value || 0) * Number(d.quantity || 0)) || 0
+                                        )}
+                                    </span>
+                                </div>
+                            ))}
+                    </div>
+                )}
 
                 {paymentPrint?.payment_status?.value == paymentStatusOptionsConstant.UNPAID ?
                     <div style={{

@@ -7,8 +7,13 @@ import Dropdown from "react-bootstrap/Dropdown";
 import { getFormattedMessage } from "../../../shared/sharedMethod";
 import PosRegisterOpenAlertModel from "../../../components/posRegister/PosRegisterOpenAlertModel";
 import { useSelector } from "react-redux";
+import { Permissions } from "../../../constants";
+import {
+    hasPermissionAccess,
+    prepareUserMenuRoutes,
+    resolveDefaultWorkspacePath,
+} from "../../../config/asideConfig";
 import ShowLogoutModal from "../../ShowLogoutModal";
-import { permissionMappings } from "../../../constants";
 
 const HeaderAllButton = (props) => {
     const {
@@ -20,13 +25,20 @@ const HeaderAllButton = (props) => {
         handleClickCloseRegister,
         goToRecentSales,
         cartCount,
+        drawerEnabled = false,
+        cashInOutEnabled = false,
+        hasOpenShift = false,
+        canCashInOut = false,
+        canManualOpenDrawer = false,
+        onOpenCashInOut,
+        onRequestManualOpenDrawer,
     } = props;
     const customerWindowRef = useRef(null);
     const cartProduct = useSelector((state) => state.cart.cartProduct);
     const [isFullscreen, setIsFullscreen] = useState(false);
     const [showROAlertModel, setShowROAlertModel] = useState(false);
     const [showLogoutModal, setShowLogoutModal] = useState(false);
-    const { config } = useSelector((state) => state);
+    const { config, allConfigData, loginUser } = useSelector((state) => state);
     const fullScreen = () => {
         if (!document.fullscreenElement) {
             document.documentElement.requestFullscreen();
@@ -39,40 +51,35 @@ const HeaderAllButton = (props) => {
         }
     };
 
-    const mapPermissionToRoute = (permission) => {
-        const permissionKey = permission.toLowerCase();
-        if (permissionMappings.hasOwnProperty(permissionKey)) {
-            return permissionMappings[permissionKey];
-        } else {
-            const entity = permissionKey.split("_").slice(1).join("-");
-            return `/user/${entity}`;
-        }
-    };
-
-    const [mappedRoutes, setMappedRoutes] = useState([]);
-    const [redirectTo, setRedirectTo] = useState("");
-    useEffect(() => {
-        setMappedRoutes(config.map(mapPermissionToRoute));
-    }, [config]);
-
-    useEffect(() => {
-        if (mappedRoutes && mappedRoutes.length > 0) {
-            if (config.includes("manage_dashboard")) {
-                setRedirectTo("/user/dashboard");
-            } else {
-                const currentPath = window.location.pathname;
-                const targetPath = mappedRoutes[0];
-
-                if (currentPath === `#${targetPath}`) {
-                    setRedirectTo(mappedRoutes[1]);
-                } else {
-                    setRedirectTo(mappedRoutes[0]);
-                }
+    const allowedMenus = React.useMemo(
+        () => prepareUserMenuRoutes(config, allConfigData, loginUser),
+        [config, allConfigData, loginUser]
+    );
+    const nonPosRoutes = React.useMemo(() => {
+        const paths = [];
+        allowedMenus.forEach((item) => {
+            if (Array.isArray(item.newRoute) && item.newRoute.length > 0) {
+                item.newRoute.forEach((sub) => {
+                    if (sub?.to) paths.push(sub.to);
+                });
+            } else if (item?.to && item.to !== "/user/pos" && item.to !== "/user/notifications") {
+                paths.push(item.to);
             }
-        } else {
-            setRedirectTo("/user/dashboard");
+        });
+        return paths;
+    }, [allowedMenus]);
+
+    const isPosOnlyUser =
+        nonPosRoutes.length === 0 &&
+        hasPermissionAccess([Permissions.VIEW_POS_SCREEN, Permissions.MANAGE_POS_SCREEN], config);
+
+    const redirectTo = React.useMemo(() => {
+        const resolved = resolveDefaultWorkspacePath(config, allConfigData, loginUser);
+        if (resolved && resolved !== "/user/pos" && resolved !== "/user/access-pending") {
+            return resolved;
         }
-    }, [mappedRoutes]);
+        return nonPosRoutes[0] || "/user/dashboard";
+    }, [config, allConfigData, loginUser, nonPosRoutes]);
 
     const openCustomerWindow = () => {
         const width = window.screen.availWidth;
@@ -179,6 +186,30 @@ const HeaderAllButton = (props) => {
                                         "register.details.title"
                                     )}
                                 </Dropdown.Item>
+                                {drawerEnabled && cashInOutEnabled && hasOpenShift && canCashInOut && (
+                                    <Dropdown.Item
+                                        onClick={(e) => {
+                                            e.stopPropagation();
+                                            if (typeof onOpenCashInOut === "function") {
+                                                onOpenCashInOut();
+                                            }
+                                        }}
+                                    >
+                                        Cash In / Cash Out
+                                    </Dropdown.Item>
+                                )}
+                                {drawerEnabled && hasOpenShift && canManualOpenDrawer && (
+                                    <Dropdown.Item
+                                        onClick={(e) => {
+                                            e.stopPropagation();
+                                            if (typeof onRequestManualOpenDrawer === "function") {
+                                                onRequestManualOpenDrawer();
+                                            }
+                                        }}
+                                    >
+                                        Manual Open Drawer
+                                    </Dropdown.Item>
+                                )}
                                 <Dropdown.Item
                                     onClick={() => handleClickCloseRegister()}
                                 >
@@ -220,7 +251,7 @@ const HeaderAllButton = (props) => {
                 </Nav.Item>
 
                 {/* Close / Exit POS (opens PosRegisterOpenAlertModel confirmation to Dashboard) */}
-                {mappedRoutes.length !== 1 && (
+                {!isPosOnlyUser && (
                     <Nav.Item className="d-flex align-items-center justify-content-center pos-action-btn pos-exit-btn">
                         <Nav.Link
                             title="Close POS"
@@ -232,19 +263,18 @@ const HeaderAllButton = (props) => {
                         </Nav.Link>
                     </Nav.Item>
                 )}
-                {mappedRoutes.length === 1 &&
-                    config.includes("manage_pos_screen") && (
-                        <Nav.Item className="d-flex align-items-center justify-content-center nav-red pos-action-btn">
-                            <Nav.Link
-                                title="Logout"
-                                aria-label="Logout"
-                                className="d-flex align-items-center justify-content-center w-100 h-100 text-white"
-                                onClick={() => setShowLogoutModal(true)}
-                            >
-                                <i className="bi bi-box-arrow-right cursor-pointer"></i>
-                            </Nav.Link>
-                        </Nav.Item>
-                    )}
+                {isPosOnlyUser && (
+                    <Nav.Item className="d-flex align-items-center justify-content-center nav-red pos-action-btn">
+                        <Nav.Link
+                            title="Logout"
+                            aria-label="Logout"
+                            className="d-flex align-items-center justify-content-center w-100 h-100 text-white"
+                            onClick={() => setShowLogoutModal(true)}
+                        >
+                            <i className="bi bi-box-arrow-right cursor-pointer"></i>
+                        </Nav.Link>
+                    </Nav.Item>
+                )}
             </Nav>
 
             {opneCalculator && (

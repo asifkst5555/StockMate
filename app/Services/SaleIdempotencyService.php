@@ -64,6 +64,9 @@ class SaleIdempotencyService
             'shipping' => (float) ($input['shipping'] ?? 0),
             'payment_status' => $input['payment_status'] ?? null,
             'status' => $input['status'] ?? null,
+            'received_amount' => isset($input['received_amount']) ? (float) $input['received_amount'] : null,
+            'tendered_amount' => isset($input['tendered_amount']) ? (float) $input['tendered_amount'] : null,
+            'change_amount' => isset($input['change_amount']) ? (float) $input['change_amount'] : null,
             'sale_items' => array_map(static function ($item) {
                 return [
                     'product_id' => $item['product_id'] ?? null,
@@ -78,9 +81,13 @@ class SaleIdempotencyService
             'payment_details' => array_map(static function ($detail) {
                 return [
                     'amount' => (float) ($detail['amount'] ?? 0),
+                    'tendered_amount' => isset($detail['tendered_amount']) ? (float) $detail['tendered_amount'] : null,
                     'payment_type' => $detail['payment_type']['value'] ?? ($detail['payment_type'] ?? null),
                 ];
             }, is_array($input['payment_details'] ?? null) ? $input['payment_details'] : []),
+            'tendered_denominations' => is_array($input['tendered_denominations'] ?? null) ? $input['tendered_denominations'] : null,
+            'denomination_breakdown' => is_array($input['denomination_breakdown'] ?? null) ? $input['denomination_breakdown'] : null,
+            'change_denominations' => is_array($input['change_denominations'] ?? null) ? $input['change_denominations'] : null,
         ];
 
         return hash('sha256', json_encode($canonical));

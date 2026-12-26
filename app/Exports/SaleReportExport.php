@@ -10,7 +10,7 @@ class SaleReportExport implements FromView
 {
     public function view(): \Illuminate\Contracts\View\View
     {
-        $query = Sale::with(['saleItems', 'warehouse', 'customer', 'payments'])->latest('id');
+        $query = Sale::with(['user', 'saleItems', 'warehouse', 'customer', 'payments.paymentMethod', 'payments.shift.terminal', 'saleReturns'])->latest('id');
         SalesReportQueryService::applyFilters($query, request());
         $lf = strtolower(trim((string) request()->get('lifecycle_filter', '')));
         if (! in_array($lf, ['voided', 'reversed', 'all'], true)) {

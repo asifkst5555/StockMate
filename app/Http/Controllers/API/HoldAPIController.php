@@ -45,9 +45,30 @@ class HoldAPIController extends AppBaseController
         //
     }
 
+    private const MUTABLE_HOLD_INPUT_FIELDS = [
+        'reference_code',
+        'customer_id',
+        'warehouse_id',
+        'date',
+        'tax_rate',
+        'tax_amount',
+        'discount',
+        'discount_type',
+        'discount_value',
+        'shipping',
+        'grand_total',
+        'received_amount',
+        'paid_amount',
+        'note',
+        'notes',
+        'status',
+        'payment_status',
+        'hold_items',
+    ];
+
     public function store(CreateHoldRequest $request): HoldResource
     {
-        $input = $request->all();
+        $input = $request->only(self::MUTABLE_HOLD_INPUT_FIELDS);
         $hold = $this->holdRepository->storeHold($input);
 
         return new HoldResource($hold);
@@ -72,15 +93,14 @@ class HoldAPIController extends AppBaseController
     {
         $hold = Hold::whereHas('warehouse')->findOrFail($id);
         $reference = $hold->reference_code;
+        $input = $request->only(self::MUTABLE_HOLD_INPUT_FIELDS);
 
         if ($reference == $request->reference_code) {
-            $input = $request->all();
             $hold = $this->holdRepository->updateHold($input, $id);
 
             return new HoldResource($hold);
         }
 
-        $input = $request->all();
         $hold = $this->holdRepository->storeHold($input);
 
         return new HoldResource($hold);

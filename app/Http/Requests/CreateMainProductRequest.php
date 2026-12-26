@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Models\Product;
+use App\Models\Role;
 use App\Services\DynamicForm\DynamicFormValidationService;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Auth;
@@ -15,7 +16,15 @@ class CreateMainProductRequest extends FormRequest
      */
     public function authorize(): bool
     {
-        return true;
+        $actor = $this->user() ?? Auth::user();
+        if (! $actor) {
+            return false;
+        }
+        if ($actor->hasRole(Role::SUPER_ADMIN)) {
+            return true;
+        }
+
+        return ! empty(getActiveStore()?->tenant_id ?? $actor->tenant_id);
     }
 
     protected function prepareForValidation(): void
@@ -45,15 +54,15 @@ class CreateMainProductRequest extends FormRequest
      */
     public function rules(): array
     {
-        $tenantId = Auth::user()?->tenant_id ?: request()->get('tenant_id');
+        $tenantId = getActiveStore()?->tenant_id ?? Auth::user()?->tenant_id;
         $productCodeRule = Rule::unique('products', 'product_code');
         $codeRule = Rule::unique('products', 'code');
         if ($tenantId) {
             $productCodeRule->where(fn ($q) => $q->where('tenant_id', $tenantId));
             $codeRule->where(fn ($q) => $q->where('tenant_id', $tenantId));
         } else {
-            $productCodeRule->whereNull('tenant_id');
-            $codeRule->whereNull('tenant_id');
+            $productCodeRule->whereRaw('1 = 0');
+            $codeRule->whereRaw('1 = 0');
         }
 
         $storeId = $this->input('store_id') ? (int) $this->input('store_id') : null;

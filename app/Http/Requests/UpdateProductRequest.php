@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Models\Product;
+use App\Models\Role;
 use App\Services\DynamicForm\DynamicFormValidationService;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Auth;
@@ -15,6 +16,31 @@ class UpdateProductRequest extends FormRequest
      */
     public function authorize(): bool
     {
+        $actor = $this->user() ?? Auth::user();
+        if (! $actor) {
+            return false;
+        }
+        if ($actor->hasRole(Role::SUPER_ADMIN)) {
+            return true;
+        }
+
+        $tenantId = getActiveStore()?->tenant_id ?? $actor->tenant_id;
+        if (empty($tenantId)) {
+            return false;
+        }
+
+        $productId = $this->route('product');
+        if (is_object($productId)) {
+            $productId = $productId->id;
+        }
+
+        if ($productId) {
+            $recordTenantId = Product::withoutGlobalScope('tenant')->whereKey($productId)->value('tenant_id');
+            if ($recordTenantId !== null && (string) $recordTenantId !== (string) $tenantId) {
+                return false;
+            }
+        }
+
         return true;
     }
 
@@ -28,7 +54,11 @@ class UpdateProductRequest extends FormRequest
             $productId = $productId->id;
         }
 
-        $tenantId = Auth::user()?->tenant_id ?: request()->get('tenant_id');
+        $actor = $this->user() ?? Auth::user();
+        $tenantId = getActiveStore()?->tenant_id ?? $actor?->tenant_id;
+        if (empty($tenantId) && $productId && $actor && $actor->hasRole(Role::SUPER_ADMIN)) {
+            $tenantId = Product::withoutGlobalScope('tenant')->whereKey($productId)->value('tenant_id');
+        }
         $codeRule = Rule::unique('products', 'code')->ignore($productId);
         $productCodeRule = Rule::unique('products', 'product_code')->ignore($productId);
 
@@ -36,8 +66,8 @@ class UpdateProductRequest extends FormRequest
             $codeRule->where(fn ($q) => $q->where('tenant_id', $tenantId));
             $productCodeRule->where(fn ($q) => $q->where('tenant_id', $tenantId));
         } else {
-            $codeRule->whereNull('tenant_id');
-            $productCodeRule->whereNull('tenant_id');
+            $codeRule->whereRaw('1 = 0');
+            $productCodeRule->whereRaw('1 = 0');
         }
 
         $storeId = $this->input('store_id') ? (int) $this->input('store_id') : null;

@@ -11,11 +11,13 @@ use App\Models\POSRegister;
 use App\Models\Sale;
 use App\Models\SaleReturn;
 use App\Models\SalesPayment;
+use App\Models\Warehouse;
 use App\Repositories\POSRegisterRepository;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 
 class POSRegisterAPIController extends AppBaseController
 {
@@ -28,18 +30,84 @@ class POSRegisterAPIController extends AppBaseController
 
     public function entry(CreatePOSRegisterRequest $request)
     {
-        $input = $request->all();
-        $input['user_id'] = Auth::id();
+        $input = $request->only([
+            'cash_in_hand',
+            'opening_float',
+            'warehouse_id',
+            'notes',
+            'opening_notes',
+        ]);
+        $actor = Auth::user();
+        $tenantId = (string) (getActiveStore()?->tenant_id ?? $actor?->tenant_id ?? '');
+        if ($tenantId === '') {
+            return $this->sendError('Active store tenant context is required.', 422);
+        }
 
-        POSRegister::create($input);
+        $warehouseId = isset($input['warehouse_id']) && $input['warehouse_id'] !== ''
+            ? (int) $input['warehouse_id']
+            : null;
+        if ($warehouseId !== null) {
+            $warehouse = Warehouse::withoutGlobalScope('tenant')
+                ->where('tenant_id', $tenantId)
+                ->whereKey($warehouseId)
+                ->first();
+
+            if (! $warehouse) {
+                return $this->sendError('Selected warehouse is invalid for this store.', 422);
+            }
+            if ($warehouse->status !== null && ! (bool) $warehouse->status) {
+                return $this->sendError('The selected warehouse is archived/inactive.', 422);
+            }
+            if (! (bool) ($warehouse->pos_enabled ?? true)) {
+                return $this->sendError('The selected warehouse is disabled for POS operations.', 422);
+            }
+            \App\Services\Reporting\SalesReportQueryService::assertWarehouseStoreAccess($actor, $warehouse->id);
+        }
+
+        $cashInHand = (float) ($input['cash_in_hand'] ?? $input['opening_float'] ?? 0);
+        if ($cashInHand < 0) {
+            return $this->sendError('Opening cash in hand cannot be negative.', 422);
+        }
+
+        DB::transaction(function () use ($actor, $tenantId, $input, $cashInHand): void {
+            $existing = POSRegister::withoutGlobalScope('tenant')
+                ->where('tenant_id', $tenantId)
+                ->where('user_id', $actor->id)
+                ->whereNull('closed_at')
+                ->lockForUpdate()
+                ->exists();
+
+            if ($existing) {
+                throw new \Symfony\Component\HttpKernel\Exception\ConflictHttpException('A POS register is already open for this cashier.');
+            }
+
+            POSRegister::create([
+                'cash_in_hand' => $cashInHand,
+                'notes' => $input['notes'] ?? ($input['opening_notes'] ?? null),
+                'user_id' => $actor->id,
+                'tenant_id' => $tenantId,
+            ]);
+        });
 
         return $this->sendSuccess('Register entry added successfully.');
     }
 
     public function closeRegister(Request $request)
     {
-        $input = $request->all();
-        $register = POSRegister::where('user_id', Auth::id())
+        $request->validate([
+            'cash_in_hand_while_closing' => 'nullable|numeric|min:0',
+            'notes' => 'nullable|string|max:1000',
+        ]);
+        $input = $request->only(['cash_in_hand_while_closing', 'notes']);
+        $actor = Auth::user();
+        $tenantId = (string) (getActiveStore()?->tenant_id ?? $actor?->tenant_id ?? '');
+        if ($tenantId === '') {
+            return $this->sendError('Active store tenant context is required.', 422);
+        }
+
+        $register = POSRegister::withoutGlobalScope('tenant')
+            ->where('tenant_id', $tenantId)
+            ->where('user_id', $actor->id)
             ->whereNull('closed_at')
             ->first();
 

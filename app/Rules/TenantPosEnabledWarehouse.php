@@ -21,10 +21,16 @@ class TenantPosEnabledWarehouse implements ValidationRule
         }
 
         $user = Auth::user();
+        if (! $user) {
+            $fail("The selected {$attribute} is invalid.");
+
+            return;
+        }
+
         $query = DB::table('warehouses')->where('id', $value);
 
-        if ($user && ! $user->hasRole(Role::SUPER_ADMIN)) {
-            $tenantId = $user->tenant_id;
+        if (! $user->hasRole(Role::SUPER_ADMIN)) {
+            $tenantId = getActiveStore()?->tenant_id ?? $user->tenant_id;
             if (empty($tenantId)) {
                 $fail("The selected {$attribute} is invalid.");
 

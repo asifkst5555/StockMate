@@ -117,8 +117,9 @@ class PurchasePaymentService
                 throw new UnprocessableEntityHttpException('Payment amount must be greater than zero.');
             }
 
-            $paymentMethodId = isset($data['payment_type']) && $data['payment_type'] !== ''
-                ? (int) $data['payment_type']
+            $hasPaymentType = array_key_exists('payment_type', $data) && $data['payment_type'] !== null && $data['payment_type'] !== '';
+            $paymentMethodId = $hasPaymentType
+                ? $this->parsePositivePaymentMethodId($data['payment_type'])
                 : null;
             if ($paymentMethodId !== null) {
                 $this->assertValidPaymentMethod($paymentMethodId, $activeTenant);
@@ -348,12 +349,17 @@ class PurchasePaymentService
             return null;
         }
 
-        $rawMethodId = isset($data['payment_type']) && $data['payment_type'] !== ''
-            ? (int) $data['payment_type']
-            : ($purchase->payment_type ? (int) $purchase->payment_type : null);
-        $paymentMethodId = $rawMethodId !== null
-            ? PaymentMethod::withoutGlobalScopes()->where('tenant_id', $tenantId)->whereKey($rawMethodId)->value('id')
-            : null;
+        $hasInputMethod = array_key_exists('payment_type', $data)
+            && $data['payment_type'] !== null
+            && $data['payment_type'] !== '';
+        $rawMethod = $hasInputMethod
+            ? $data['payment_type']
+            : (($purchase->payment_type !== null && $purchase->payment_type !== '') ? $purchase->payment_type : null);
+        $paymentMethodId = null;
+        if ($rawMethod !== null && $rawMethod !== '') {
+            $paymentMethodId = $this->parsePositivePaymentMethodId($rawMethod);
+            $this->assertValidPaymentMethod($paymentMethodId, $tenantId);
+        }
 
         $paymentDate = $this->normalizeDate($data['payment_date'] ?? ($purchase->date?->format('Y-m-d') ?? null));
         $reference = $this->resolveOrGenerateReference($tenantId, $data['payment_reference'] ?? null, 'SPAY_PO_' . $purchase->id);
@@ -427,10 +433,11 @@ class PurchasePaymentService
 
             if (round((float) $existingActiveRefund, 2) <= SupplierLedgerService::EPSILON) {
                 $ref = $this->resolveOrGenerateReference($tenantId, null, 'SREF_PR_' . $purchaseReturn->id);
-                $rawRefundMethodId = $purchaseReturn->payment_type ? (int) $purchaseReturn->payment_type : null;
-                $refundMethodId = $rawRefundMethodId !== null
-                    ? PaymentMethod::withoutGlobalScopes()->where('tenant_id', $tenantId)->whereKey($rawRefundMethodId)->value('id')
-                    : null;
+                $refundMethodId = null;
+                if ($purchaseReturn->payment_type !== null && $purchaseReturn->payment_type !== '') {
+                    $refundMethodId = $this->parsePositivePaymentMethodId($purchaseReturn->payment_type);
+                    $this->assertValidPaymentMethod($refundMethodId, $tenantId);
+                }
                 PurchasePayment::withoutGlobalScopes()->create([
                     'tenant_id' => $tenantId,
                     'supplier_id' => (int) $purchaseReturn->supplier_id,
@@ -926,6 +933,25 @@ class PurchasePaymentService
                 // Return credit can still settle received/due payables cleanly without restriction unless policy forbids
             }
         }
+    }
+
+    private function parsePositivePaymentMethodId(mixed $rawPaymentType): int
+    {
+        if (is_int($rawPaymentType)) {
+            if ($rawPaymentType > 0) {
+                return $rawPaymentType;
+            }
+            throw new UnprocessableEntityHttpException('Selected payment method is invalid for this tenant.');
+        }
+
+        if (is_string($rawPaymentType) && preg_match('/^\d+$/', $rawPaymentType) === 1) {
+            $parsed = (int) $rawPaymentType;
+            if ($parsed > 0) {
+                return $parsed;
+            }
+        }
+
+        throw new UnprocessableEntityHttpException('Selected payment method is invalid for this tenant.');
     }
 
     private function assertValidPaymentMethod(int $paymentMethodId, string $tenantId): void

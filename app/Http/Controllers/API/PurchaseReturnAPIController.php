@@ -25,6 +25,26 @@ use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 
 class PurchaseReturnAPIController extends AppBaseController
 {
+    private const MUTABLE_PURCHASE_RETURN_INPUT_FIELDS = [
+        'supplier_id',
+        'warehouse_id',
+        'date',
+        'tax_rate',
+        'tax_amount',
+        'discount',
+        'shipping',
+        'grand_total',
+        'received_amount',
+        'paid_amount',
+        'payment_type',
+        'notes',
+        'note',
+        'status',
+        'payment_status',
+        'purchase_id',
+        'purchase_return_items',
+    ];
+
     /** @var PurchaseReturnRepository */
     private $purchaseReturnRepository;
 
@@ -80,7 +100,7 @@ class PurchaseReturnAPIController extends AppBaseController
 
     public function store(CreatePurchaseReturnRequest $request): PurchaseReturnResource
     {
-        $input = $request->all();
+        $input = $request->only(self::MUTABLE_PURCHASE_RETURN_INPUT_FIELDS);
         $purchaseReturn = $this->purchaseReturnRepository->storePurchaseReturn($input);
 
         return new PurchaseReturnResource($purchaseReturn);
@@ -113,7 +133,7 @@ class PurchaseReturnAPIController extends AppBaseController
 
     public function update(UpdatePurchaseReturnRequest $request, $id): PurchaseReturnResource
     {
-        $input = $request->all();
+        $input = $request->only(self::MUTABLE_PURCHASE_RETURN_INPUT_FIELDS);
         $purchaseReturn = $this->purchaseReturnRepository->updatePurchaseReturn($input, $id);
 
         return new PurchaseReturnResource($purchaseReturn);

@@ -3,9 +3,11 @@
 namespace App\Http\Requests;
 
 use App\Models\Product;
+use App\Models\Role;
 use App\Services\DynamicForm\DynamicFormValidationService;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\Rule;
 
 class CreateProductRequest extends FormRequest
 {
@@ -14,7 +16,15 @@ class CreateProductRequest extends FormRequest
      */
     public function authorize(): bool
     {
-        return true;
+        $actor = $this->user() ?? Auth::user();
+        if (! $actor) {
+            return false;
+        }
+        if ($actor->hasRole(Role::SUPER_ADMIN)) {
+            return true;
+        }
+
+        return ! empty(getActiveStore()?->tenant_id ?? $actor->tenant_id);
     }
 
     /**
@@ -22,17 +32,25 @@ class CreateProductRequest extends FormRequest
      */
     public function rules(): array
     {
-        $tenantId = Auth::user()?->tenant_id ?: request()->get('tenant_id');
-        $uniqueCode = 'unique:products,code,NULL,id' . ($tenantId ? ',tenant_id,' . $tenantId : '');
-        $uniqueProductCode = 'unique:products,product_code,NULL,id' . ($tenantId ? ',tenant_id,' . $tenantId : '');
+        $tenantId = getActiveStore()?->tenant_id ?? Auth::user()?->tenant_id;
+        $codeRule = Rule::unique('products', 'code');
+        $productCodeRule = Rule::unique('products', 'product_code');
+
+        if ($tenantId) {
+            $codeRule->where(fn ($q) => $q->where('tenant_id', $tenantId));
+            $productCodeRule->where(fn ($q) => $q->where('tenant_id', $tenantId));
+        } else {
+            $codeRule->whereRaw('1 = 0');
+            $productCodeRule->whereRaw('1 = 0');
+        }
 
         $storeId = $this->input('store_id') ? (int) $this->input('store_id') : null;
         /** @var DynamicFormValidationService $validationService */
         $validationService = app(DynamicFormValidationService::class);
         $rules = $validationService->getRules('product', $storeId, ['tenant_id' => $tenantId]);
 
-        $rules['code'] = 'required|' . $uniqueCode;
-        $rules['product_code'] = 'required|' . $uniqueProductCode;
+        $rules['code'] = ['required', $codeRule];
+        $rules['product_code'] = ['required', $productCodeRule];
         $rules['product_unit'] = ['required', 'integer', new \App\Rules\TenantUnitOrBaseUnit()];
         $rules['sale_unit'] = ['nullable', 'integer', new \App\Rules\TenantExists('units')];
         $rules['purchase_unit'] = ['nullable', 'integer', new \App\Rules\TenantExists('units')];

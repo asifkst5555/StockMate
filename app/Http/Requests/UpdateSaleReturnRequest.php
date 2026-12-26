@@ -12,7 +12,7 @@ class UpdateSaleReturnRequest extends FormRequest
      */
     public function authorize(): bool
     {
-        return true;
+        return (bool) ($this->user() ?? \Illuminate\Support\Facades\Auth::user());
     }
 
     /**
@@ -28,7 +28,54 @@ class UpdateSaleReturnRequest extends FormRequest
 
         $rules['status'] = 'required|integer|in:1,2';
         $rules['payment_status'] = 'nullable|integer|in:1,2';
-        $rules['payment_type'] = 'nullable|integer';
+        $rules['payment_type'] = [
+            'bail',
+            'nullable',
+            'integer',
+            new \App\Rules\TenantExists('payment_methods'),
+            function (string $attribute, mixed $value, \Closure $fail): void {
+                if ($value === null || $value === '') {
+                    return;
+                }
+
+                if (
+                    is_bool($value)
+                    || (! is_int($value) && ! (is_string($value) && preg_match('/^-?\d+$/', $value) === 1))
+                ) {
+                    $fail("The selected {$attribute} is invalid.");
+
+                    return;
+                }
+
+                $actor = \Illuminate\Support\Facades\Auth::user();
+                $routeParam = $this->route('sales_return') ?? $this->route('id');
+                $routeId = $routeParam instanceof SaleReturn
+                    ? $routeParam->getKey()
+                    : (is_scalar($routeParam) && is_numeric((string) $routeParam) ? (int) $routeParam : null);
+                $recordTenantId = $routeId && $routeId > 0
+                    ? (string) (SaleReturn::withoutGlobalScope('tenant')->whereKey($routeId)->value('tenant_id') ?? '')
+                    : '';
+                $actorTenantId = (string) (getActiveStore()?->tenant_id ?? $actor?->tenant_id ?? '');
+
+                if ($actorTenantId !== '' && $recordTenantId !== '' && $actorTenantId !== $recordTenantId) {
+                    $fail("The selected {$attribute} is invalid.");
+
+                    return;
+                }
+
+                $expectedTenantId = $recordTenantId !== '' ? $recordTenantId : $actorTenantId;
+
+                if (
+                    $expectedTenantId === ''
+                    || ! \Illuminate\Support\Facades\DB::table('payment_methods')
+                        ->where('id', (int) $value)
+                        ->where('tenant_id', $expectedTenantId)
+                        ->exists()
+                ) {
+                    $fail("The selected {$attribute} is invalid.");
+                }
+            },
+        ];
         $rules['tax_rate'] = 'nullable|numeric|min:0|max:100';
         $rules['tax_amount'] = 'nullable|numeric|min:0';
         $rules['discount'] = 'nullable|numeric|min:0';

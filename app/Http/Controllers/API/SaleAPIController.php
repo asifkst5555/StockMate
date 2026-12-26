@@ -32,6 +32,57 @@ use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
  */
 class SaleAPIController extends AppBaseController
 {
+    private const MUTABLE_SALE_UPDATE_FIELDS = [
+        'customer_id',
+        'warehouse_id',
+        'date',
+        'tax_rate',
+        'tax_amount',
+        'discount',
+        'discount_type',
+        'discount_value',
+        'shipping',
+        'grand_total',
+        'received_amount',
+        'paid_amount',
+        'payment_type',
+        'note',
+        'notes',
+        'status',
+        'payment_status',
+        'sale_items',
+        'payment_details',
+        'is_pos',
+        'reason',
+    ];
+
+    private const MUTABLE_SALE_INPUT_FIELDS = [
+        'customer_id',
+        'warehouse_id',
+        'date',
+        'tax_rate',
+        'tax_amount',
+        'discount',
+        'discount_type',
+        'discount_value',
+        'shipping',
+        'grand_total',
+        'received_amount',
+        'paid_amount',
+        'payment_type',
+        'note',
+        'notes',
+        'status',
+        'payment_status',
+        'sale_items',
+        'payment_details',
+        'is_pos',
+        'hold_ref_no',
+        'quotation_id',
+        'is_sale_created',
+        'reason',
+    ];
+
     /** @var saleRepository */
     private $saleRepository;
 
@@ -81,7 +132,7 @@ class SaleAPIController extends AppBaseController
             );
         }
 
-        $input = $request->all();
+        $input = $request->only(self::MUTABLE_SALE_INPUT_FIELDS);
         if (! empty($input['warehouse_id'])) {
             SalesReportQueryService::assertWarehouseStoreAccess(auth()->user(), (int) $input['warehouse_id']);
         }
@@ -99,11 +150,20 @@ class SaleAPIController extends AppBaseController
         }
 
         $cleanupHold = function () use ($request): void {
-            if (isset($request->hold_ref_no)) {
-                $holdExist = Hold::whereHas('warehouse')->whereReferenceCode($request->hold_ref_no)->first();
-                if (!empty($holdExist)) {
-                    $holdExist->delete();
-                }
+            $holdRef = $request->input('hold_ref_no');
+            if (is_string($holdRef) && trim($holdRef) !== '') {
+                DB::transaction(function () use ($holdRef): void {
+                    $tenantId = getActiveStore()?->tenant_id ?? \Illuminate\Support\Facades\Auth::user()?->tenant_id;
+                    $query = Hold::whereHas('warehouse')->where('reference_code', trim($holdRef));
+                    if (! empty($tenantId)) {
+                        $query->withoutGlobalScopes()->where('tenant_id', $tenantId);
+                    }
+                    $holdExist = $query->lockForUpdate()->first();
+                    if (! empty($holdExist)) {
+                        $holdExist->holdItems()->delete();
+                        $holdExist->delete();
+                    }
+                });
             }
         };
 
@@ -169,7 +229,7 @@ class SaleAPIController extends AppBaseController
     {
         $existingSale = Sale::findOrFail($id);
         SalesReportQueryService::assertWarehouseStoreAccess(auth()->user(), (int) $existingSale->warehouse_id);
-        $input = $request->all();
+        $input = $request->only(self::MUTABLE_SALE_UPDATE_FIELDS);
         if (! empty($input['warehouse_id'])) {
             SalesReportQueryService::assertWarehouseStoreAccess(auth()->user(), (int) $input['warehouse_id']);
         }

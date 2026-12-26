@@ -5,6 +5,7 @@ namespace App\Repositories;
 use App\Mail\MailSender;
 use App\Models\Customer;
 use App\Models\MailTemplate;
+use App\Models\PaymentMethod;
 use App\Models\Product;
 use App\Models\Sale;
 use App\Models\SaleItem;
@@ -16,6 +17,7 @@ use App\Services\StockMovementService;
 use Exception;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
@@ -90,13 +92,21 @@ class SaleReturnRepository extends BaseRepository
                 throw new UnprocessableEntityHttpException('Sale Does Not exist');
             }
 
+            $actor = Auth::user();
+            $activeTenantId = (string) (getActiveStore()?->tenant_id ?? $actor?->tenant_id ?? '');
+            $saleTenantId = (string) ($sale->tenant_id ?? '');
+            if ($saleTenantId === '' || ($activeTenantId !== '' && $saleTenantId !== $activeTenantId)) {
+                throw new UnprocessableEntityHttpException('Sale Does Not exist');
+            }
+            \App\Services\Reporting\SalesReportQueryService::assertWarehouseStoreAccess(
+                $actor,
+                (int) $sale->warehouse_id
+            );
+            $tenantId = $saleTenantId;
+
             if ((int) $sale->warehouse_id !== (int) ($input['warehouse_id'] ?? 0) || (int) $sale->customer_id !== (int) ($input['customer_id'] ?? 0)) {
                 throw new UnprocessableEntityHttpException('Sale return warehouse and customer must match the original sale.');
             }
-            \App\Services\Reporting\SalesReportQueryService::assertWarehouseStoreAccess(
-                auth()->user(),
-                (int) $sale->warehouse_id
-            );
 
             $input['note'] = $input['note'] ?? ($input['notes'] ?? null);
             $input['date'] = $input['date'] ?? date('Y/m/d');
@@ -141,6 +151,26 @@ class SaleReturnRepository extends BaseRepository
                 );
             } elseif ((int) ($saleReturnInputArray['payment_status'] ?? 0) === SaleReturn::PAID) {
                 $saleReturnInputArray['paid_amount'] = $prepared['order']['grand_total'];
+            }
+
+            $hasSubmittedPaymentType = array_key_exists('payment_type', $input)
+                && $input['payment_type'] !== null
+                && $input['payment_type'] !== '';
+            if ($hasSubmittedPaymentType) {
+                $paymentMethodId = $this->parsePositivePaymentMethodId($input['payment_type']);
+                $refundMethod = PaymentMethod::withoutGlobalScope('tenant')
+                    ->where('tenant_id', $tenantId)
+                    ->whereKey($paymentMethodId)
+                    ->first();
+                if (! $refundMethod) {
+                    throw new UnprocessableEntityHttpException('Selected refund payment method is invalid for this store.');
+                }
+                $saleReturnInputArray['payment_type'] = $refundMethod->id;
+                if (\Illuminate\Support\Facades\Schema::hasColumn('sales_return', 'refund_payment_method_id')) {
+                    $saleReturnInputArray['refund_payment_method_id'] = $refundMethod->id;
+                }
+            } else {
+                $saleReturnInputArray['payment_type'] = null;
             }
 
             /** @var SaleReturn $saleReturn */
@@ -715,6 +745,18 @@ class SaleReturnRepository extends BaseRepository
             }
 
             $saleReturn = SaleReturn::with('saleReturnItems')->whereKey($id)->lockForUpdate()->firstOrFail();
+
+            $actor = Auth::user();
+            $activeTenantId = (string) (getActiveStore()?->tenant_id ?? $actor?->tenant_id ?? '');
+            $returnTenantId = (string) ($saleReturn->tenant_id ?? '');
+            if ($returnTenantId === '' || ($activeTenantId !== '' && $returnTenantId !== $activeTenantId)) {
+                throw new \Illuminate\Database\Eloquent\ModelNotFoundException();
+            }
+            \App\Services\Reporting\SalesReportQueryService::assertWarehouseStoreAccess(
+                $actor,
+                (int) $saleReturn->warehouse_id
+            );
+
             if ($saleReturn->sale_id && (! $sale || (int) $sale->id !== (int) $saleReturn->sale_id)) {
                 $sale = Sale::whereId($saleReturn->sale_id)->lockForUpdate()->first();
             }
@@ -1039,17 +1081,67 @@ class SaleReturnRepository extends BaseRepository
     }
 
     /**
+     * Parse and validate a strictly positive integer payment method ID without coercive PHP casts.
+     */
+    private function parsePositivePaymentMethodId(mixed $rawPaymentType): int
+    {
+        if (is_int($rawPaymentType)) {
+            if ($rawPaymentType > 0) {
+                return $rawPaymentType;
+            }
+            throw new UnprocessableEntityHttpException('Selected refund payment method is invalid for this store.');
+        }
+
+        if (is_string($rawPaymentType) && preg_match('/^\d+$/', $rawPaymentType) === 1) {
+            $parsed = (int) $rawPaymentType;
+            if ($parsed > 0) {
+                return $parsed;
+            }
+        }
+
+        throw new UnprocessableEntityHttpException('Selected refund payment method is invalid for this store.');
+    }
+
+    /**
      * Persist server-computed Sale Return header fields while preserving existing payment state
      * unless explicitly updated.
      */
     private function applyServerComputedSaleReturnUpdate(SaleReturn $saleReturn, array $input, array $orderTotals): SaleReturn
     {
+        $actor = Auth::user();
+        $activeTenantId = (string) (getActiveStore()?->tenant_id ?? $actor?->tenant_id ?? '');
+        $returnTenantId = (string) ($saleReturn->tenant_id ?? '');
+        if ($returnTenantId === '' || ($activeTenantId !== '' && $returnTenantId !== $activeTenantId)) {
+            throw new \Illuminate\Database\Eloquent\ModelNotFoundException();
+        }
+        $tenantId = $returnTenantId;
+
         $saleReturnInputArray = Arr::only($input, [
-            'payment_type',
             'note',
             'date',
             'status',
         ]);
+
+        $hasRefundMethodIdCol = \Illuminate\Support\Facades\Schema::hasColumn('sales_return', 'refund_payment_method_id');
+        $refundMethod = null;
+        $hasSubmittedPaymentType = array_key_exists('payment_type', $input)
+            && $input['payment_type'] !== null
+            && $input['payment_type'] !== '';
+        if ($hasSubmittedPaymentType) {
+            $paymentMethodId = $this->parsePositivePaymentMethodId($input['payment_type']);
+            $refundMethod = PaymentMethod::withoutGlobalScope('tenant')
+                ->where('tenant_id', $tenantId)
+                ->whereKey($paymentMethodId)
+                ->first();
+            if (! $refundMethod) {
+                throw new UnprocessableEntityHttpException('Selected refund payment method is invalid for this store.');
+            }
+            $saleReturnInputArray['payment_type'] = $refundMethod->id;
+            if ($hasRefundMethodIdCol) {
+                $saleReturnInputArray['refund_payment_method_id'] = $refundMethod->id;
+            }
+        }
+
         $saleReturnInputArray['tax_rate'] = $orderTotals['tax_rate'];
         $saleReturnInputArray['tax_amount'] = $orderTotals['tax_amount'];
         $saleReturnInputArray['discount'] = $orderTotals['discount'];
@@ -1080,6 +1172,42 @@ class SaleReturnRepository extends BaseRepository
             }
         }
 
+        $previousPaid = (float) ($saleReturn->paid_amount ?? 0);
+        $plannedNewPaid = array_key_exists('paid_amount', $saleReturnInputArray)
+            ? (float) $saleReturnInputArray['paid_amount']
+            : $previousPaid;
+        $plannedDeltaPaid = max(0.0, $plannedNewPaid - $previousPaid);
+
+        $existingRefundMethodId = ($hasRefundMethodIdCol && $saleReturn->refund_payment_method_id !== null && $saleReturn->refund_payment_method_id !== '')
+            ? $saleReturn->refund_payment_method_id
+            : $saleReturn->payment_type;
+        $resolvedRefundMethodId = $hasSubmittedPaymentType ? $refundMethod->id : $existingRefundMethodId;
+        $methodModel = $refundMethod;
+
+        if (
+            $resolvedRefundMethodId !== null
+            && $resolvedRefundMethodId !== ''
+            && ($plannedDeltaPaid > 0 || (int) $effectivePaymentStatus === SaleReturn::PAID)
+        ) {
+            if (! $methodModel || (int) $methodModel->id !== (int) $resolvedRefundMethodId) {
+                $methodModel = PaymentMethod::withoutGlobalScope('tenant')
+                    ->where('tenant_id', $tenantId)
+                    ->whereKey((int) $resolvedRefundMethodId)
+                    ->first();
+            }
+            if (! $methodModel) {
+                throw new UnprocessableEntityHttpException('Selected refund payment method is invalid for this store.');
+            }
+            if (! $hasSubmittedPaymentType) {
+                if ($hasRefundMethodIdCol && empty($saleReturn->refund_payment_method_id)) {
+                    $saleReturnInputArray['refund_payment_method_id'] = $methodModel->id;
+                }
+                if ($saleReturn->payment_type === null || $saleReturn->payment_type === '') {
+                    $saleReturnInputArray['payment_type'] = $methodModel->id;
+                }
+            }
+        }
+
         $saleReturn->update($saleReturnInputArray);
 
         return $saleReturn;
@@ -1090,33 +1218,68 @@ class SaleReturnRepository extends BaseRepository
      */
     public function updateSaleReturnCalculation($input, $id)
     {
-        $saleReturn = SaleReturn::findOrFail($id);
-        $subTotalAmount = (float) $saleReturn->saleReturnItems()->sum('sub_total');
-        $discount = (float) ($input['discount'] ?? 0);
-        $taxRate = (float) ($input['tax_rate'] ?? 0);
-        $shipping = (float) ($input['shipping'] ?? 0);
+        try {
+            DB::beginTransaction();
 
-        if ($discount > $subTotalAmount || $discount < 0) {
-            throw new UnprocessableEntityHttpException('Discount amount should not be greater than total.');
-        }
-        $grandTotal = $subTotalAmount - $discount;
-        if ($taxRate > 100 || $taxRate < 0) {
-            throw new UnprocessableEntityHttpException('Please enter tax value between 0 to 100.');
-        }
-        $taxAmount = $grandTotal * $taxRate / 100;
-        $grandTotal += $taxAmount;
+            // S1 lock order: Parent Sale (if linked) -> SaleReturn
+            $parentSaleId = SaleReturn::whereKey($id)->value('sale_id');
+            if ($parentSaleId) {
+                Sale::whereId($parentSaleId)->lockForUpdate()->first();
+            }
 
-        if ($shipping > $grandTotal || $shipping < 0) {
-            throw new UnprocessableEntityHttpException(__('messages.error.shipping_amount_not_be_greater'));
-        }
-        $grandTotal += $shipping;
+            $saleReturn = SaleReturn::whereKey($id)->lockForUpdate()->firstOrFail();
+            if ($saleReturn->sale_id && (int) $saleReturn->sale_id !== (int) $parentSaleId) {
+                Sale::whereId($saleReturn->sale_id)->lockForUpdate()->first();
+            }
 
-        return $this->applyServerComputedSaleReturnUpdate($saleReturn, $input, [
-            'discount' => $discount,
-            'tax_rate' => $taxRate,
-            'tax_amount' => $taxAmount,
-            'shipping' => $shipping,
-            'grand_total' => $grandTotal,
-        ]);
+            $actor = Auth::user();
+            $activeTenantId = (string) (getActiveStore()?->tenant_id ?? $actor?->tenant_id ?? '');
+            $returnTenantId = (string) ($saleReturn->tenant_id ?? '');
+            if ($returnTenantId === '' || ($activeTenantId !== '' && $returnTenantId !== $activeTenantId)) {
+                throw new \Illuminate\Database\Eloquent\ModelNotFoundException();
+            }
+            \App\Services\Reporting\SalesReportQueryService::assertWarehouseStoreAccess(
+                $actor,
+                (int) $saleReturn->warehouse_id
+            );
+
+            $subTotalAmount = (float) $saleReturn->saleReturnItems()->sum('sub_total');
+            $discount = (float) ($input['discount'] ?? 0);
+            $taxRate = (float) ($input['tax_rate'] ?? 0);
+            $shipping = (float) ($input['shipping'] ?? 0);
+
+            if ($discount > $subTotalAmount || $discount < 0) {
+                throw new UnprocessableEntityHttpException('Discount amount should not be greater than total.');
+            }
+            $grandTotal = $subTotalAmount - $discount;
+            if ($taxRate > 100 || $taxRate < 0) {
+                throw new UnprocessableEntityHttpException('Please enter tax value between 0 to 100.');
+            }
+            $taxAmount = $grandTotal * $taxRate / 100;
+            $grandTotal += $taxAmount;
+
+            if ($shipping > $grandTotal || $shipping < 0) {
+                throw new UnprocessableEntityHttpException(__('messages.error.shipping_amount_not_be_greater'));
+            }
+            $grandTotal += $shipping;
+
+            $updated = $this->applyServerComputedSaleReturnUpdate($saleReturn, $input, [
+                'discount' => $discount,
+                'tax_rate' => $taxRate,
+                'tax_amount' => $taxAmount,
+                'shipping' => $shipping,
+                'grand_total' => $grandTotal,
+            ]);
+
+            DB::commit();
+
+            return $updated;
+        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException|\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {
+            DB::rollBack();
+            throw $e;
+        } catch (Exception $e) {
+            DB::rollBack();
+            throw new UnprocessableEntityHttpException($e->getMessage());
+        }
     }
 }

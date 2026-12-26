@@ -301,7 +301,48 @@ class SupplierAPIController extends AppBaseController
         $validated = $request->validate([
             'amount' => 'required|numeric|gt:0',
             'payment_date' => 'nullable|date',
-            'payment_type' => 'nullable|integer',
+            'payment_type' => [
+                'bail',
+                'nullable',
+                'integer',
+                new \App\Rules\TenantExists('payment_methods'),
+                function (string $attribute, mixed $value, \Closure $fail) use ($supplier): void {
+                    if ($value === null || $value === '') {
+                        return;
+                    }
+
+                    if (
+                        is_bool($value)
+                        || (! is_int($value) && ! (is_string($value) && preg_match('/^\d+$/', $value) === 1))
+                        || (int) $value <= 0
+                    ) {
+                        $fail("The selected {$attribute} is invalid.");
+
+                        return;
+                    }
+
+                    $actor = Auth::user();
+                    $actorTenantId = (string) (getActiveStore()?->tenant_id ?? $actor?->tenant_id ?? '');
+                    $supplierTenantId = (string) ($supplier->tenant_id ?? '');
+
+                    if ($actorTenantId !== '' && $supplierTenantId !== '' && $actorTenantId !== $supplierTenantId) {
+                        $fail("The selected {$attribute} is invalid.");
+
+                        return;
+                    }
+
+                    $expectedTenantId = $supplierTenantId !== '' ? $supplierTenantId : $actorTenantId;
+                    if (
+                        $expectedTenantId === ''
+                        || ! \Illuminate\Support\Facades\DB::table('payment_methods')
+                            ->where('id', (int) $value)
+                            ->where('tenant_id', $expectedTenantId)
+                            ->exists()
+                    ) {
+                        $fail("The selected {$attribute} is invalid.");
+                    }
+                },
+            ],
             'reference' => 'nullable|string|max:255',
             'notes' => 'nullable|string|max:1000',
             'allocations' => 'nullable|array',

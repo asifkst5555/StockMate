@@ -2,11 +2,18 @@
 
 namespace App\Repositories;
 
+use App\Models\Currency;
+use App\Models\Customer;
 use App\Models\Setting;
+use App\Models\Warehouse;
 use Exception;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Validator;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 
 /**
@@ -46,6 +53,123 @@ class SettingRepository extends BaseRepository
         return Setting::class;
     }
 
+    private function resolveActiveTenantId(string $context): string
+    {
+        $activeTenantId = (string) (getActiveStore()?->tenant_id ?? Auth::user()?->tenant_id ?? '');
+        if ($activeTenantId === '') {
+            throw new UnprocessableEntityHttpException("Active store tenant context is required to {$context}.");
+        }
+
+        return $activeTenantId;
+    }
+
+    private function parseStrictPositiveInt(mixed $value): ?int
+    {
+        if (is_bool($value)) {
+            return null;
+        }
+        if (is_int($value)) {
+            return $value > 0 ? $value : null;
+        }
+        if (is_string($value) && preg_match('/^\d+$/', $value) === 1) {
+            $parsed = (int) $value;
+
+            return $parsed > 0 ? $parsed : null;
+        }
+
+        return null;
+    }
+
+    private function validateSettingsInput(array $input, string $activeTenantId): void
+    {
+        $booleanLikeRule = static function (string $attribute, mixed $value, \Closure $fail): void {
+            if ($value === null || $value === '') {
+                return;
+            }
+            if (is_bool($value) || in_array($value, [0, 1, '0', '1', 'true', 'false', 'TRUE', 'FALSE'], true)) {
+                return;
+            }
+            $fail("The {$attribute} field must be true or false.");
+        };
+
+        $rules = [
+            'store_email' => ['nullable', 'email', 'max:191'],
+            'store_phone' => ['nullable', 'string', 'max:50'],
+            'store_postcode' => ['nullable', 'string', 'max:30'],
+            'store_address' => ['nullable', 'string', 'max:500'],
+            'country' => ['nullable', 'string', 'max:100'],
+            'state' => ['nullable', 'string', 'max:100'],
+            'city' => ['nullable', 'string', 'max:100'],
+            'is_currency_right' => ['nullable', $booleanLikeRule],
+            'show_logo_in_receipt' => ['nullable', $booleanLikeRule],
+            'date_format' => ['nullable', 'string', 'max:50'],
+            'stripe_key' => ['nullable', 'string', 'max:255'],
+            'stripe_secret' => ['nullable', 'string', 'max:255'],
+            'sms_gateway' => ['nullable', 'string', 'max:50'],
+            'twillo_sid' => ['nullable', 'string', 'max:255'],
+            'twillo_token' => ['nullable', 'string', 'max:255'],
+            'twillo_from' => ['nullable', 'string', 'max:100'],
+            'smtp_host' => ['nullable', 'string', 'max:255'],
+            'smtp_port' => ['nullable', 'integer', 'between:1,65535'],
+            'smtp_username' => ['nullable', 'string', 'max:255'],
+            'smtp_password' => ['nullable', 'string', 'max:255'],
+            'smtp_Encryption' => ['nullable', 'string', 'max:50'],
+            'purchase_code' => ['nullable', 'string', 'max:20'],
+            'purchase_return_code' => ['nullable', 'string', 'max:20'],
+            'sale_code' => ['nullable', 'string', 'max:20'],
+            'sale_return_code' => ['nullable', 'string', 'max:20'],
+            'expense_code' => ['nullable', 'string', 'max:20'],
+        ];
+
+        $validator = Validator::make($input, $rules);
+        if ($validator->fails()) {
+            throw new UnprocessableEntityHttpException($validator->errors()->first());
+        }
+
+        if (array_key_exists('currency', $input) && $input['currency'] !== '' && $input['currency'] !== null) {
+            $currencyId = $this->parseStrictPositiveInt($input['currency']);
+            if ($currencyId === null || (Schema::hasTable('currencies') && ! Currency::query()->whereKey($currencyId)->exists())) {
+                throw new UnprocessableEntityHttpException('The selected currency is invalid.');
+            }
+        }
+
+        if (array_key_exists('default_customer', $input) && $input['default_customer'] !== '' && $input['default_customer'] !== null) {
+            $customerId = $this->parseStrictPositiveInt($input['default_customer']);
+            if ($customerId === null) {
+                throw new UnprocessableEntityHttpException('The selected default_customer is invalid for this store.');
+            }
+            if (Schema::hasTable('customers')) {
+                $customerQuery = Customer::withoutGlobalScope('tenant')
+                    ->where('tenant_id', $activeTenantId)
+                    ->whereKey($customerId);
+                if (Schema::hasColumn('customers', 'is_active')) {
+                    $customerQuery->where('is_active', true);
+                }
+                if (! $customerQuery->exists()) {
+                    throw new UnprocessableEntityHttpException('The selected default_customer is invalid for this store.');
+                }
+            }
+        }
+
+        if (array_key_exists('default_warehouse', $input) && $input['default_warehouse'] !== '' && $input['default_warehouse'] !== null) {
+            $warehouseId = $this->parseStrictPositiveInt($input['default_warehouse']);
+            if ($warehouseId === null) {
+                throw new UnprocessableEntityHttpException('The selected default_warehouse is invalid for this store.');
+            }
+            if (Schema::hasTable('warehouses')) {
+                $warehouseQuery = Warehouse::withoutGlobalScopes()
+                    ->where('tenant_id', $activeTenantId)
+                    ->whereKey($warehouseId);
+                if (Schema::hasColumn('warehouses', 'status')) {
+                    $warehouseQuery->where('status', true);
+                }
+                if (! $warehouseQuery->exists()) {
+                    throw new UnprocessableEntityHttpException('The selected default_warehouse is invalid for this store.');
+                }
+            }
+        }
+    }
+
     /**
      * @return mixed
      */
@@ -53,12 +177,10 @@ class SettingRepository extends BaseRepository
     {
         try {
             DB::beginTransaction();
-            $activeTenantId = getActiveStore()?->tenant_id ?? Auth::user()?->tenant_id;
-            if (empty($activeTenantId)) {
-                throw new UnprocessableEntityHttpException('Active store tenant context is required to update settings.');
-            }
+            $activeTenantId = $this->resolveActiveTenantId('update settings');
+            $this->validateSettingsInput(is_array($input) ? $input : [], $activeTenantId);
 
-            if (isset($input['store_logo']) && !empty($input['store_logo'])) {
+            if (isset($input['store_logo']) && $input['store_logo'] instanceof UploadedFile) {
                 /** @var Setting $setting */
                 $setting = Setting::withoutGlobalScopes()
                     ->where('key', 'store_logo')
@@ -156,6 +278,9 @@ class SettingRepository extends BaseRepository
 
             // Return only allowlisted fields (never raw unvalidated $input or secret values)
             return Arr::except($settingInputArray, $tenantSecretKeys);
+        } catch (HttpExceptionInterface $exception) {
+            DB::rollBack();
+            throw $exception;
         } catch (Exception $exception) {
             DB::rollBack();
             throw new UnprocessableEntityHttpException($exception->getMessage());
@@ -166,23 +291,31 @@ class SettingRepository extends BaseRepository
     {
         try {
             DB::beginTransaction();
+            $activeTenantId = $this->resolveActiveTenantId('update receipt settings');
 
             $settingInputArray = Arr::only($input, ['show_note', 'show_phone', 'show_customer', 'show_address', 'show_email', 'show_warehouse', 'show_tax_discount_shipping', 'show_logo_in_receipt', 'show_barcode_in_receipt', 'notes', 'show_product_code', 'show_tax']);
 
             foreach ($settingInputArray as $key => $value) {
-                $setting = Setting::where('key', $key)->first();
+                $setting = Setting::withoutGlobalScopes()
+                    ->where('key', $key)
+                    ->where('tenant_id', $activeTenantId)
+                    ->first();
                 if ($setting) {
                     $setting->update(['value' => $value]);
                 } else {
-                    $setting = new Setting();
-                    $setting->key = $key;
-                    $setting->value = $value;
-                    $setting->save();
+                    Setting::create([
+                        'tenant_id' => $activeTenantId,
+                        'key' => $key,
+                        'value' => $value,
+                    ]);
                 }
             }
             DB::commit();
 
-            return $input;
+            return $settingInputArray;
+        } catch (HttpExceptionInterface $exception) {
+            DB::rollBack();
+            throw $exception;
         } catch (Exception $exception) {
             DB::rollBack();
             throw new UnprocessableEntityHttpException($exception->getMessage());
@@ -193,20 +326,28 @@ class SettingRepository extends BaseRepository
     {
         try {
             DB::beginTransaction();
-            if (isset($input['enable_pos_click_audio']) && $input['enable_pos_click_audio'] == 'false') {
-                $setting = Setting::where('key', 'click_audio')->first();
+            $activeTenantId = $this->resolveActiveTenantId('update POS settings');
+
+            if (isset($input['enable_pos_click_audio']) && ($input['enable_pos_click_audio'] === 'false' || $input['enable_pos_click_audio'] === false)) {
+                $setting = Setting::withoutGlobalScopes()
+                    ->where('key', 'click_audio')
+                    ->where('tenant_id', $activeTenantId)
+                    ->first();
                 if ($setting) {
                     $setting->clearMediaCollection(Setting::CLICK_AUDIO);
                     $setting->delete();
                 }
             } else {
-                if (isset($input['click_audio']) && !empty($input['click_audio'])) {
+                if (isset($input['click_audio']) && $input['click_audio'] instanceof UploadedFile) {
                     /** @var Setting $setting */
-                    $setting = Setting::where('key', 'click_audio')->first();
+                    $setting = Setting::withoutGlobalScopes()
+                        ->where('key', 'click_audio')
+                        ->where('tenant_id', $activeTenantId)
+                        ->first();
                     if (! $setting) {
                         $setting = Setting::create([
-                            'tenant_id' => Auth::user()->tenant_id,
-                            'key' => 'click_audio'
+                            'tenant_id' => $activeTenantId,
+                            'key' => 'click_audio',
                         ]);
                     }
                     $setting->clearMediaCollection(Setting::CLICK_AUDIO);
@@ -268,21 +409,32 @@ class SettingRepository extends BaseRepository
                 }
             }
 
-            if (! empty($input['pos_warehouses']) && is_array($input['pos_warehouses'])) {
+            if (array_key_exists('pos_warehouses', $input) && is_array($input['pos_warehouses'])) {
                 foreach ($input['pos_warehouses'] as $whItem) {
-                    if (! is_array($whItem) || empty($whItem['id'])) {
-                        continue;
+                    if (! is_array($whItem)) {
+                        throw new UnprocessableEntityHttpException('Invalid warehouse entry in pos_warehouses.');
                     }
-                    $wh = \App\Models\Warehouse::whereKey((int) $whItem['id'])->first();
-                    if ($wh) {
-                        $wh->pos_enabled = filter_var($whItem['pos_enabled'] ?? true, FILTER_VALIDATE_BOOLEAN);
-                        $wh->save();
+                    $whId = $this->parseStrictPositiveInt($whItem['id'] ?? null);
+                    if ($whId === null) {
+                        throw new UnprocessableEntityHttpException('The selected warehouse is invalid.');
                     }
+                    $wh = Warehouse::withoutGlobalScopes()
+                        ->where('tenant_id', $activeTenantId)
+                        ->whereKey($whId)
+                        ->first();
+                    if (! $wh) {
+                        throw new UnprocessableEntityHttpException('The selected warehouse is invalid for this store.');
+                    }
+                    $wh->pos_enabled = filter_var($whItem['pos_enabled'] ?? true, FILTER_VALIDATE_BOOLEAN);
+                    $wh->save();
                 }
             }
             DB::commit();
 
-            return $input;
+            return $settingInputArray;
+        } catch (HttpExceptionInterface $exception) {
+            DB::rollBack();
+            throw $exception;
         } catch (Exception $exception) {
             DB::rollBack();
             throw new UnprocessableEntityHttpException($exception->getMessage());
@@ -293,23 +445,32 @@ class SettingRepository extends BaseRepository
     {
         try {
             DB::beginTransaction();
+            $activeTenantId = $this->resolveActiveTenantId('update dual-screen settings');
 
-            if (!empty(array_filter([
+            $setting = Setting::withoutGlobalScopes()
+                ->where('key', 'dual_screen_images')
+                ->where('tenant_id', $activeTenantId)
+                ->first();
+            if (! $setting) {
+                $setting = Setting::create([
+                    'tenant_id' => $activeTenantId,
+                    'key' => 'dual_screen_images',
+                ]);
+            }
+
+            if (! empty(array_filter([
                 $input['image1'] ?? null,
                 $input['image2'] ?? null,
                 $input['image3'] ?? null,
                 $input['image4'] ?? null,
-                $input['image5'] ?? null
+                $input['image5'] ?? null,
             ]))) {
-                /** @var Setting $setting */
-                $setting = Setting::firstOrCreate(['key' => 'dual_screen_images']);
-
                 $existingMedia = $setting->getMedia(Setting::DUAL_SCREEN);
                 $imageUrls = [];
                 $incomingUrls = [];
                 foreach (['image1', 'image2', 'image3', 'image4', 'image5'] as $field) {
-                    if (!empty($input[$field])) {
-                        if ($input[$field] instanceof \Illuminate\Http\UploadedFile) {
+                    if (! empty($input[$field])) {
+                        if ($input[$field] instanceof UploadedFile) {
                             $media = app(\App\Services\Media\ImageProcessingService::class)->attachToMediaCollection(
                                 $setting,
                                 $input[$field],
@@ -319,21 +480,19 @@ class SettingRepository extends BaseRepository
                             $url = $media->getFullUrl();
                             $imageUrls[] = $url;
                             $incomingUrls[] = $url;
-                        } elseif (filter_var($input[$field], FILTER_VALIDATE_URL)) {
+                        } elseif (is_string($input[$field]) && filter_var($input[$field], FILTER_VALIDATE_URL)) {
                             $imageUrls[] = $input[$field];
                             $incomingUrls[] = $input[$field];
                         }
                     }
                 }
                 foreach ($existingMedia as $media) {
-                    if (!in_array($media->getFullUrl(), $incomingUrls)) {
+                    if (! in_array($media->getFullUrl(), $incomingUrls, true)) {
                         $media->delete();
                     }
                 }
                 $input['dual_screen_images'] = json_encode($imageUrls);
             } else {
-                /** @var Setting $setting */
-                $setting = Setting::firstOrCreate(['key' => 'dual_screen_images']);
                 $setting->clearMediaCollection(Setting::DUAL_SCREEN);
                 $input['dual_screen_images'] = json_encode([]);
             }
@@ -344,12 +503,15 @@ class SettingRepository extends BaseRepository
             ]);
 
             foreach ($settingInputArray as $key => $value) {
-                $setting = Setting::where('key', '=', $key)->first();
-                if ($setting) {
-                    $setting->update(['value' => $value]);
+                $row = Setting::withoutGlobalScopes()
+                    ->where('key', '=', $key)
+                    ->where('tenant_id', '=', $activeTenantId)
+                    ->first();
+                if ($row) {
+                    $row->update(['value' => $value]);
                 } else {
                     Setting::create([
-                        'tenant_id' => Auth::user()->tenant_id,
+                        'tenant_id' => $activeTenantId,
                         'key' => $key,
                         'value' => $value,
                     ]);
@@ -357,7 +519,10 @@ class SettingRepository extends BaseRepository
             }
             DB::commit();
 
-            return $input;
+            return $settingInputArray;
+        } catch (HttpExceptionInterface $exception) {
+            DB::rollBack();
+            throw $exception;
         } catch (Exception $exception) {
             DB::rollBack();
             throw new UnprocessableEntityHttpException($exception->getMessage());

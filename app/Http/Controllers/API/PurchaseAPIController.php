@@ -33,6 +33,28 @@ use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
  */
 class PurchaseAPIController extends AppBaseController
 {
+    private const MUTABLE_PURCHASE_INPUT_FIELDS = [
+        'supplier_id',
+        'warehouse_id',
+        'date',
+        'tax_rate',
+        'tax_amount',
+        'discount',
+        'shipping',
+        'grand_total',
+        'received_amount',
+        'paid_amount',
+        'partial_amount',
+        'payment_type',
+        'payment_status',
+        'notes',
+        'note',
+        'status',
+        'purchase_items',
+        'payment_date',
+        'payment_reference',
+    ];
+
     /** @var PurchaseRepository */
     private $purchaseRepository;
 
@@ -103,7 +125,7 @@ class PurchaseAPIController extends AppBaseController
 
     public function store(CreatePurchaseRequest $request): PurchaseResource|\Illuminate\Http\JsonResponse
     {
-        $input = $request->all();
+        $input = $request->only(self::MUTABLE_PURCHASE_INPUT_FIELDS);
         $idempotencyService = app(\App\Services\SaleIdempotencyService::class);
         $idempotencyKey = $idempotencyService->normalizeKey($request->header('Idempotency-Key'));
         $actor = \Illuminate\Support\Facades\Auth::user();
@@ -178,7 +200,7 @@ class PurchaseAPIController extends AppBaseController
 
     public function update(UpdatePurchaseRequest $request, $id): PurchaseResource
     {
-        $input = $request->all();
+        $input = $request->only(self::MUTABLE_PURCHASE_INPUT_FIELDS);
         $purchase = $this->purchaseRepository->updatePurchase($input, $id);
 
         return new PurchaseResource($purchase);
@@ -211,7 +233,12 @@ class PurchaseAPIController extends AppBaseController
         }
 
         $companyLogo = encodeStoreLogoDataUrl();
-        $purchasePaymentTypeName = $purchase->payment_type ? PaymentMethod::where('id', $purchase->payment_type)->first()->name : "";
+        $purchasePaymentTypeName = $purchase->payment_type
+            ? (string) (PaymentMethod::withoutGlobalScope('tenant')
+                ->where('tenant_id', $purchase->tenant_id)
+                ->whereKey((int) $purchase->payment_type)
+                ->value('name') ?? '')
+            : '';
         $purchase->payment_type_name = $purchasePaymentTypeName;
         $pdfViewPath = getLoginUserLanguage() == 'ar' ? 'pdf.ar.purchase-pdf' : 'pdf.purchase-pdf';
         

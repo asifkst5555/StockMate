@@ -16,6 +16,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * Class SettingAPIController
@@ -96,15 +97,193 @@ class SettingAPIController extends AppBaseController
         );
     }
 
-    public function update(Request $request): JsonResponse
+    private function booleanLikeRule(): \Closure
     {
-        if ($request->hasFile('store_logo')) {
-            $request->validate([
-                'store_logo' => 'file|image|mimes:jpg,jpeg,png,webp|mimetypes:image/jpeg,image/png,image/webp|dimensions:min_width=1,min_height=1|max:2048',
-            ]);
+        return static function (string $attribute, mixed $value, \Closure $fail): void {
+            if ($value === null || $value === '') {
+                return;
+            }
+            if (is_bool($value) || in_array($value, [0, 1, '0', '1', 'true', 'false', 'TRUE', 'FALSE'], true)) {
+                return;
+            }
+            $fail("The {$attribute} field must be true or false.");
+        };
+    }
+
+    private function parseStrictPositiveInt(mixed $value): ?int
+    {
+        if (is_bool($value)) {
+            return null;
+        }
+        if (is_int($value)) {
+            return $value > 0 ? $value : null;
+        }
+        if (is_string($value) && preg_match('/^\d+$/', $value) === 1) {
+            $parsed = (int) $value;
+
+            return $parsed > 0 ? $parsed : null;
         }
 
-        $input = $request->all();
+        return null;
+    }
+
+    public function update(Request $request): JsonResponse
+    {
+        $activeTenantId = (string) (getActiveStore()?->tenant_id ?? Auth::user()?->tenant_id ?? '');
+        $booleanLikeRule = $this->booleanLikeRule();
+
+        $rules = [
+            'store_email' => ['nullable', 'email', 'max:191'],
+            'store_phone' => ['nullable', 'string', 'max:50'],
+            'store_postcode' => ['nullable', 'string', 'max:30'],
+            'store_address' => ['nullable', 'string', 'max:500'],
+            'country' => ['nullable', 'string', 'max:100'],
+            'state' => ['nullable', 'string', 'max:100'],
+            'city' => ['nullable', 'string', 'max:100'],
+            'is_currency_right' => ['nullable', $booleanLikeRule],
+            'show_logo_in_receipt' => ['nullable', $booleanLikeRule],
+            'date_format' => ['nullable', 'string', 'max:50'],
+            'stripe_key' => ['nullable', 'string', 'max:255'],
+            'stripe_secret' => ['nullable', 'string', 'max:255'],
+            'sms_gateway' => ['nullable', 'string', 'max:50'],
+            'twillo_sid' => ['nullable', 'string', 'max:255'],
+            'twillo_token' => ['nullable', 'string', 'max:255'],
+            'twillo_from' => ['nullable', 'string', 'max:50'],
+            'smtp_host' => ['nullable', 'string', 'max:255'],
+            'smtp_port' => ['nullable', 'integer', 'min:1', 'max:65535'],
+            'smtp_username' => ['nullable', 'string', 'max:255'],
+            'smtp_password' => ['nullable', 'string', 'max:255'],
+            'smtp_Encryption' => ['nullable', 'string', 'max:20'],
+            'purchase_code' => ['nullable', 'string', 'max:30'],
+            'purchase_return_code' => ['nullable', 'string', 'max:30'],
+            'sale_code' => ['nullable', 'string', 'max:30'],
+            'sale_return_code' => ['nullable', 'string', 'max:30'],
+            'expense_code' => ['nullable', 'string', 'max:30'],
+            'currency' => [
+                'bail',
+                'nullable',
+                'integer',
+                function (string $attribute, mixed $value, \Closure $fail): void {
+                    if ($value === null || $value === '') {
+                        return;
+                    }
+                    $currencyId = $this->parseStrictPositiveInt($value);
+                    if ($currencyId === null) {
+                        $fail("The selected {$attribute} is invalid.");
+
+                        return;
+                    }
+                    if (Schema::hasTable('currencies') && ! Currency::whereKey($currencyId)->exists()) {
+                        $fail("The selected {$attribute} is invalid.");
+                    }
+                },
+            ],
+            'default_customer' => [
+                'bail',
+                'nullable',
+                'integer',
+                function (string $attribute, mixed $value, \Closure $fail) use ($activeTenantId): void {
+                    if ($value === null || $value === '') {
+                        return;
+                    }
+                    $customerId = $this->parseStrictPositiveInt($value);
+                    if ($customerId === null || $activeTenantId === '') {
+                        $fail("The selected {$attribute} is invalid.");
+
+                        return;
+                    }
+                    if (Schema::hasTable('customers')) {
+                        $query = Customer::withoutGlobalScopes()
+                            ->where('tenant_id', $activeTenantId)
+                            ->whereKey($customerId);
+                        if (Schema::hasColumn('customers', 'is_active')) {
+                            $query->where('is_active', true);
+                        }
+                        if (! $query->exists()) {
+                            $fail("The selected {$attribute} is invalid.");
+                        }
+                    }
+                },
+            ],
+            'default_warehouse' => [
+                'bail',
+                'nullable',
+                'integer',
+                function (string $attribute, mixed $value, \Closure $fail) use ($activeTenantId): void {
+                    if ($value === null || $value === '') {
+                        return;
+                    }
+                    $warehouseId = $this->parseStrictPositiveInt($value);
+                    if ($warehouseId === null || $activeTenantId === '') {
+                        $fail("The selected {$attribute} is invalid.");
+
+                        return;
+                    }
+                    if (Schema::hasTable('warehouses')) {
+                        $query = Warehouse::withoutGlobalScopes()
+                            ->where('tenant_id', $activeTenantId)
+                            ->whereKey($warehouseId);
+                        if (Schema::hasColumn('warehouses', 'status')) {
+                            $query->where('status', true);
+                        }
+                        if (! $query->exists()) {
+                            $fail("The selected {$attribute} is invalid.");
+                        }
+                    }
+                },
+            ],
+        ];
+
+        if ($request->hasFile('store_logo')) {
+            $rules['store_logo'] = 'file|image|mimes:jpg,jpeg,png,webp|mimetypes:image/jpeg,image/png,image/webp|dimensions:min_width=1,min_height=1|max:2048';
+        } elseif ($request->exists('store_logo')) {
+            $rules['store_logo'] = [
+                'nullable',
+                static function (string $attribute, mixed $value, \Closure $fail): void {
+                    if ($value !== null && $value !== '') {
+                        $fail('The store logo must be an image file.');
+                    }
+                },
+            ];
+        }
+
+        $request->validate($rules);
+
+        $input = $request->only([
+            'store_logo',
+            'store_email',
+            'store_phone',
+            'store_postcode',
+            'store_address',
+            'currency',
+            'country',
+            'state',
+            'city',
+            'is_currency_right',
+            'default_customer',
+            'default_warehouse',
+            'date_format',
+            'stripe_key',
+            'stripe_secret',
+            'sms_gateway',
+            'twillo_sid',
+            'twillo_token',
+            'twillo_from',
+            'smtp_host',
+            'smtp_port',
+            'smtp_username',
+            'smtp_password',
+            'smtp_Encryption',
+            'purchase_code',
+            'purchase_return_code',
+            'sale_code',
+            'sale_return_code',
+            'expense_code',
+            'show_logo_in_receipt',
+        ]);
+        if ($request->hasFile('store_logo')) {
+            $input['store_logo'] = $request->file('store_logo');
+        }
         $settings = $this->settingRepository->updateSettings($input);
 
         // V-05: Never echo submitted secret values back in HTTP responses
@@ -246,7 +425,37 @@ class SettingAPIController extends AppBaseController
 
     public function updateReceiptSetting(Request $request)
     {
-        $settings = $this->settingRepository->updateReceiptSetting($request->all());
+        $booleanLikeRule = $this->booleanLikeRule();
+        $request->validate([
+            'show_note' => ['nullable', $booleanLikeRule],
+            'show_phone' => ['nullable', $booleanLikeRule],
+            'show_customer' => ['nullable', $booleanLikeRule],
+            'show_address' => ['nullable', $booleanLikeRule],
+            'show_email' => ['nullable', $booleanLikeRule],
+            'show_warehouse' => ['nullable', $booleanLikeRule],
+            'show_tax_discount_shipping' => ['nullable', $booleanLikeRule],
+            'show_logo_in_receipt' => ['nullable', $booleanLikeRule],
+            'show_barcode_in_receipt' => ['nullable', $booleanLikeRule],
+            'show_product_code' => ['nullable', $booleanLikeRule],
+            'show_tax' => ['nullable', $booleanLikeRule],
+            'notes' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $input = $request->only([
+            'show_note',
+            'show_phone',
+            'show_customer',
+            'show_address',
+            'show_email',
+            'show_warehouse',
+            'show_tax_discount_shipping',
+            'show_logo_in_receipt',
+            'show_barcode_in_receipt',
+            'notes',
+            'show_product_code',
+            'show_tax',
+        ]);
+        $settings = $this->settingRepository->updateReceiptSetting($input);
 
         return $this->sendResponse(
             new SettingResource(['type' => 'settings', 'attributes' => $settings]),
@@ -306,17 +515,12 @@ class SettingAPIController extends AppBaseController
 
     public function updatePosSettings(Request $request): JsonResponse
     {
-        $booleanLikeRule = function (string $attribute, mixed $value, \Closure $fail): void {
-            if ($value === null || $value === '') {
-                return;
-            }
-            if (is_bool($value) || in_array($value, [0, 1, '0', '1', 'true', 'false', 'TRUE', 'FALSE'], true)) {
-                return;
-            }
-            $fail("The {$attribute} field must be true or false.");
-        };
+        $activeTenantId = (string) (getActiveStore()?->tenant_id ?? Auth::user()?->tenant_id ?? '');
+        $booleanLikeRule = $this->booleanLikeRule();
 
         $rules = [
+            'enable_pos_click_audio' => ['nullable', $booleanLikeRule],
+            'show_pos_stock_product' => ['nullable', $booleanLikeRule],
             'pos_grid_columns' => ['nullable', 'integer', 'in:2,3,4,5,6'],
             'pos_show_product_image' => ['nullable', $booleanLikeRule],
             'pos_show_product_name' => ['nullable', $booleanLikeRule],
@@ -328,7 +532,28 @@ class SettingAPIController extends AppBaseController
             'pos_show_brand_filter' => ['nullable', $booleanLikeRule],
             'pos_use_default_warehouse' => ['nullable', $booleanLikeRule],
             'pos_warehouses' => ['nullable', 'array'],
-            'pos_warehouses.*.id' => ['required_with:pos_warehouses', 'integer', new \App\Rules\TenantExists('warehouses')],
+            'pos_warehouses.*.id' => [
+                'bail',
+                'required_with:pos_warehouses',
+                'integer',
+                function (string $attribute, mixed $value, \Closure $fail) use ($activeTenantId): void {
+                    $warehouseId = $this->parseStrictPositiveInt($value);
+                    if ($warehouseId === null || $activeTenantId === '') {
+                        $fail("The selected {$attribute} is invalid.");
+
+                        return;
+                    }
+                    $query = Warehouse::withoutGlobalScopes()
+                        ->where('tenant_id', $activeTenantId)
+                        ->whereKey($warehouseId);
+                    if (Schema::hasColumn('warehouses', 'status')) {
+                        $query->where('status', true);
+                    }
+                    if (! $query->exists()) {
+                        $fail("The selected {$attribute} is invalid.");
+                    }
+                },
+            ],
             'pos_warehouses.*.pos_enabled' => ['required_with:pos_warehouses', 'boolean'],
         ];
         if ($request->hasFile('click_audio')) {
@@ -336,7 +561,25 @@ class SettingAPIController extends AppBaseController
         }
         $request->validate($rules);
 
-        $input = $request->all();
+        $input = $request->only([
+            'enable_pos_click_audio',
+            'click_audio',
+            'show_pos_stock_product',
+            'pos_grid_columns',
+            'pos_warehouses',
+            'pos_show_product_image',
+            'pos_show_product_name',
+            'pos_show_product_price',
+            'pos_show_stock_badge',
+            'pos_show_sku',
+            'pos_show_brand',
+            'pos_show_category_filter',
+            'pos_show_brand_filter',
+            'pos_use_default_warehouse',
+        ]);
+        if ($request->hasFile('click_audio')) {
+            $input['click_audio'] = $request->file('click_audio');
+        }
         $this->settingRepository->updatePosSettings($input);
         return $this->sendSuccess(__('messages.success.pos_settings_updated'));
     }
@@ -384,17 +627,31 @@ class SettingAPIController extends AppBaseController
 
     public function updateDualScreenSettings(Request $request): JsonResponse
     {
-        $fileRules = [];
+        $rules = [
+            'dual_screen_header_text' => ['nullable', 'string', 'max:255'],
+        ];
         foreach (['image1', 'image2', 'image3', 'image4', 'image5'] as $field) {
             if ($request->hasFile($field)) {
-                $fileRules[$field] = 'file|image|mimes:jpg,jpeg,png,webp|mimetypes:image/jpeg,image/png,image/webp|dimensions:min_width=1,min_height=1|max:2048';
+                $rules[$field] = 'file|image|mimes:jpg,jpeg,png,webp|mimetypes:image/jpeg,image/png,image/webp|dimensions:min_width=1,min_height=1|max:2048';
+            } elseif ($request->exists($field)) {
+                $rules[$field] = ['nullable', 'url', 'max:1000'];
             }
         }
-        if (! empty($fileRules)) {
-            $request->validate($fileRules);
-        }
+        $request->validate($rules);
 
-        $input = $request->all();
+        $input = $request->only([
+            'dual_screen_header_text',
+            'image1',
+            'image2',
+            'image3',
+            'image4',
+            'image5',
+        ]);
+        foreach (['image1', 'image2', 'image3', 'image4', 'image5'] as $field) {
+            if ($request->hasFile($field)) {
+                $input[$field] = $request->file($field);
+            }
+        }
         $this->settingRepository->updateDualScreenSettings($input);
         return $this->sendSuccess(__('messages.success.dual_screen_settings_updated'));
     }

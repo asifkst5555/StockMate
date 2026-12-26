@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Models\Role;
 use App\Services\DynamicForm\DynamicFormValidationService;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Auth;
@@ -16,7 +17,15 @@ class CreateWarehouseRequest extends FormRequest
      */
     public function authorize(): bool
     {
-        return true;
+        $actor = $this->user() ?? Auth::user();
+        if (! $actor) {
+            return false;
+        }
+        if ($actor->hasRole(Role::SUPER_ADMIN)) {
+            return true;
+        }
+
+        return ! empty(getActiveStore()?->tenant_id ?? $actor->tenant_id);
     }
 
     /**
@@ -47,10 +56,24 @@ class CreateWarehouseRequest extends FormRequest
         /** @var DynamicFormValidationService $validationService */
         $validationService = app(DynamicFormValidationService::class);
         $storeId = $this->input('store_id') ? (int) $this->input('store_id') : null;
-        $tenantId = Auth::user()?->tenant_id;
+        $tenantId = getActiveStore()?->tenant_id ?? Auth::user()?->tenant_id;
 
         $rules = $validationService->getRules('warehouse', $storeId, ['tenant_id' => $tenantId]);
-        $rules['store_id'] = 'nullable|integer|exists:stores,id';
+        $rules['store_id'] = [
+            'nullable',
+            'integer',
+            new \App\Rules\TenantExists('stores'),
+            function ($attribute, $value, $fail): void {
+                $storeId = filter_var($value, FILTER_VALIDATE_INT);
+                if (
+                    $storeId !== false
+                    && $storeId > 0
+                    && ! DynamicFormValidationService::userCanAccessStore(Auth::user(), $storeId)
+                ) {
+                    $fail('The selected store is not accessible.');
+                }
+            },
+        ];
         $rules['status'] = ['sometimes', 'boolean'];
         $rules['pos_enabled'] = ['sometimes', 'boolean'];
 

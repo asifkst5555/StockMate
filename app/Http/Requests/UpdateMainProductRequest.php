@@ -2,7 +2,9 @@
 
 namespace App\Http\Requests;
 
+use App\Models\MainProduct;
 use App\Models\Product;
+use App\Models\Role;
 use App\Services\DynamicForm\DynamicFormValidationService;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Auth;
@@ -15,6 +17,31 @@ class UpdateMainProductRequest extends FormRequest
      */
     public function authorize(): bool
     {
+        $actor = $this->user() ?? Auth::user();
+        if (! $actor) {
+            return false;
+        }
+        if ($actor->hasRole(Role::SUPER_ADMIN)) {
+            return true;
+        }
+
+        $tenantId = getActiveStore()?->tenant_id ?? $actor->tenant_id;
+        if (empty($tenantId)) {
+            return false;
+        }
+
+        $mainProductId = $this->route('product') ?? $this->route('main_product');
+        if (is_object($mainProductId)) {
+            $mainProductId = $mainProductId->id;
+        }
+
+        if ($mainProductId) {
+            $recordTenantId = MainProduct::withoutGlobalScope('tenant')->whereKey($mainProductId)->value('tenant_id');
+            if ($recordTenantId !== null && (string) $recordTenantId !== (string) $tenantId) {
+                return false;
+            }
+        }
+
         return true;
     }
 
@@ -39,22 +66,30 @@ class UpdateMainProductRequest extends FormRequest
      */
     public function rules(): array
     {
-        $tenantId = Auth::user()?->tenant_id ?: request()->get('tenant_id');
+        $actor = $this->user() ?? Auth::user();
+        $tenantId = getActiveStore()?->tenant_id ?? $actor?->tenant_id;
         $mainProductId = $this->route('product') ?? $this->route('main_product');
         if (is_object($mainProductId)) {
             $mainProductId = $mainProductId->id;
         }
+        if (empty($tenantId) && $mainProductId && $actor && $actor->hasRole(Role::SUPER_ADMIN)) {
+            $tenantId = MainProduct::withoutGlobalScope('tenant')->whereKey($mainProductId)->value('tenant_id');
+        }
 
         $ignoreProductIds = [];
         if ($mainProductId) {
-            $ignoreProductIds = Product::where('main_product_id', $mainProductId)->pluck('id')->all();
+            $ignoreProductIds = Product::withoutGlobalScope('tenant')
+                ->where('main_product_id', $mainProductId)
+                ->when($tenantId, fn ($q) => $q->where('tenant_id', $tenantId))
+                ->pluck('id')
+                ->all();
         }
 
         $productCodeRule = Rule::unique('products', 'product_code');
         if ($tenantId) {
             $productCodeRule->where(fn ($q) => $q->where('tenant_id', $tenantId));
         } else {
-            $productCodeRule->whereNull('tenant_id');
+            $productCodeRule->whereRaw('1 = 0');
         }
         if (! empty($ignoreProductIds)) {
             $productCodeRule->whereNotIn('id', $ignoreProductIds);

@@ -5,6 +5,7 @@ namespace App\Repositories;
 use App\Models\Expense;
 use Exception;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
@@ -54,9 +55,18 @@ class ExpenseRepository extends BaseRepository
     {
         try {
             DB::beginTransaction();
-            $expense = $this->create($input);
-            $input['reference_code'] = getSettingValue('expense_code').'_11'.$expense->id;
-            $expense->update($input);
+            $safeInput = Arr::only((array) $input, [
+                'date',
+                'warehouse_id',
+                'expense_category_id',
+                'amount',
+                'details',
+                'title',
+                'user_id',
+            ]);
+            $expense = $this->create($safeInput);
+            $referenceCode = getSettingValue('expense_code') . '_11' . $expense->id;
+            $expense->update(['reference_code' => $referenceCode]);
             DB::commit();
 
             return $expense;

@@ -9,6 +9,7 @@ use App\Http\Resources\SaleReturnCollection;
 use App\Http\Resources\SaleReturnResource;
 use App\Models\Customer;
 use App\Models\ManageStock;
+use App\Models\PaymentMethod;
 use App\Models\Sale;
 use App\Models\SaleReturn;
 use App\Models\Setting;
@@ -94,9 +95,29 @@ class SaleReturnAPIController extends AppBaseController
         return new SaleReturnCollection($salesReturn);
     }
 
+    private const MUTABLE_SALE_RETURN_INPUT_FIELDS = [
+        'customer_id',
+        'warehouse_id',
+        'date',
+        'tax_rate',
+        'tax_amount',
+        'discount',
+        'shipping',
+        'grand_total',
+        'received_amount',
+        'paid_amount',
+        'payment_type',
+        'payment_status',
+        'note',
+        'notes',
+        'status',
+        'sale_id',
+        'sale_return_items',
+    ];
+
     public function store(CreateSaleReturnRequest $request): SaleReturnResource
     {
-        $input = $request->all();
+        $input = $request->only(self::MUTABLE_SALE_RETURN_INPUT_FIELDS);
         if (! empty($input['warehouse_id'])) {
             \App\Services\Reporting\SalesReportQueryService::assertWarehouseStoreAccess(
                 Auth::user(),
@@ -165,7 +186,7 @@ class SaleReturnAPIController extends AppBaseController
             Auth::user(),
             (int) $existing->warehouse_id
         );
-        $input = $request->all();
+        $input = $request->only(self::MUTABLE_SALE_RETURN_INPUT_FIELDS);
         if (! empty($input['warehouse_id'])) {
             \App\Services\Reporting\SalesReportQueryService::assertWarehouseStoreAccess(
                 Auth::user(),
@@ -277,14 +298,60 @@ class SaleReturnAPIController extends AppBaseController
         try {
             DB::beginTransaction();
             $saleReturn = SaleReturn::whereKey($id)->lockForUpdate()->firstOrFail();
+
+            $actor = Auth::user();
+            $activeTenantId = (string) (getActiveStore()?->tenant_id ?? $actor?->tenant_id ?? '');
+            $returnTenantId = (string) ($saleReturn->tenant_id ?? '');
+            if ($returnTenantId === '' || ($activeTenantId !== '' && $returnTenantId !== $activeTenantId)) {
+                throw new \Illuminate\Database\Eloquent\ModelNotFoundException();
+            }
             \App\Services\Reporting\SalesReportQueryService::assertWarehouseStoreAccess(
-                Auth::user(),
+                $actor,
                 (int) $saleReturn->warehouse_id
             );
-            $saleReturn->update([
+            $tenantId = $returnTenantId;
+
+            $grandTotal = (float) ($saleReturn->grand_total ?? 0);
+            $previousPaid = (float) ($saleReturn->paid_amount ?? 0);
+
+            if ((int) $saleReturn->payment_status === SaleReturn::PAID && round($previousPaid, 6) >= round($grandTotal, 6)) {
+                DB::commit();
+
+                return $this->sendSuccess('Mark as paid successfully');
+            }
+
+            $refundMethodId = (\Illuminate\Support\Facades\Schema::hasColumn('sales_return', 'refund_payment_method_id')
+                && $saleReturn->refund_payment_method_id !== null
+                && $saleReturn->refund_payment_method_id !== '')
+                ? $saleReturn->refund_payment_method_id
+                : $saleReturn->payment_type;
+            $methodModel = null;
+            if ($refundMethodId !== null && $refundMethodId !== '') {
+                $methodModel = PaymentMethod::withoutGlobalScope('tenant')
+                    ->where('tenant_id', $tenantId)
+                    ->whereKey((int) $refundMethodId)
+                    ->first();
+                if (! $methodModel) {
+                    throw new UnprocessableEntityHttpException('Selected refund payment method is invalid for this store.');
+                }
+            }
+
+            $updates = [
                 'payment_status' => SaleReturn::PAID,
-                'paid_amount' => (float) ($saleReturn->grand_total ?? 0),
-            ]);
+                'paid_amount' => $grandTotal,
+            ];
+            if (
+                ! empty($saleReturn->payment_type)
+                && empty($saleReturn->refund_payment_method_id)
+                && $methodModel
+                && \Illuminate\Support\Facades\Schema::hasColumn('sales_return', 'refund_payment_method_id')
+            ) {
+                $updates['refund_payment_method_id'] = $methodModel->id;
+            }
+            if ($methodModel && ($saleReturn->payment_type === null || $saleReturn->payment_type === '')) {
+                $updates['payment_type'] = $methodModel->id;
+            }
+            $saleReturn->update($updates);
 
             DB::commit();
 

@@ -145,6 +145,39 @@
     flex-shrink: 0;
 }
 
+.sm-reports-secondary-nav {
+    gap: 0.5rem;
+    padding: 0.45rem 0.75rem;
+}
+
+.sm-reports-secondary-nav .sm-secondary-nav-left {
+    gap: 0.45rem;
+}
+
+.sm-reports-secondary-nav .sm-secondary-nav-badge {
+    padding: 0.35rem 0.55rem;
+    font-size: 0.8125rem;
+    gap: 0.35rem;
+}
+
+.sm-reports-secondary-nav .sm-secondary-nav-center {
+    gap: 0.3rem;
+}
+
+.sm-reports-secondary-nav .sm-secondary-nav-link {
+    padding: 0.36rem 0.55rem;
+    font-size: 0.8rem;
+    gap: 0.35rem;
+}
+
+.sm-reports-secondary-nav .sm-secondary-nav-link-icon {
+    font-size: 0.85rem;
+}
+
+.sm-reports-secondary-nav .sm-secondary-nav-right {
+    gap: 0.45rem;
+}
+
 .sm-secondary-date-btn {
     display: inline-flex;
     align-items: center;

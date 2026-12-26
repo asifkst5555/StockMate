@@ -17,6 +17,9 @@ import ProductDetailsModel from "../shared/ProductDetailsModel";
 import CartItemMainCalculation from "./cart-product/CartItemMainCalculation";
 import PosHeader from "./header/PosHeader";
 import { posCashPaymentAction } from "../../store/action/pos/posCashPaymentAction";
+import { computeCashAndSplitAllocation, isCashPaymentDetail } from "../shared/cashPaymentAllocation";
+import { hasPermissionAccess } from "../../config/asideConfig";
+import { Permissions } from "../../constants";
 import PaymentButton from "./cart-product/PaymentButton";
 import CashPaymentModel from "./cart-product/paymentModel/CashPaymentModel";
 import PrintData from "./printModal/PrintData";
@@ -49,6 +52,19 @@ import { useNavigate } from "react-router";
 import PosCloseRegisterDetailsModel from "../../components/posRegister/PosCloseRegisterDetailsModel.js";
 import { addToast } from "../../store/action/toastAction";
 import PosRegisterModel from "../../components/posRegister/PosRegisterModel.js";
+import ShiftOpeningModal from "../../components/cashDrawer/ShiftOpeningModal";
+import CashInOutModal from "../../components/cashDrawer/CashInOutModal";
+import ShiftClosingModal from "../../components/cashDrawer/ShiftClosingModal";
+import {
+    parseCashDrawerSettings,
+    resolveCashDrawerPermissions,
+} from "../shared/cashDrawerSettings";
+import {
+    fetchCurrentPosShift,
+    fetchDenominations,
+    generateCashDrawerIdempotencyKey,
+    recordCashDrawerEvent,
+} from "../../store/action/cashDrawerAction";
 import { fetchTax } from "../../store/action/taxAction.js";
 import { setCartProduct } from "../../store/action/cartAction.js";
 import RecentSaleModal from "./recentSaleModal/RecentSaleModal.js";
@@ -139,6 +155,27 @@ const PosMainPage = (props) => {
     const navigate = useNavigate();
     const displayOptions = resolvePosDisplayOptions(settings);
 
+    // Phase B Cash Drawer & Shift Workflows
+    const drawerSettings = React.useMemo(
+        () => parseCashDrawerSettings(settings?.attributes),
+        [settings?.attributes]
+    );
+    const cdPerms = React.useMemo(
+        () => resolveCashDrawerPermissions(allConfigData),
+        [allConfigData]
+    );
+    const [currentShift, setCurrentShift] = useState(null);
+    const [drawerCurrency, setDrawerCurrency] = useState(null);
+    const [drawerDenominations, setDrawerDenominations] = useState([]);
+    const [tenderedDenomQuantities, setTenderedDenomQuantities] = useState({});
+    const [tenderedDenomPayload, setTenderedDenomPayload] = useState([]);
+    const [showCashInOutModal, setShowCashInOutModal] = useState(false);
+    const [showShiftClosingModal, setShowShiftClosingModal] = useState(false);
+    const [showManualOpenModal, setShowManualOpenModal] = useState(false);
+    const [manualOpenReason, setManualOpenReason] = useState("");
+    const [manualOpenSubmitting, setManualOpenSubmitting] = useState(false);
+    const [manualOpenError, setManualOpenError] = useState("");
+
     useEffect(() => {
         if (!displayOptions.showCategoryFilter && categoryId !== undefined) {
             setCategoryId(undefined);
@@ -226,12 +263,34 @@ const PosMainPage = (props) => {
         }
     }, [settings]);
 
+    const refreshCashDrawerContext = React.useCallback(async () => {
+        if (!drawerSettings.pos_cash_drawer_enabled) {
+            setCurrentShift(null);
+            return;
+        }
+        const [shiftRes, denomRes] = await Promise.all([
+            fetchCurrentPosShift(),
+            fetchDenominations({ active_only: true }),
+        ]);
+        if (shiftRes.ok) {
+            setCurrentShift(shiftRes.data?.shift || null);
+        }
+        if (denomRes.ok && denomRes.data) {
+            setDrawerCurrency(denomRes.data.currency || null);
+            setDrawerDenominations(denomRes.data.denominations || []);
+        }
+    }, [drawerSettings.pos_cash_drawer_enabled]);
+
     useEffect(() => {
         fetchSetting();
         fetchTodaySaleOverAllReport();
         fetchHoldLists();
         fetchPaymentMethods();
     }, []);
+
+    useEffect(() => {
+        refreshCashDrawerContext();
+    }, [refreshCashDrawerContext]);
 
     useEffect(() => {
         if(allConfigData){
@@ -252,6 +311,7 @@ const PosMainPage = (props) => {
         return {
             value: option?.id,
             label: option?.attributes?.name,
+            drawer_impact_type: option?.attributes?.drawer_impact_type,
         };
     });
 
@@ -291,37 +351,57 @@ const PosMainPage = (props) => {
             cashPaymentValue?.payment_status?.value == 3
         ) {
             const paymentErrors = [];
-            let totalAmount = 0;
             const isMultiplePayments = cashPaymentValue.payment_details?.length > 1;
-            const totalAmounts = cashPaymentValue.payment_details?.reduce((sum, item) => {
-                const amount = parseFloat(item.amount);
-                return !isNaN(amount) && amount > 0 ? sum + amount : sum;
-            }, 0) || 0;
+            const allocation = computeCashAndSplitAllocation(
+                cashPaymentValue.payment_details,
+                grandTotal
+            );
 
             if (!cashPaymentValue.payment_details || cashPaymentValue.payment_details.length === 0) {
                 errors["payment_details"] = "At least one payment method is required";
             } else {
-                cashPaymentValue.payment_details.forEach((item, index) => {
+                cashPaymentValue.payment_details.forEach((item, idx) => {
                     const entryError = {};
                     const amount = parseFloat(item.amount);
+                    const isCash = isCashPaymentDetail(item);
+                    const allocatedRow = allocation.paymentDetailsPayload[idx];
 
                     if (!item.amount || isNaN(item.amount) || amount <= 0) {
                         entryError.amount = getFormattedMessage('expense.input.amount.validate.label');
                     } else if (
                         isMultiplePayments &&
-                        totalAmounts > grandTotal
+                        allocation.nonCashExceedsTotal &&
+                        !isCash
                     ) {
                         entryError.amount = getFormattedMessage('pos.payment.amount.exceeds.total.error');
+                    } else if (
+                        isCash &&
+                        allocatedRow &&
+                        allocatedRow.tendered_amount > 0 &&
+                        allocatedRow.amount === 0
+                    ) {
+                        entryError.amount = 'Cash payment row is unnecessary because the invoice total is already covered.';
                     }
 
                     if (!item.payment_type || !item.payment_type.value) {
                         entryError.payment_type = getFormattedMessage('globally.payment.type.validate.label');
-                    } else {
-                        totalAmount += amount;
                     }
 
                     paymentErrors.push(entryError);
                 });
+
+                if (
+                    cashPaymentValue?.payment_status?.value == 1 &&
+                    Math.round((allocation.totalAppliedAmount || 0) * 100) < Math.round(Number(grandTotal || 0) * 100) &&
+                    paymentErrors.length > 0
+                ) {
+                    paymentErrors[0] = {
+                        ...(paymentErrors[0] || {}),
+                        amount:
+                            paymentErrors[0]?.amount ||
+                            'Total applied payment amount is less than the grand total for a PAID sale.',
+                    };
+                }
 
                 errors["payment_details"] = paymentErrors;
             }
@@ -521,6 +601,9 @@ const PosMainPage = (props) => {
 
     //payment slip model onchange
     const handleCashPayment = () => {
+        checkoutIdempotencyKeyRef.current = null;
+        setTenderedDenomQuantities({});
+        setTenderedDenomPayload([]);
         setCashPaymentValue({
             notes: "",
             payment_status: {
@@ -614,6 +697,27 @@ const PosMainPage = (props) => {
 
     //prepare data for print Model
     const preparePrintData = () => {
+        const payStatusVal = cashPaymentValue?.payment_status?.value;
+        const isUnpaid = payStatusVal === 2;
+        const allocation = !isUnpaid
+            ? computeCashAndSplitAllocation(cashPaymentValue.payment_details, grandTotal)
+            : null;
+        const paymentAllocations = allocation
+            ? allocation.paymentDetailsPayload
+                .filter((row) => Number(row.amount || 0) > 0 || Number(row.tendered_amount || 0) > 0)
+                .map((row) => ({
+                    payment_method_name: row.payment_type?.label || row.payment_type?.name || "Other",
+                    amount_applied: Number(row.amount || 0),
+                    cash_tendered: Number(row.tendered_amount || row.amount || 0),
+                    change_returned: Number(row.change_amount || 0),
+                }))
+            : [];
+        const methodSummary = paymentAllocations
+            .map((a) => a.payment_method_name)
+            .filter(Boolean)
+            .filter((v, idx, arr) => arr.indexOf(v) === idx)
+            .join(", ");
+
         const formValue = {
             products: updateProducts,
             discount: cartItemValue.discount ? cartItemValue.discount : 0,
@@ -627,7 +731,19 @@ const PosMainPage = (props) => {
             customer_name: selectedCustomerOption,
             settings: settings,
             note: cashPaymentValue.notes,
-            changeReturn,
+            changeReturn: allocation ? allocation.totalChangeAmount : changeReturn,
+            paid_amount: allocation ? allocation.totalAppliedAmount : 0,
+            tendered_amount: allocation ? allocation.totalTenderedAmount : 0,
+            received_amount: allocation ? allocation.totalTenderedAmount : 0,
+            payment_method_summary: methodSummary || null,
+            payment_allocations: paymentAllocations,
+            tendered_denominations:
+                drawerSettings.pos_cash_drawer_enabled &&
+                drawerSettings.pos_cd_denomination_tracking &&
+                Array.isArray(tenderedDenomPayload) &&
+                tenderedDenomPayload.length > 0
+                    ? tenderedDenomPayload
+                    : [],
             payment_status: cashPaymentValue.payment_status,
         };
         return formValue;
@@ -659,17 +775,23 @@ const PosMainPage = (props) => {
             status: 1,
             hold_ref_no: hold_ref_no,
             payment_status: cashPaymentValue?.payment_status?.value,
-            payment_details: (cashPaymentValue?.payment_status?.value == 1 || cashPaymentValue?.payment_status?.value == 3)
-                ? cashPaymentValue.payment_details?.length === 1 &&
-                    parseFloat(cashPaymentValue.payment_details[0]?.amount) > parseFloat(grandTotal)
-                    ? [
-                        {
-                            ...cashPaymentValue.payment_details[0],
-                            amount: grandTotal,
-                        },
-                    ]
-                    : cashPaymentValue.payment_details || []
-                : []
+            ...(() => {
+                if (cashPaymentValue?.payment_status?.value != 1 && cashPaymentValue?.payment_status?.value != 3) {
+                    return { payment_details: [] };
+                }
+                const allocation = computeCashAndSplitAllocation(cashPaymentValue.payment_details, grandTotal);
+                return {
+                    received_amount: allocation.totalTenderedAmount,
+                    tendered_amount: allocation.totalTenderedAmount,
+                    change_amount: allocation.totalChangeAmount,
+                    payment_details: allocation.paymentDetailsPayload,
+                    ...(drawerSettings.pos_cash_drawer_enabled &&
+                    drawerSettings.pos_cd_denomination_tracking &&
+                    tenderedDenomPayload.length > 0
+                        ? { tendered_denominations: tenderedDenomPayload }
+                        : {}),
+                };
+            })(),
         };
         return formValue;
     };
@@ -744,8 +866,11 @@ const PosMainPage = (props) => {
                                 payment_type: ''
                             }]
                         });
+                        setTenderedDenomQuantities({});
+                        setTenderedDenomPayload([]);
                         dispatch(fetchTax());
                         setCartProductIds("");
+                        refreshCashDrawerContext();
                     },
                 }
             );
@@ -867,8 +992,47 @@ const PosMainPage = (props) => {
     };
 
     const handleClickCloseRegister = () => {
+        if (
+            drawerSettings.pos_cash_drawer_enabled &&
+            drawerSettings.pos_cd_closing_cash_count &&
+            currentShift?.id
+        ) {
+            setShowShiftClosingModal(true);
+            return;
+        }
         dispatch(getAllRegisterDetailsAction());
         setShowCloseDetailsModal(true);
+    };
+
+    const handleManualOpenDrawerSubmit = async (e) => {
+        e.preventDefault();
+        if (manualOpenSubmitting) return;
+        const trimmed = manualOpenReason.trim();
+        if (trimmed.length < 3) {
+            setManualOpenError("Please enter a reason (at least 3 characters).");
+            return;
+        }
+        setManualOpenSubmitting(true);
+        setManualOpenError("");
+        const res = await recordCashDrawerEvent(
+            {
+                shift_id: currentShift?.id,
+                terminal_id: currentShift?.terminal_id,
+                trigger_type: "manual_open",
+                execution_mode: "manual",
+                status: "manual_recorded",
+                reason: trimmed,
+            },
+            generateCashDrawerIdempotencyKey("cdm_open")
+        );
+        setManualOpenSubmitting(false);
+        if (res.ok) {
+            setShowManualOpenModal(false);
+            setManualOpenReason("");
+            dispatch(addToast({ text: res.message || "Manual cash drawer open recorded." }));
+        } else {
+            setManualOpenError(res.message || "Unable to record manual drawer open.");
+        }
     };
 
     const handleCloseRegisterDetails = (data) => {
@@ -932,6 +1096,7 @@ const PosMainPage = (props) => {
                 dispatch(fetchAllBrands());
                 fetchHoldLists();
                 fetchPaymentMethods();
+                refreshCashDrawerContext();
                 dispatch({ type: productActionType.RESET_PRODUCT });
             }
         } finally {
@@ -995,6 +1160,17 @@ const PosMainPage = (props) => {
                         handleClickCloseRegister={handleClickCloseRegister}
                         goToRecentSales={onClickRecentSalesModal}
                         cartCount={updateProducts ? updateProducts.length : 0}
+                        drawerEnabled={drawerSettings.pos_cash_drawer_enabled}
+                        cashInOutEnabled={drawerSettings.pos_cd_cash_in_out}
+                        hasOpenShift={Boolean(currentShift?.id)}
+                        canCashInOut={cdPerms.canCashInOut}
+                        canManualOpenDrawer={cdPerms.canManualOpen}
+                        onOpenCashInOut={() => setShowCashInOutModal(true)}
+                        onRequestManualOpenDrawer={() => {
+                            setManualOpenError("");
+                            setManualOpenReason("");
+                            setShowManualOpenModal(true);
+                        }}
                     />
                 </div>
             </header>
@@ -1188,6 +1364,13 @@ const PosMainPage = (props) => {
                     handleAddPayment={handleAddPayment}
                     handleRemovePayment={handleRemovePayment}
                     isSubmitting={isSubmittingCheckout}
+                    drawerSettings={drawerSettings}
+                    denominations={drawerDenominations}
+                    tenderedDenominations={tenderedDenomQuantities}
+                    onTenderedDenominationsChange={(qtyMap, summary) => {
+                        setTenderedDenomQuantities(qtyMap);
+                        setTenderedDenomPayload(summary.payload);
+                    }}
                 />
             )}
             {lgShow && (
@@ -1237,6 +1420,77 @@ const PosMainPage = (props) => {
                 handleCloseRegisterDetails={handleCloseRegisterDetails}
                 setShowCloseDetailsModal={setShowCloseDetailsModal}
             />
+            <CashInOutModal
+                show={showCashInOutModal}
+                onHide={() => setShowCashInOutModal(false)}
+                shift={currentShift}
+                drawerSettings={drawerSettings}
+                currency={drawerCurrency}
+                denominations={drawerDenominations}
+                canRecordCashInOut={cdPerms.canCashInOut}
+                onCompleted={() => refreshCashDrawerContext()}
+            />
+            <ShiftClosingModal
+                show={showShiftClosingModal}
+                onHide={() => setShowShiftClosingModal(false)}
+                shift={currentShift}
+                drawerSettings={drawerSettings}
+                currency={drawerCurrency}
+                denominations={drawerDenominations}
+                allConfigData={allConfigData}
+                onClosed={() => {
+                    setCurrentShift(null);
+                    navigate("/");
+                }}
+            />
+            <Modal
+                show={showManualOpenModal}
+                onHide={() => setShowManualOpenModal(false)}
+                centered
+            >
+                <Modal.Header closeButton>
+                    <Modal.Title>Manual Cash Drawer Open</Modal.Title>
+                </Modal.Header>
+                <form onSubmit={handleManualOpenDrawerSubmit}>
+                    <Modal.Body>
+                        {manualOpenError && (
+                            <div className="alert alert-danger small mb-2">{manualOpenError}</div>
+                        )}
+                        <p className="small text-muted mb-2">
+                            Logs a manual drawer-open audit event for Shift #{currentShift?.id}.
+                        </p>
+                        <label className="form-label fw-semibold" htmlFor="manual-open-reason">
+                            Reason (Required)
+                        </label>
+                        <textarea
+                            id="manual-open-reason"
+                            className="form-control"
+                            rows={2}
+                            value={manualOpenReason}
+                            onChange={(e) => setManualOpenReason(e.target.value)}
+                            placeholder="e.g., Make change for customer"
+                            disabled={manualOpenSubmitting}
+                        />
+                    </Modal.Body>
+                    <Modal.Footer>
+                        <button
+                            type="button"
+                            className="btn btn-secondary"
+                            onClick={() => setShowManualOpenModal(false)}
+                            disabled={manualOpenSubmitting}
+                        >
+                            Cancel
+                        </button>
+                        <button
+                            type="submit"
+                            className="btn btn-primary"
+                            disabled={manualOpenSubmitting}
+                        >
+                            {manualOpenSubmitting ? "Recording..." : "Record Manual Open"}
+                        </button>
+                    </Modal.Footer>
+                </form>
+            </Modal>
             <Modal
                 show={showStoreSwitchModal}
                 onHide={() => {
@@ -1284,7 +1538,54 @@ const PosMainPage = (props) => {
                     </button>
                 </Modal.Footer>
             </Modal>
-            {allConfigData?.permissions?.length === 1 && <PosRegisterModel showPosRegisterModel={showPosRegisterModel} isCloseButton={false} onClickshowPosRegisterModel={() => setShowPosRegisterModel(false)} />}
+            {(() => {
+                const canUsePosRegister = hasPermissionAccess(
+                    [
+                        Permissions.VIEW_POS_SCREEN,
+                        Permissions.MANAGE_POS_SCREEN,
+                        Permissions.CREATE_SALE,
+                        Permissions.MANAGE_SALE,
+                    ],
+                    allConfigData?.permissions,
+                    allConfigData
+                );
+                const drawerEnabled =
+                    settings?.attributes?.pos_cash_drawer_enabled === "true" ||
+                    settings?.attributes?.pos_cash_drawer_enabled === true;
+                const enforceOpeningFloat =
+                    drawerEnabled &&
+                    settings?.attributes?.pos_cd_opening_cash_balance !== "false";
+
+                if (!(canUsePosRegister && Boolean(showPosRegisterModel))) {
+                    return null;
+                }
+
+                if (drawerEnabled) {
+                    return (
+                        <ShiftOpeningModal
+                            show={showPosRegisterModel}
+                            allowCloseButton={!enforceOpeningFloat}
+                            drawerSettings={drawerSettings}
+                            currency={drawerCurrency}
+                            denominations={drawerDenominations}
+                            canOpenShift={canUsePosRegister}
+                            onHide={() => setShowPosRegisterModel(false)}
+                            onOpened={(openedShift) => {
+                                setCurrentShift(openedShift);
+                                refreshCashDrawerContext();
+                            }}
+                        />
+                    );
+                }
+
+                return (
+                    <PosRegisterModel
+                        showPosRegisterModel={showPosRegisterModel}
+                        isCloseButton={!enforceOpeningFloat}
+                        onClickshowPosRegisterModel={() => setShowPosRegisterModel(false)}
+                    />
+                );
+            })()}
         </Container>
     );
 };

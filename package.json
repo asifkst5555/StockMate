@@ -3,6 +3,7 @@
     "scripts": {
         "dev": "npm run development",
         "development": "mix",
+        "test": "jest --config jest.config.js",
         "watch": "mix watch",
         "watch-poll": "mix watch -- --watch-options-poll=1000",
         "hot": "mix watch --hot",
@@ -10,6 +11,9 @@
         "production": "mix --production",
         "rtl": "webpack --config webpack-rtl.config.js",
         "build": "react-scripts --max_old_space_size=4096 build"
+    },
+    "engines": {
+        "node": "16.x"
     },
     "devDependencies": {
         "@testing-library/jest-dom": "^5.16.2",

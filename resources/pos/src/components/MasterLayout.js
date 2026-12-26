@@ -10,7 +10,11 @@ import ReportsSecondaryNav from "./navigation/ReportsSecondaryNav";
 import SettingsSecondaryNav from "./navigation/SettingsSecondaryNav";
 import { ROLES, Tokens, Permissions } from "../constants";
 import { getPermission } from "../shared/sharedMethod";
-import { adminMenu, hasPermissionAccess, prepareUserMenuRoutes } from "../config/asideConfig";
+import {
+    hasPermissionAccess,
+    prepareAdminMenuRoutes,
+    prepareUserMenuRoutes,
+} from "../config/asideConfig";
 import { environment } from "../config/environment";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faBars } from "@fortawesome/free-solid-svg-icons";
@@ -38,6 +42,7 @@ const MasterLayout = (props) => {
     const [isResponsiveMenu, setIsResponsiveMenu] = useState(false);
     const [isMenuCollapse, setIsMenuCollapse] = useState(false);
     const newRoutes = config && prepareUserMenuRoutes(config, allConfigData, loginUser);
+    const adminRoutes = prepareAdminMenuRoutes();
     const token = localStorage.getItem(Tokens.ADMIN);
 
     const isReportRoute =
@@ -63,19 +68,6 @@ const MasterLayout = (props) => {
         loginUser?.roles === ROLES.ADMIN ||
         getPermission(allConfigData?.permissions, Permissions.MANAGE_SETTING);
 
-    const isSettingsRoute =
-        loginUser.roles !== ROLES.SUPER_ADMIN &&
-        canManageSettings &&
-        (location.pathname === "/user/settings" ||
-            location.pathname.startsWith("/user/prefixes") ||
-            location.pathname.startsWith("/user/receipt-settings") ||
-            location.pathname.startsWith("/user/taxes") ||
-            location.pathname.startsWith("/user/pos-settings") ||
-            location.pathname.startsWith("/user/pos-display-order") ||
-            location.pathname.startsWith("/user/backup-restore") ||
-            location.pathname.startsWith("/user/dashboard-preferences") ||
-            location.pathname.startsWith("/user/dashboard-customization"));
-
     const hasLoadedConfig = Boolean(
         allConfigData &&
             typeof allConfigData === "object" &&
@@ -86,6 +78,22 @@ const MasterLayout = (props) => {
         loginUser?.roles === ROLES.ADMIN &&
         !allConfigData?.is_sub_user &&
         allConfigData?.is_account_owner !== false;
+
+    const isSettingsRoute =
+        loginUser.roles !== ROLES.SUPER_ADMIN &&
+        (canManageSettings || isAccountOwner) &&
+        (location.pathname === "/user/settings" ||
+            location.pathname.startsWith("/user/prefixes") ||
+            location.pathname.startsWith("/user/receipt-settings") ||
+            location.pathname.startsWith("/user/taxes") ||
+            location.pathname.startsWith("/user/pos-settings") ||
+            location.pathname.startsWith("/user/pos-display-order") ||
+            location.pathname.startsWith("/user/dual-screen-settings") ||
+            location.pathname.startsWith("/user/payment-methods") ||
+            location.pathname.startsWith("/user/backup-restore") ||
+            location.pathname.startsWith("/user/dashboard-preferences") ||
+            location.pathname.startsWith("/user/dashboard-customization") ||
+            location.pathname.startsWith("/user/form-field-settings"));
 
     useEffect(() => {
         if (!token) {
@@ -140,7 +148,7 @@ const MasterLayout = (props) => {
         >
             <AsideDefault
                 asideConfig={
-                    loginUser.roles === ROLES.SUPER_ADMIN ? adminMenu : newRoutes
+                    loginUser.roles === ROLES.SUPER_ADMIN ? adminRoutes : newRoutes
                 }
                 frontSetting={frontSetting}
                 isResponsiveMenu={isResponsiveMenu}
@@ -168,7 +176,7 @@ const MasterLayout = (props) => {
                             <AsideTopSubMenuItem
                                 asideConfig={
                                     loginUser.roles === ROLES.SUPER_ADMIN
-                                        ? adminMenu
+                                        ? adminRoutes
                                         : (newRoutes || [])
                                 }
                                 isMenuCollapse={isMenuCollapse}

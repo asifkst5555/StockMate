@@ -23,9 +23,16 @@ export const extractAuthorizedQuickJumpItems = (menuItems = [], intl) => {
     (menuItems || []).forEach((item) => {
         if (!item) return;
 
-        if (Array.isArray(item.newRoute) && item.newRoute.length > 0) {
+        const children =
+            Array.isArray(item.newRoute) && item.newRoute.length > 0
+                ? item.newRoute
+                : Array.isArray(item.subMenu) && item.subMenu.length > 0
+                  ? item.subMenu
+                  : null;
+
+        if (children) {
             const groupLabel = formatTitle(item.title);
-            item.newRoute.forEach((sub) => {
+            children.forEach((sub) => {
                 if (sub?.to && !seen.has(sub.to)) {
                     seen.add(sub.to);
                     results.push({

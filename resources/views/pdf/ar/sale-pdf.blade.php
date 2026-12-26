@@ -211,7 +211,54 @@
     </table>
 
     <!-- Summary -->
-    <table class="table" style="width:40%; margin-top: 20px; float: left;">
+    @php
+        $pdfPaid = (float) $sale->payments->sum('amount');
+        $pdfCashTendered = 0.0;
+        $pdfChangeReturned = 0.0;
+        $pdfMethodNames = [];
+        $pdfAllocations = [];
+        foreach ($sale->payments as $sp) {
+            if (($sp->lifecycle_state ?? 'posted') === 'reversed' || ($sp->entry_type ?? 'payment') === 'reversal') {
+                continue;
+            }
+            $isCash = $sp->relationLoaded('paymentMethod') && $sp->paymentMethod
+                ? $sp->paymentMethod->isCashMethod()
+                : ((int) $sp->payment_type === \App\Models\Sale::CASH);
+            $methodLabel = ($sp->relationLoaded('paymentMethod') && $sp->paymentMethod)
+                ? $sp->paymentMethod->name
+                : ($isCash ? __('messages.pdf.cash') : __('messages.pdf.other'));
+            $pdfMethodNames[] = $methodLabel;
+            $rowTendered = $isCash ? (float) ($sp->tendered_amount ?? $sp->received_amount ?? $sp->amount ?? 0) : null;
+            $rowChange = $isCash ? (float) ($sp->change_amount ?? 0) : 0.0;
+            if ($isCash) {
+                $pdfCashTendered += $rowTendered;
+                $pdfChangeReturned += $rowChange;
+            }
+            $pdfAllocations[] = [
+                'method' => $methodLabel,
+                'applied' => (float) ($sp->amount ?? 0),
+                'tendered' => $rowTendered,
+                'change' => $rowChange,
+                'is_cash' => $isCash,
+            ];
+        }
+        $pdfDue = max(0.0, (float) $sale->grand_total - $pdfPaid);
+        $pdfDenominations = [];
+        if (request()->boolean('include_denominations') && \Illuminate\Support\Facades\Schema::hasTable('cash_counts')) {
+            $spIds = $sale->payments->pluck('id')->all();
+            $pdfCounts = \App\Models\CashCount::with(['items.denomination', 'currency'])
+                ->where('context', \App\Models\CashCount::CONTEXT_CHECKOUT_TENDERED)
+                ->where(function ($q) use ($sale, $spIds) {
+                    $q->where(fn ($sub) => $sub->where('reference_type', 'sale')->where('reference_id', $sale->id));
+                    if (! empty($spIds)) {
+                        $q->orWhere(fn ($sub) => $sub->where('reference_type', 'sales_payment')->whereIn('reference_id', $spIds));
+                    }
+                })
+                ->get();
+            $pdfDenominations = \App\Services\CashDrawer\DenominationService::formatCashCountsForApi($pdfCounts, (string) (getCurrencyCode() ?? ''));
+        }
+    @endphp
+    <table class="table" style="width:45%; margin-top: 20px; float: left;">
         <tbody>
             <tr>
                 <td><strong>{{ __('messages.pdf.order_tax') }}</strong> :</td>
@@ -228,21 +275,102 @@
                 <td class="number-align icon-style">{{ currencyAlignment(number_format((float) $sale->shipping, 2)) }}
                 </td>
             </tr>
-            @if ($sale->payment_status == \App\Models\Sale::PAID || $sale->payment_status == \App\Models\Sale::PARTIAL_PAID)
-                <tr>
-                    <td><strong>{{ __('messages.pdf.paid_amount') }}</strong> :</td>
-                    <td class="number-align icon-style">
-                        {{ currencyAlignment(number_format((float) $sale->payments->sum('amount'), 2)) }}</td>
-                </tr>
-            @endif
             <tr>
                 <td><strong>{{ __('messages.pdf.total') }}</strong> :</td>
                 <td class="number-align icon-style">
                     <b>{{ currencyAlignment(number_format((float) $sale->grand_total, 2)) }}</b>
                 </td>
             </tr>
+            @if (!empty($pdfMethodNames))
+                <tr>
+                    <td><strong>{{ __('messages.pdf.payment_method') }}</strong> :</td>
+                    <td class="number-align">{{ implode('، ', array_values(array_unique($pdfMethodNames))) }}</td>
+                </tr>
+            @endif
+            @if ($sale->payment_status == \App\Models\Sale::PAID || $sale->payment_status == \App\Models\Sale::PARTIAL_PAID || $pdfPaid > 0)
+                <tr>
+                    <td><strong>{{ __('messages.pdf.paid_amount') }}</strong> :</td>
+                    <td class="number-align icon-style">
+                        {{ currencyAlignment(number_format($pdfPaid, 2)) }}</td>
+                </tr>
+            @endif
+            @if ($pdfCashTendered > 0)
+                <tr>
+                    <td><strong>{{ __('messages.pdf.cash_received') }}</strong> :</td>
+                    <td class="number-align icon-style">
+                        {{ currencyAlignment(number_format($pdfCashTendered, 2)) }}</td>
+                </tr>
+            @endif
+            @if ($pdfChangeReturned > 0)
+                <tr>
+                    <td><strong>{{ __('messages.pdf.change_returned') }}</strong> :</td>
+                    <td class="number-align icon-style">
+                        {{ currencyAlignment(number_format($pdfChangeReturned, 2)) }}</td>
+                </tr>
+            @endif
+            @if ($pdfDue > 0)
+                <tr>
+                    <td><strong>{{ __('messages.pdf.due_amount') }}</strong> :</td>
+                    <td class="number-align icon-style text-danger">
+                        {{ currencyAlignment(number_format($pdfDue, 2)) }}</td>
+                </tr>
+            @endif
         </tbody>
     </table>
+
+    <!-- Split Payment Breakdown -->
+    @if (count($pdfAllocations) > 1)
+        <div style="clear: both; margin-top: 20px;">
+            <table class="table" style="width: 100%;">
+                <thead>
+                    <tr>
+                        <th style="text-align: right;">{{ __('messages.pdf.payment_method') }}</th>
+                        <th class="number-align">{{ __('messages.pdf.amount_applied') }}</th>
+                        <th class="number-align">{{ __('messages.pdf.cash_received') }}</th>
+                        <th class="number-align">{{ __('messages.pdf.change_returned') }}</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach ($pdfAllocations as $alloc)
+                        <tr>
+                            <td style="text-align: right;">{{ $alloc['method'] }}</td>
+                            <td class="number-align icon-style">{{ currencyAlignment(number_format($alloc['applied'], 2)) }}</td>
+                            <td class="number-align icon-style">{{ $alloc['is_cash'] && $alloc['tendered'] !== null ? currencyAlignment(number_format($alloc['tendered'], 2)) : '—' }}</td>
+                            <td class="number-align icon-style">{{ $alloc['is_cash'] ? currencyAlignment(number_format($alloc['change'], 2)) : '—' }}</td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </div>
+    @endif
+
+    <!-- Optional Historical Denomination Breakdown -->
+    @if (!empty($pdfDenominations))
+        <div style="clear: both; margin-top: 15px;">
+            @foreach ($pdfDenominations as $denomCount)
+                @if (!empty($denomCount['items']))
+                    <table class="table" style="width: 100%;">
+                        <thead>
+                            <tr>
+                                <th style="text-align: right;">{{ __('messages.pdf.denomination') }}</th>
+                                <th class="number-align">{{ __('messages.pdf.quantity') }}</th>
+                                <th class="number-align">{{ __('messages.pdf.total') }}</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach ($denomCount['items'] as $dItem)
+                                <tr>
+                                    <td style="text-align: right;">{{ $dItem['display_label'] ?? $dItem['label'] }}</td>
+                                    <td class="number-align">{{ $dItem['quantity'] }}</td>
+                                    <td class="number-align icon-style">{{ currencyAlignment(number_format((float) $dItem['subtotal'], 2)) }}</td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                @endif
+            @endforeach
+        </div>
+    @endif
 
 
     <!-- Notes -->

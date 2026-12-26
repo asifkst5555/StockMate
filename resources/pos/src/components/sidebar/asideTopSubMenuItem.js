@@ -417,7 +417,14 @@ const AsideTopSubMenuItem = (props) => {
                              location.pathname.startsWith("/user/taxes") ||
                              location.pathname.startsWith("/user/pos-settings") ||
                              location.pathname.startsWith("/user/pos-display-order") ||
-                             location.pathname.startsWith("/user/backup-restore")) ? null : (
+                             location.pathname.startsWith("/user/dual-screen-settings") ||
+                             location.pathname.startsWith("/user/payment-methods") ||
+                             location.pathname.startsWith("/user/backup-restore") ||
+                             location.pathname.startsWith("/user/dashboard-preferences") ||
+                             location.pathname.startsWith("/user/dashboard-customization") ||
+                             location.pathname.startsWith("/user/form-field-settings") ||
+                             location.pathname.startsWith("/user/lifecycle-governance") ||
+                             location.pathname.startsWith("/admin/front-cms")) ? null : (
                             asideConfig &&
                             asideConfig.map((mainItems, index) => {
                                 return (

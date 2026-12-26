@@ -107,6 +107,8 @@ class RoleTemplateRegistry
                     'void_purchases', 'reverse_purchases',
                     'reverse_inventory_transactions', 'manage_stock_adjustments',
                     'reverse_expenses', 'approve_sensitive_operations', 'view_lifecycle_audit',
+                    'open_cash_drawer_manual', 'record_cash_drawer_in_out',
+                    'view_all_pos_shifts', 'approve_shift_reconciliation',
                 ],
             ],
             self::PRESET_MANAGER => [
@@ -145,6 +147,8 @@ class RoleTemplateRegistry
                     'void_purchases', 'reverse_purchases',
                     'reverse_inventory_transactions', 'manage_stock_adjustments',
                     'reverse_expenses', 'view_lifecycle_audit',
+                    'open_cash_drawer_manual', 'record_cash_drawer_in_out',
+                    'view_all_pos_shifts', 'approve_shift_reconciliation',
                 ],
             ],
             self::PRESET_POS_OPERATOR => [
@@ -165,6 +169,7 @@ class RoleTemplateRegistry
                     'create_customers', 'edit_customers', 'view_customers',
                     'create_sale', 'view_sale',
                     'create_sale_return', 'view_sale_return',
+                    'open_cash_drawer_manual',
                 ],
             ],
             self::PRESET_INVENTORY_STAFF => [
@@ -222,6 +227,7 @@ class RoleTemplateRegistry
                     'export_custom_reports',
                     'reverse_expenses',
                     'view_lifecycle_audit',
+                    'view_all_pos_shifts',
                 ],
             ],
         ];
@@ -288,6 +294,9 @@ class RoleTemplateRegistry
         if (
             str_contains($permissionName, 'sale')
             || str_contains($permissionName, 'pos_screen')
+            || str_contains($permissionName, 'cash_drawer')
+            || str_contains($permissionName, 'pos_shifts')
+            || str_contains($permissionName, 'shift_reconciliation')
             || str_contains($permissionName, 'quotation')
             || str_contains($permissionName, 'customer')
         ) {

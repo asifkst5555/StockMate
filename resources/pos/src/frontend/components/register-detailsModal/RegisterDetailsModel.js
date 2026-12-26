@@ -50,180 +50,191 @@ function RegisterDetailsModel(props) {
                     </Modal.Title>
                 </Modal.Header>
                 <Modal.Body>
-                    <Table
-                        responsive
-                        bordered
-                        hover
-                        className="mb-6 registerModel text-nowrap"
-                    >
-                        <tbody>
-                            <tr>
-                                <td>
-                                    {getFormattedMessage(
-                                        "select.payment-type.label"
-                                    )}
-                                </td>
-                                <td>
-                                    {getFormattedMessage(
-                                        "amount.title"
-                                    )}
-                                </td>
-                            </tr>
-                            <tr>
-                                <td>
-                                    {getFormattedMessage(
-                                        "globally.input.cash-in-hand.label"
-                                    )}
-                                    :{" "}
-                                </td>
-                                <td>
-                                    {currencySymbolHandling(
-                                        allConfigData,
-                                        currencySymbol,
-                                        closeRegisterDetails?.cash_in_hand || 0
-                                    )}
-                                </td>
-                            </tr>
-                            {/* Dynamic Payment Methods */}
-                            {closeRegisterDetails?.payment_methods?.map((paymentMethod, index) => (
-                                <tr key={paymentMethod.id}>
-                                    <td>{paymentMethod.name}: </td>
-                                    <td>
-                                        {currencySymbolHandling(
-                                            allConfigData,
-                                            currencySymbol,
-                                            paymentMethod.amount
-                                        )}
-                                    </td>
-                                </tr>
-                            ))}
+                    {closeRegisterDetails?.blind_closing ? (
+                        <div className="alert alert-info mb-0" data-testid="register-details-blind-notice">
+                            <strong>Blind Closing Active:</strong> Expected closing cash, cash
+                            movements, and sales totals are hidden for cashiers until shift
+                            reconciliation.
+                        </div>
+                    ) : (
+                        <>
+                            <Table
+                                responsive
+                                bordered
+                                hover
+                                className="mb-6 registerModel text-nowrap"
+                            >
+                                <tbody>
+                                    <tr>
+                                        <td>
+                                            {getFormattedMessage(
+                                                "select.payment-type.label"
+                                            )}
+                                        </td>
+                                        <td>
+                                            {getFormattedMessage(
+                                                "amount.title"
+                                            )}
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <td>
+                                            {getFormattedMessage(
+                                                "globally.input.cash-in-hand.label"
+                                            )}
+                                            :{" "}
+                                        </td>
+                                        <td>
+                                            {currencySymbolHandling(
+                                                allConfigData,
+                                                currencySymbol,
+                                                closeRegisterDetails?.cash_in_hand || 0
+                                            )}
+                                        </td>
+                                    </tr>
+                                    {/* Dynamic Payment Methods */}
+                                    {closeRegisterDetails?.payment_methods?.map((paymentMethod, index) => (
+                                        <tr key={paymentMethod.id}>
+                                            <td>{paymentMethod.name}: </td>
+                                            <td>
+                                                {currencySymbolHandling(
+                                                    allConfigData,
+                                                    currencySymbol,
+                                                    paymentMethod.amount
+                                                )}
+                                            </td>
+                                        </tr>
+                                    ))}
 
-                            {/* Fallback to hardcoded if payment_methods not available */}
-                            {(!closeRegisterDetails?.payment_methods || closeRegisterDetails?.payment_methods?.length === 0) && (
-                                <>
-                                    <tr>
-                                        <td>{getFormattedMessage("cash.label")}: </td>
-                                        <td>
-                                            {currencySymbolHandling(
-                                                allConfigData,
-                                                currencySymbol,
-                                                closeRegisterDetails?.today_sales_cash_payment
-                                            )}
-                                        </td>
-                                    </tr>
-                                    <tr>
-                                        <td>
-                                            {getFormattedMessage(
-                                                "payment-type.filter.cheque.label"
-                                            )}
-                                            :{" "}
-                                        </td>
-                                        <td>
-                                            {currencySymbolHandling(
-                                                allConfigData,
-                                                currencySymbol,
-                                                closeRegisterDetails?.today_sales_cheque_payment
-                                            )}
-                                        </td>
-                                    </tr>
-                                    <tr>
-                                        <td>
-                                            {getFormattedMessage(
-                                                "payment-type.filter.bank-transfer.label"
-                                            )}
-                                            :{" "}
-                                        </td>
-                                        <td>
-                                            {currencySymbolHandling(
-                                                allConfigData,
-                                                currencySymbol,
-                                                closeRegisterDetails?.today_sales_bank_transfer_payment
-                                            )}
-                                        </td>
-                                    </tr>
-                                    <tr>
-                                        <td>
-                                            {getFormattedMessage(
-                                                "payment-type.filter.other.label"
-                                            )}
-                                            :{" "}
-                                        </td>
-                                        <td>
-                                            {currencySymbolHandling(
-                                                allConfigData,
-                                                currencySymbol,
-                                                closeRegisterDetails?.today_sales_other_payment
-                                            )}
-                                        </td>
-                                    </tr>
-                                </>
-                            )}
-                        </tbody>
-                    </Table>
+                                    {/* Fallback to hardcoded if payment_methods not available */}
+                                    {(!closeRegisterDetails?.payment_methods || closeRegisterDetails?.payment_methods?.length === 0) && (
+                                        <>
+                                            <tr>
+                                                <td>{getFormattedMessage("cash.label")}: </td>
+                                                <td>
+                                                    {currencySymbolHandling(
+                                                        allConfigData,
+                                                        currencySymbol,
+                                                        closeRegisterDetails?.today_sales_cash_payment
+                                                    )}
+                                                </td>
+                                            </tr>
+                                            <tr>
+                                                <td>
+                                                    {getFormattedMessage(
+                                                        "payment-type.filter.cheque.label"
+                                                    )}
+                                                    :{" "}
+                                                </td>
+                                                <td>
+                                                    {currencySymbolHandling(
+                                                        allConfigData,
+                                                        currencySymbol,
+                                                        closeRegisterDetails?.today_sales_cheque_payment
+                                                    )}
+                                                </td>
+                                            </tr>
+                                            <tr>
+                                                <td>
+                                                    {getFormattedMessage(
+                                                        "payment-type.filter.bank-transfer.label"
+                                                    )}
+                                                    :{" "}
+                                                </td>
+                                                <td>
+                                                    {currencySymbolHandling(
+                                                        allConfigData,
+                                                        currencySymbol,
+                                                        closeRegisterDetails?.today_sales_bank_transfer_payment
+                                                    )}
+                                                </td>
+                                            </tr>
+                                            <tr>
+                                                <td>
+                                                    {getFormattedMessage(
+                                                        "payment-type.filter.other.label"
+                                                    )}
+                                                    :{" "}
+                                                </td>
+                                                <td>
+                                                    {currencySymbolHandling(
+                                                        allConfigData,
+                                                        currencySymbol,
+                                                        closeRegisterDetails?.today_sales_other_payment
+                                                    )}
+                                                </td>
+                                            </tr>
+                                        </>
+                                    )}
+                                </tbody>
+                            </Table>
 
-                    <Table
-                        responsive
-                        bordered
-                        hover
-                        className="registerModel text-nowrap"
-                    >
-                        <tbody>
-                            <tr>
-                                <td>
-                                    {getFormattedMessage(
-                                        "total.sales.title"
-                                    )}
-                                    :
-                                </td>
-                                <td>
-                                    {currencySymbolHandling(
-                                        allConfigData,
-                                        currencySymbol,
-                                        closeRegisterDetails?.today_sales_amount || 0
-                                    )}
-                                </td>
-                            </tr>
-                            <tr>
-                                <td>
-                                    {getFormattedMessage(
-                                        "register.total-refund.title"
-                                    )}
-                                    :
-                                </td>
-                                <td>
-                                    {currencySymbolHandling(
-                                        allConfigData,
-                                        currencySymbol,
-                                        closeRegisterDetails?.today_sales_return_amount || 0
-                                    )}
-                                </td>
-                            </tr>
-                            <tr>
-                                <td>
-                                    {getFormattedMessage(
-                                        "register.total-payment.title"
-                                    )}
-                                    :
-                                </td>
-                                <td>
-                                    {currencySymbolHandling(
-                                        allConfigData,
-                                        currencySymbol,
-                                        closeRegisterDetails?.today_sales_payment_amount
-                                    )}
-                                </td>
-                            </tr>
-                        </tbody>
-                    </Table>
-                    
+                            <Table
+                                responsive
+                                bordered
+                                hover
+                                className="registerModel text-nowrap"
+                            >
+                                <tbody>
+                                    <tr>
+                                        <td>
+                                            {getFormattedMessage(
+                                                "total.sales.title"
+                                            )}
+                                            :
+                                        </td>
+                                        <td>
+                                            {currencySymbolHandling(
+                                                allConfigData,
+                                                currencySymbol,
+                                                closeRegisterDetails?.today_sales_amount || 0
+                                            )}
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <td>
+                                            {getFormattedMessage(
+                                                "register.total-refund.title"
+                                            )}
+                                            :
+                                        </td>
+                                        <td>
+                                            {currencySymbolHandling(
+                                                allConfigData,
+                                                currencySymbol,
+                                                closeRegisterDetails?.today_sales_return_amount || 0
+                                            )}
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <td>
+                                            {getFormattedMessage(
+                                                "register.total-payment.title"
+                                            )}
+                                            :
+                                        </td>
+                                        <td>
+                                            {currencySymbolHandling(
+                                                allConfigData,
+                                                currencySymbol,
+                                                closeRegisterDetails?.today_sales_payment_amount
+                                            )}
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </Table>
+                        </>
+                    )}
                 </Modal.Body>
                 <Modal.Footer className="justify-content-end pt-2 pb-3">
-                    <button
-                        className="btn btn-primary text-white"
-                        onClick={printRegisterDetails}
-                    >
-                        {getFormattedMessage("print.title")}
-                    </button>
+                    {!closeRegisterDetails?.blind_closing && (
+                        <button
+                            className="btn btn-primary text-white"
+                            onClick={printRegisterDetails}
+                        >
+                            {getFormattedMessage("print.title")}
+                        </button>
+                    )}
                     <button
                         className="btn btn-secondary"
                         onClick={() => setLgShow(false)}

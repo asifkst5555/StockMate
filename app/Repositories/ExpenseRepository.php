@@ -3,6 +3,7 @@
 namespace App\Repositories;
 
 use App\Models\Expense;
+use App\Models\Setting;
 use Exception;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Arr;
@@ -74,5 +75,28 @@ class ExpenseRepository extends BaseRepository
             DB::rollBack();
             throw new UnprocessableEntityHttpException($e->getMessage());
         }
+    }
+
+    /**
+     * Create a normal Expense record from an automated/queued recurring occurrence
+     * using explicit tenant scoping (safe without an authenticated HTTP session).
+     */
+    public function storeGeneratedExpense(array $attributes, string $tenantId): Expense
+    {
+        return DB::transaction(function () use ($attributes, $tenantId): Expense {
+            $prefix = (string) (Setting::withoutGlobalScope('tenant')
+                ->where('tenant_id', $tenantId)
+                ->where('key', 'expense_code')
+                ->value('value') ?: 'EX');
+
+            $expense = new Expense($attributes);
+            $expense->tenant_id = $tenantId;
+            $expense->save();
+
+            $expense->reference_code = $prefix . '_11' . $expense->id;
+            $expense->save();
+
+            return $expense->fresh(['warehouse', 'expenseCategory', 'user']);
+        });
     }
 }

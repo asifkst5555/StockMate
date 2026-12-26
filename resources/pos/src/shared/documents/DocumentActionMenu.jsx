@@ -33,6 +33,7 @@ const DocumentActionMenu = ({
     className = "",
     endpoint = "documents/pdf",
     storeId = null,
+    includeDenominations = false,
 }) => {
     const reduxCtx = useContext(ReactReduxContext);
     const frontSettingVal = reduxCtx?.store?.getState()?.frontSetting?.value || {};
@@ -99,6 +100,7 @@ const DocumentActionMenu = ({
                 fileName: `${documentType}-${enrichedDocumentData?.reference || documentId || "report"}-${format}.pdf`,
                 endpoint,
                 storeId,
+                includeDenominations,
             });
         } finally {
             setIsDownloading(false);
@@ -202,6 +204,8 @@ const DocumentActionMenu = ({
                 currencySymbol={currencySymbol}
                 onLegacyPdfDownload={onLegacyPdfDownload}
                 endpoint={endpoint}
+                storeId={storeId}
+                includeDenominations={includeDenominations}
             />
         </>
     );

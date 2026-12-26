@@ -212,12 +212,85 @@ class Sale extends BaseModel implements HasMedia, JsonResourceful
     {
         $firstName = $this->user->first_name ?? '';
         $lastName = $this->user->last_name ?? 'N/A';
+        $cashierName = trim(($this->user->first_name ?? '') . ' ' . ($this->user->last_name ?? ''));
+
+        $cashAppliedMinor = 0;
+        $cashTenderedMinor = 0;
+        $changeReturnedMinor = 0;
+        $nonCashAppliedMinor = 0;
+        $methodNames = [];
+        $shiftId = null;
+        $shiftRef = null;
+        $registerName = null;
+
+        if ($this->relationLoaded('payments')) {
+            foreach ($this->payments as $payment) {
+                $isReversed = ($payment->lifecycle_state ?? 'posted') === 'reversed'
+                    || ($payment->entry_type ?? 'payment') === 'reversal';
+                $appliedMinor = \App\Services\CashDrawer\DenominationService::toMinor($payment->amount ?? 0);
+                $tenderedMinor = \App\Services\CashDrawer\DenominationService::toMinor(
+                    $payment->tendered_amount ?? $payment->received_amount ?? $payment->amount ?? 0
+                );
+                $changeMinor = \App\Services\CashDrawer\DenominationService::toMinor($payment->change_amount ?? 0);
+
+                $isCash = $payment->relationLoaded('paymentMethod') && $payment->paymentMethod
+                    ? $payment->paymentMethod->isCashMethod()
+                    : ((int) $payment->payment_type === self::CASH);
+
+                if (! $isReversed) {
+                    if ($isCash) {
+                        $cashAppliedMinor += $appliedMinor;
+                        $cashTenderedMinor += $tenderedMinor;
+                        $changeReturnedMinor += $changeMinor;
+                    } else {
+                        $nonCashAppliedMinor += $appliedMinor;
+                    }
+                    if ($payment->relationLoaded('paymentMethod') && $payment->paymentMethod?->name) {
+                        $methodNames[] = $payment->paymentMethod->name;
+                    }
+                }
+
+                if ($shiftId === null && ! empty($payment->shift_id)) {
+                    $shiftId = (int) $payment->shift_id;
+                    if ($payment->relationLoaded('shift') && $payment->shift) {
+                        $shiftRef = $payment->shift->reference_code ?? ('SH-' . $payment->shift->id);
+                        if ($payment->shift->relationLoaded('terminal') && $payment->shift->terminal) {
+                            $registerName = $payment->shift->terminal->name;
+                        }
+                    }
+                }
+            }
+        }
+
+        $refundAmountMinor = 0;
+        if ($this->relationLoaded('saleReturns')) {
+            foreach ($this->saleReturns as $ret) {
+                if (in_array((string) ($ret->lifecycle_state ?? 'posted'), ['voided', 'reversed'], true)) {
+                    continue;
+                }
+                $paid = (float) ($ret->paid_amount ?? 0);
+                if ($paid <= 0 && (int) ($ret->payment_status ?? 0) === SaleReturn::PAID) {
+                    $paid = (float) ($ret->grand_total ?? 0);
+                }
+                $refundAmountMinor += \App\Services\CashDrawer\DenominationService::toMinor($paid);
+            }
+        }
+
+        $appliedTotalMinor = $cashAppliedMinor + $nonCashAppliedMinor;
+        $paidAmountOut = $this->relationLoaded('payments') && $this->payments->isNotEmpty()
+            ? \App\Services\CashDrawer\DenominationService::fromMinor(
+                \App\Services\CashDrawer\DenominationService::toMinor($this->payments->sum('amount'))
+            )
+            : (float) $this->paid_amount;
+
         $fields = [
             'date' => $this->date,
             'is_return' => $this->is_return,
             'customer_id' => $this->customer_id,
             'customer_name' => $this->customer?->name ?? '',
+            'user_id' => $this->user_id,
             'user_name' => $firstName . ' ' . $lastName,
+            'cashier_name' => $cashierName !== '' ? $cashierName : ($firstName . ' ' . $lastName),
             'warehouse_id' => $this->warehouse_id,
             'warehouse_name' => $this->warehouse?->name ?? '',
             'tax_rate' => $this->tax_rate,
@@ -229,8 +302,18 @@ class Sale extends BaseModel implements HasMedia, JsonResourceful
             'grand_total' => $this->grand_total,
             'received_amount' => $this->received_amount,
             'paid_amount' => $this->paid_amount,
+            'applied_amount' => $paidAmountOut,
+            'cash_applied' => \App\Services\CashDrawer\DenominationService::fromMinor($cashAppliedMinor),
+            'cash_tendered' => \App\Services\CashDrawer\DenominationService::fromMinor($cashTenderedMinor),
+            'change_returned' => \App\Services\CashDrawer\DenominationService::fromMinor($changeReturnedMinor),
+            'non_cash_amount' => \App\Services\CashDrawer\DenominationService::fromMinor($nonCashAppliedMinor),
+            'refund_amount' => \App\Services\CashDrawer\DenominationService::fromMinor($refundAmountMinor),
             'due_amount' => $this->dueAmount($this->id),
             'payment_type' => $this->payment_type,
+            'payment_method_name' => ! empty($methodNames) ? implode(', ', array_values(array_unique($methodNames))) : null,
+            'shift_id' => $shiftId,
+            'shift_reference' => $shiftRef,
+            'register_name' => $registerName,
             'note' => $this->note,
             'status' => $this->status,
             'payment_status' => $this->payment_status,
@@ -294,6 +377,17 @@ class Sale extends BaseModel implements HasMedia, JsonResourceful
     public function payments(): HasMany
     {
         return $this->hasMany(SalesPayment::class, 'sale_id', 'id');
+    }
+
+    public function saleReturns(): HasMany
+    {
+        return $this->hasMany(SaleReturn::class, 'sale_id', 'id');
+    }
+
+    public function cashCounts(): HasMany
+    {
+        return $this->hasMany(CashCount::class, 'reference_id', 'id')
+            ->where('reference_type', 'sale');
     }
 
     /**

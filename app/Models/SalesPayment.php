@@ -8,6 +8,7 @@ use App\Traits\HasLifecycleState;
 use App\Traits\InvalidatesProfitCache;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Query\Builder;
 
 /**
@@ -68,6 +69,9 @@ class SalesPayment extends BaseModel implements JsonResourceful
         'payment_type',
         'amount',
         'received_amount',
+        'tendered_amount',
+        'change_amount',
+        'shift_id',
         'entry_type',
         'reverses_payment_id',
         'lifecycle_state',
@@ -81,7 +85,7 @@ class SalesPayment extends BaseModel implements JsonResourceful
      */
     public static $rules = [
         'payment_date' => 'date',
-        'amount' => 'required|numeric',
+        'amount' => 'required|numeric|gt:0',
     ];
 
     public function prepareLinks(): array
@@ -96,8 +100,17 @@ class SalesPayment extends BaseModel implements JsonResourceful
             'reference' => $this->reference,
             'payment_date' => $this->payment_date,
             'payment_type' => $this->payment_type,
+            'payment_method_name' => $this->relationLoaded('paymentMethod') ? ($this->paymentMethod?->name ?? null) : null,
+            'is_cash' => $this->relationLoaded('paymentMethod') ? (bool) ($this->paymentMethod?->isCashMethod() ?? false) : null,
             'amount' => $this->amount,
             'received_amount' => $this->received_amount,
+            'tendered_amount' => $this->tendered_amount ?? $this->received_amount ?? $this->amount,
+            'change_amount' => $this->change_amount ?? 0,
+            'shift_id' => $this->shift_id ?? null,
+            'shift_reference' => $this->relationLoaded('shift') ? ($this->shift?->reference_code ?? null) : null,
+            'terminal_name' => ($this->relationLoaded('shift') && $this->shift?->relationLoaded('terminal'))
+                ? ($this->shift->terminal?->name ?? null)
+                : null,
             'entry_type' => $this->entry_type ?? 'payment',
             'reverses_payment_id' => $this->reverses_payment_id ?? null,
             'lifecycle_state' => $this->lifecycle_state ?? 'posted',
@@ -122,5 +135,16 @@ class SalesPayment extends BaseModel implements JsonResourceful
     public function paymentMethod(): BelongsTo
     {
         return $this->belongsTo(PaymentMethod::class, 'payment_type', 'id');
+    }
+
+    public function shift(): BelongsTo
+    {
+        return $this->belongsTo(PosRegisterShift::class, 'shift_id', 'id');
+    }
+
+    public function cashDrawerMovements(): HasMany
+    {
+        return $this->hasMany(CashDrawerMovement::class, 'reference_id', 'id')
+            ->where('reference_type', 'sales_payment');
     }
 }

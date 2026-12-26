@@ -30,15 +30,6 @@ class SalesPaymentAPIController extends AppBaseController
         $this->salesPaymentRepository = $salesPaymentRepository;
     }
 
-    private const MUTABLE_PAYMENT_INPUT_FIELDS = [
-        'payment_date',
-        'payment_type',
-        'amount',
-        'received_amount',
-        'reference',
-        'idempotency_key',
-    ];
-
     /**
      * @return array
      */
@@ -55,6 +46,19 @@ class SalesPaymentAPIController extends AppBaseController
 
         return $data;
     }
+
+    private const MUTABLE_PAYMENT_INPUT_FIELDS = [
+        'payment_date',
+        'payment_type',
+        'amount',
+        'received_amount',
+        'tendered_amount',
+        'reference',
+        'tendered_denominations',
+        'denomination_breakdown',
+        'change_denominations',
+        'idempotency_key',
+    ];
 
     public function createSalePayment(Sale $sale, CreateSalePaymentRequest $request): SalesPaymentResource
     {
@@ -82,6 +86,11 @@ class SalesPaymentAPIController extends AppBaseController
         );
 
         // Prevent reassigning sale_id or injecting protected attributes via request payload
+        $request->validate([
+            'amount' => 'sometimes|numeric|gt:0',
+            'received_amount' => 'sometimes|nullable|numeric|gt:0',
+            'tendered_amount' => 'sometimes|nullable|numeric|gt:0',
+        ]);
         $input = $request->only(self::MUTABLE_PAYMENT_INPUT_FIELDS);
         if (! isset($input['idempotency_key']) && $request->header('Idempotency-Key') !== null) {
             $input['idempotency_key'] = $request->header('Idempotency-Key');

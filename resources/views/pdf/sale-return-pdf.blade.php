@@ -221,6 +221,16 @@
         </table>
 
         <!-- Summary -->
+        @php
+            $retPaid = (float) ($saleReturn->paid_amount ?? 0);
+            if ($retPaid <= 0 && (int) ($saleReturn->payment_status ?? 0) === \App\Models\SaleReturn::PAID) {
+                $retPaid = (float) ($saleReturn->grand_total ?? 0);
+            }
+            $retDue = max(0.0, (float) ($saleReturn->grand_total ?? 0) - $retPaid);
+            $retMethod = $saleReturn->relationLoaded('refundPaymentMethod') && $saleReturn->refundPaymentMethod
+                ? $saleReturn->refundPaymentMethod->name
+                : (((int) $saleReturn->payment_type === \App\Models\SaleReturn::CASH || ! $saleReturn->payment_type) ? 'Cash' : 'Other');
+        @endphp
         <table class="table" style="width: 40%;float: right;">
             <tbody>
                 <tr class="border">
@@ -247,6 +257,24 @@
                         <b>{{ currencyAlignment(number_format((float) $saleReturn->grand_total, 2)) }}</b>
                     </td>
                 </tr>
+                <tr class="border">
+                    <td class="border"><strong>Refund Method:</strong></td>
+                    <td class="number-align border">{{ $retMethod }}</td>
+                </tr>
+                <tr class="border">
+                    <td class="border"><strong>Refund Paid:</strong></td>
+                    <td class="number-align icon-style border">
+                        {{ currencyAlignment(number_format($retPaid, 2)) }}
+                    </td>
+                </tr>
+                @if($retDue > 0)
+                <tr class="border">
+                    <td class="border"><strong>Balance Due:</strong></td>
+                    <td class="number-align icon-style border text-danger">
+                        {{ currencyAlignment(number_format($retDue, 2)) }}
+                    </td>
+                </tr>
+                @endif
             </tbody>
         </table>
 

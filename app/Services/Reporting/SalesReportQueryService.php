@@ -71,6 +71,26 @@ class SalesReportQueryService
             $query->where('sales.customer_id', $customerId);
         }
 
+        if ($cashierId = self::normalizeFilterValue($request->get('user_id'))) {
+            $query->where('sales.user_id', (int) $cashierId);
+        }
+
+        if ($shiftId = self::normalizeFilterValue($request->get('shift_id'))) {
+            if (\Illuminate\Support\Facades\Schema::hasColumn('sales_payments', 'shift_id')) {
+                $query->whereHas('payments', function (Builder $q) use ($shiftId) {
+                    $q->where('shift_id', (int) $shiftId);
+                });
+            }
+        }
+
+        if ($terminalId = self::normalizeFilterValue($request->get('terminal_id'))) {
+            if (\Illuminate\Support\Facades\Schema::hasColumn('sales_payments', 'shift_id')) {
+                $query->whereHas('payments.shift', function (Builder $q) use ($terminalId) {
+                    $q->where('terminal_id', (int) $terminalId);
+                });
+            }
+        }
+
         if ($status = self::normalizeFilterValue($request->get('status'))) {
             $query->where('sales.status', $status);
         }
@@ -139,9 +159,37 @@ class SalesReportQueryService
             });
         }
 
+        $hasImpactCol = \Illuminate\Support\Facades\Schema::hasColumn('payment_methods', 'drawer_impact_type');
+        $hasTenderedCol = \Illuminate\Support\Facades\Schema::hasColumn('sales_payments', 'tendered_amount');
+        $hasChangeCol = \Illuminate\Support\Facades\Schema::hasColumn('sales_payments', 'change_amount');
+        $hasPayLifecycle = \Illuminate\Support\Facades\Schema::hasColumn('sales_payments', 'lifecycle_state');
+        $hasPayEntryType = \Illuminate\Support\Facades\Schema::hasColumn('sales_payments', 'entry_type');
+
+        $isCashExpr = $hasImpactCol
+            ? "(pm.drawer_impact_type = 'cash' OR (pm.drawer_impact_type IS NULL AND (LOWER(COALESCE(pm.name, '')) = 'cash' OR sales_payments.payment_type = " . Sale::CASH . ')))'
+            : "(LOWER(COALESCE(pm.name, '')) = 'cash' OR sales_payments.payment_type = " . Sale::CASH . ')';
+
+        $isActivePayExpr = '1 = 1';
+        if ($hasPayLifecycle && $hasPayEntryType) {
+            $isActivePayExpr = "((sales_payments.lifecycle_state IS NULL OR sales_payments.lifecycle_state != 'reversed') AND (sales_payments.entry_type IS NULL OR sales_payments.entry_type != 'reversal'))";
+        }
+
+        $tenderedExpr = $hasTenderedCol
+            ? 'COALESCE(sales_payments.tendered_amount, sales_payments.received_amount, sales_payments.amount, 0)'
+            : 'COALESCE(sales_payments.received_amount, sales_payments.amount, 0)';
+        $changeExpr = $hasChangeCol
+            ? 'COALESCE(sales_payments.change_amount, 0)'
+            : '0';
+
         $paymentTotalsSub = DB::table('sales_payments')
-            ->selectRaw('sale_id, SUM(amount) AS paid_sum')
-            ->groupBy('sale_id');
+            ->leftJoin('payment_methods as pm', 'pm.id', '=', 'sales_payments.payment_type')
+            ->select('sales_payments.sale_id')
+            ->selectRaw('SUM(sales_payments.amount) AS paid_sum')
+            ->selectRaw("SUM(CASE WHEN {$isActivePayExpr} AND {$isCashExpr} THEN COALESCE(sales_payments.amount, 0) ELSE 0 END) AS cash_applied_sum")
+            ->selectRaw("SUM(CASE WHEN {$isActivePayExpr} AND {$isCashExpr} THEN {$tenderedExpr} ELSE 0 END) AS cash_tendered_sum")
+            ->selectRaw("SUM(CASE WHEN {$isActivePayExpr} AND {$isCashExpr} THEN {$changeExpr} ELSE 0 END) AS change_returned_sum")
+            ->selectRaw("SUM(CASE WHEN {$isActivePayExpr} AND NOT {$isCashExpr} THEN COALESCE(sales_payments.amount, 0) ELSE 0 END) AS non_cash_sum")
+            ->groupBy('sales_payments.sale_id');
 
         $agg = (clone $salesQuery)
             ->leftJoinSub($paymentTotalsSub, 'sp', function ($join) {
@@ -150,7 +198,11 @@ class SalesReportQueryService
             ->selectRaw('COUNT(sales.id) AS sales_count')
             ->selectRaw('COALESCE(SUM(COALESCE(sales.grand_total, 0)), 0) AS total_grand_total')
             ->selectRaw('COALESCE(SUM(COALESCE(sp.paid_sum, sales.paid_amount, 0)), 0) AS total_paid_amount')
-            ->selectRaw('COALESCE(SUM(GREATEST(COALESCE(sales.grand_total, 0) - COALESCE(sp.paid_sum, sales.paid_amount, 0), 0)), 0) AS total_due_amount')
+            ->selectRaw('COALESCE(SUM(COALESCE(sp.cash_applied_sum, 0)), 0) AS total_cash_applied')
+            ->selectRaw('COALESCE(SUM(COALESCE(sp.cash_tendered_sum, 0)), 0) AS total_cash_tendered')
+            ->selectRaw('COALESCE(SUM(COALESCE(sp.change_returned_sum, 0)), 0) AS total_change_returned')
+            ->selectRaw('COALESCE(SUM(COALESCE(sp.non_cash_sum, 0)), 0) AS total_non_cash_amount')
+            ->selectRaw('COALESCE(SUM(CASE WHEN (COALESCE(sales.grand_total, 0) - COALESCE(sp.paid_sum, sales.paid_amount, 0)) > 0 THEN (COALESCE(sales.grand_total, 0) - COALESCE(sp.paid_sum, sales.paid_amount, 0)) ELSE 0 END), 0) AS total_due_amount')
             ->selectRaw('COALESCE(SUM(COALESCE(sales.discount, 0)), 0) AS total_discount')
             ->selectRaw('COALESCE(SUM(COALESCE(sales.tax_amount, 0)), 0) AS total_tax_amount')
             ->first();
@@ -170,7 +222,10 @@ class SalesReportQueryService
         $hasSaleOnlyFilter = trim((string) $rawSearch) !== ''
             || self::normalizeFilterValue($request->get('status')) !== null
             || self::normalizeFilterValue($request->get('payment_status')) !== null
-            || self::normalizeFilterValue($request->get('payment_type')) !== null;
+            || self::normalizeFilterValue($request->get('payment_type')) !== null
+            || self::normalizeFilterValue($request->get('user_id')) !== null
+            || self::normalizeFilterValue($request->get('shift_id')) !== null
+            || self::normalizeFilterValue($request->get('terminal_id')) !== null;
 
         if ($hasSaleOnlyFilter) {
             $returnsQuery->whereIn('sales_return.sale_id', (clone $salesQuery)->select('sales.id'));
@@ -201,6 +256,10 @@ class SalesReportQueryService
 
         $grandTotal = round((float) ($agg->total_grand_total ?? 0), 2);
         $paidAmount = round((float) ($agg->total_paid_amount ?? 0), 2);
+        $cashApplied = round((float) ($agg->total_cash_applied ?? 0), 2);
+        $cashTendered = round((float) ($agg->total_cash_tendered ?? 0), 2);
+        $changeReturned = round((float) ($agg->total_change_returned ?? 0), 2);
+        $nonCashAmount = round((float) ($agg->total_non_cash_amount ?? 0), 2);
         $dueAmount = round((float) ($agg->total_due_amount ?? 0), 2);
         $discount = round((float) ($agg->total_discount ?? 0), 2);
         $taxAmount = round((float) ($agg->total_tax_amount ?? 0), 2);
@@ -210,11 +269,16 @@ class SalesReportQueryService
             'sales_count' => (int) ($agg->sales_count ?? 0),
             'grand_total' => $grandTotal,
             'paid_amount' => $paidAmount,
+            'cash_applied' => $cashApplied,
+            'cash_tendered' => $cashTendered,
+            'change_returned' => $changeReturned,
+            'non_cash_amount' => $nonCashAmount,
             'due_amount' => $dueAmount,
             'discount' => $discount,
             'tax_amount' => $taxAmount,
             'returns_count' => (int) ($returnsAgg->returns_count ?? 0),
             'return_amount' => $returnAmount,
+            'refund_amount' => $returnAmount,
             'net_sales_total' => round($grandTotal - $returnAmount, 2),
         ];
     }

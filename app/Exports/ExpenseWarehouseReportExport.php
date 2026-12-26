@@ -14,12 +14,21 @@ class ExpenseWarehouseReportExport implements FromView
         $warehouseId = request()->get('warehouse_id');
         $user = Auth::user();
         $allowedStoreIds = SalesReportQueryService::resolveAccessibleStoreIds($user);
+        $hasAllTenantStores = false;
+        if ($user && $allowedStoreIds !== null && $allowedStoreIds !== []) {
+            $tenantStoreIds = \App\Models\Store::withoutGlobalScope('tenant')
+                ->where('tenant_id', $user->tenant_id)
+                ->pluck('id')
+                ->map(fn ($id) => (int) $id)
+                ->all();
+            $hasAllTenantStores = ! empty($tenantStoreIds) && array_diff($tenantStoreIds, $allowedStoreIds) === [];
+        }
 
         $query = Expense::lifecycleActive()->with('warehouse', 'expenseCategory', 'user');
 
         if ($warehouseId !== null && $warehouseId !== '' && $warehouseId !== 'null' && $warehouseId !== 'all' && $warehouseId !== 'undefined') {
             if (in_array((string) $warehouseId, ['store_level', 'none'], true)) {
-                if ($allowedStoreIds !== null) {
+                if ($allowedStoreIds !== null && ! $hasAllTenantStores) {
                     $query->whereRaw('1 = 0');
                 }
                 $query->whereNull('warehouse_id');
@@ -29,7 +38,7 @@ class ExpenseWarehouseReportExport implements FromView
             }
         }
 
-        SalesReportQueryService::scopeWarehouseQueryByStoreAccess($query, $user);
+        SalesReportQueryService::scopeWarehouseQueryByStoreAccess($query, $user, 'warehouse', $hasAllTenantStores);
 
         $expenses = $query->with([
             'warehouse',

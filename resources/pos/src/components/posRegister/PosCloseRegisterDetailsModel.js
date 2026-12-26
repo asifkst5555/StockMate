@@ -32,8 +32,10 @@ const PosCloseRegisterDetailsModel = ({
         if (closeRegisterDetails) {
             setFormsValue((data) => ({
                 ...data,
-                cash_in_hand_while_closing: closeRegisterDetails
-                    ? closeRegisterDetails?.total_cash_amount?.toFixed(2)
+                cash_in_hand_while_closing: closeRegisterDetails?.blind_closing
+                    ? ""
+                    : closeRegisterDetails?.total_cash_amount !== undefined
+                    ? closeRegisterDetails.total_cash_amount.toFixed(2)
                     : 0,
             }));
         }
@@ -62,6 +64,13 @@ const PosCloseRegisterDetailsModel = ({
                     </Modal.Title>
                 </Modal.Header>
                 <Modal.Body>
+                    {closeRegisterDetails?.blind_closing ? (
+                        <div className="alert alert-info mb-4" data-testid="close-register-blind-notice">
+                            <strong>Blind Closing Active:</strong> Enter the physical cash counted
+                            in the drawer. Expected closing cash and sales totals are hidden.
+                        </div>
+                    ) : (
+                        <>
                     <Table
                         responsive
                         bordered
@@ -227,6 +236,8 @@ const PosCloseRegisterDetailsModel = ({
                             </tr>
                         </tbody>
                     </Table>
+                        </>
+                    )}
 
                     <div className="row mt-5">
                         <div className="col-md-6 mb-3">

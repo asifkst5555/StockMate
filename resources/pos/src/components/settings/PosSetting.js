@@ -14,6 +14,23 @@ import {
     parseBoolSetting,
     parseGridColumns,
 } from '../../frontend/shared/posDisplaySettings';
+import {
+    CASH_DRAWER_DEFAULTS,
+    applyCashDrawerDependencyRules,
+    parseCashDrawerSettings,
+} from '../../frontend/shared/cashDrawerSettings';
+import {
+    createCustomDenomination,
+    createPosTerminal,
+    fetchCashDrawerDevices,
+    fetchDenominations,
+    fetchPosTerminals,
+    recordCashDrawerDeviceHealth,
+    resetDenominationDefaults,
+    saveCashDrawerDevice,
+    updateDenomination,
+} from '../../store/action/cashDrawerAction';
+import CashDrawerSettingsSection from './CashDrawerSettingsSection';
 import './PosSetting.css';
 
 export { ALLOWED_GRID_COLUMNS, POS_DISPLAY_DEFAULTS };
@@ -42,9 +59,37 @@ const PosSetting = () => {
         click_audio: '',
         show_pos_stock_product: false,
         ...POS_DISPLAY_DEFAULTS,
+        ...CASH_DRAWER_DEFAULTS,
     });
 
     const [warehouses, setWarehouses] = useState([]);
+    const [bridgeSecretInput, setBridgeSecretInput] = useState('');
+    const [bridgeSecretConfigured, setBridgeSecretConfigured] = useState(false);
+
+    // Phase B Cash Drawer Hardware & Denomination State
+    const [terminals, setTerminals] = useState([]);
+    const [deviceConfig, setDeviceConfig] = useState({
+        id: null,
+        terminal_id: '',
+        name: 'Primary Cash Drawer',
+        connection_type: 'receipt_printer',
+        transport: 'local_bridge',
+        host: '',
+        port: 9100,
+        printer_identifier: '',
+        paper_width: '80mm',
+        drawer_kick_pin: 2,
+        last_health_status: 'not_configured',
+    });
+    const [deviceDirty, setDeviceDirty] = useState(false);
+    const [testingDevice, setTestingDevice] = useState(false);
+    const [deviceTestFeedback, setDeviceTestFeedback] = useState('');
+
+    const [cdCurrency, setCdCurrency] = useState(null);
+    const [denominations, setDenominations] = useState([]);
+    const [denomLoading, setDenomLoading] = useState(false);
+    const [denomError, setDenomError] = useState('');
+    const [denomMessage, setDenomMessage] = useState('');
     const [errors, setErrors] = useState({
         click_audio: '',
         pos_grid_columns: '',
@@ -58,9 +103,54 @@ const PosSetting = () => {
 
     const isDirtyRef = useRef(false);
     isDirtyRef.current = isDirty;
+    const preservedSubTogglesRef = useRef({});
+
+    const loadCashDrawerCatalogAndDevices = () => {
+        setDenomLoading(true);
+        setDenomError('');
+        fetchDenominations().then((res) => {
+            setDenomLoading(false);
+            if (res.ok && res.data) {
+                setCdCurrency(res.data.currency || null);
+                setDenominations(res.data.denominations || []);
+            } else if (res.message) {
+                setDenomError(res.message);
+            }
+        });
+
+        fetchPosTerminals().then((termRes) => {
+            const loadedTerminals = termRes.ok ? termRes.data : [];
+            setTerminals(loadedTerminals);
+            fetchCashDrawerDevices().then((devRes) => {
+                const firstDev = devRes.ok && devRes.data.length > 0 ? devRes.data[0] : null;
+                if (firstDev) {
+                    setDeviceConfig((prev) => ({
+                        ...prev,
+                        id: firstDev.id,
+                        terminal_id: firstDev.terminal_id || loadedTerminals[0]?.id || '',
+                        name: firstDev.name || 'Primary Cash Drawer',
+                        connection_type: firstDev.connection_type || 'receipt_printer',
+                        transport: firstDev.transport || 'local_bridge',
+                        host: firstDev.connection_details?.host || '',
+                        port: firstDev.connection_details?.port ?? 9100,
+                        printer_identifier: firstDev.connection_details?.printer_identifier || '',
+                        paper_width: firstDev.paper_width || '80mm',
+                        drawer_kick_pin: firstDev.drawer_kick_pin ?? 2,
+                        last_health_status: firstDev.last_health_status || 'not_configured',
+                    }));
+                } else if (loadedTerminals.length > 0) {
+                    setDeviceConfig((prev) => ({
+                        ...prev,
+                        terminal_id: prev.terminal_id || loadedTerminals[0].id,
+                    }));
+                }
+            });
+        });
+    };
 
     useEffect(() => {
         dispatch(fetchPosSetting());
+        loadCashDrawerCatalogAndDevices();
     }, [dispatch]);
 
     useEffect(() => {
@@ -68,6 +158,14 @@ const PosSetting = () => {
             return;
         }
         const attrs = posSettings.attributes;
+        const parsedDrawer = parseCashDrawerSettings(attrs);
+        setBridgeSecretConfigured(Boolean(attrs.pos_cd_bridge_secret_configured));
+        if (attrs.cash_drawer_currency) {
+            setCdCurrency((prev) => prev || attrs.cash_drawer_currency);
+        }
+        if (Array.isArray(attrs.cash_drawer_denominations) && denominations.length === 0) {
+            setDenominations(attrs.cash_drawer_denominations);
+        }
         setPosSettingValue({
             enable_pos_click_audio: parseBoolSetting(attrs.enable_pos_click_audio, false),
             click_audio: attrs.click_audio || '',
@@ -109,6 +207,7 @@ const PosSetting = () => {
                 attrs.pos_use_default_warehouse,
                 POS_DISPLAY_DEFAULTS.pos_use_default_warehouse
             ),
+            ...parsedDrawer,
         });
 
         if (Array.isArray(attrs.warehouses)) {
@@ -231,6 +330,26 @@ const PosSetting = () => {
             formData.append(key, String(Boolean(data[key])));
         });
 
+        const drawerState = applyCashDrawerDependencyRules(data);
+        formData.append('pos_cash_drawer_enabled', String(Boolean(drawerState.pos_cash_drawer_enabled)));
+        formData.append('pos_cash_drawer_mode', String(drawerState.pos_cash_drawer_mode || 'hybrid'));
+        [
+            'pos_cd_denomination_tracking',
+            'pos_cd_require_checkout_denominations',
+            'pos_cd_allow_over_tender_change',
+            'pos_cd_opening_cash_balance',
+            'pos_cd_cash_in_out',
+            'pos_cd_closing_cash_count',
+            'pos_cd_blind_closing',
+            'pos_cd_variance_tracking',
+            'pos_cd_auto_open_on_cash_sale',
+        ].forEach((cdKey) => {
+            formData.append(cdKey, String(Boolean(drawerState[cdKey])));
+        });
+        if (bridgeSecretInput.trim() !== '') {
+            formData.append('pos_cd_bridge_secret', bridgeSecretInput.trim());
+        }
+
         warehouses.forEach((wh, index) => {
             formData.append(`pos_warehouses[${index}][id]`, String(wh.id));
             formData.append(
@@ -240,6 +359,242 @@ const PosSetting = () => {
         });
 
         return formData;
+    };
+
+    const handleCashDrawerMasterToggle = (nextEnabled) => {
+        markDirty();
+        setPosSettingValue((prev) => ({
+            ...prev,
+            pos_cash_drawer_enabled: Boolean(nextEnabled),
+        }));
+    };
+
+    const handleCashDrawerModeChange = (nextMode) => {
+        markDirty();
+        setPosSettingValue((prev) => {
+            if (nextMode === 'manual') {
+                preservedSubTogglesRef.current.pos_cd_auto_open_on_cash_sale = Boolean(
+                    prev.pos_cd_auto_open_on_cash_sale
+                );
+                return {
+                    ...prev,
+                    pos_cash_drawer_mode: nextMode,
+                    pos_cd_auto_open_on_cash_sale: false,
+                };
+            }
+            const restoredAutoOpen =
+                preservedSubTogglesRef.current.pos_cd_auto_open_on_cash_sale !== undefined
+                    ? preservedSubTogglesRef.current.pos_cd_auto_open_on_cash_sale
+                    : prev.pos_cd_auto_open_on_cash_sale;
+            return {
+                ...prev,
+                pos_cash_drawer_mode: nextMode,
+                pos_cd_auto_open_on_cash_sale: Boolean(restoredAutoOpen),
+            };
+        });
+        setDeviceConfig((prev) => ({ ...prev, drawer_mode: nextMode }));
+        setDeviceDirty(true);
+    };
+
+    const handleCashDrawerHandlingToggle = (key, checked) => {
+        markDirty();
+        const nextBool = Boolean(checked);
+        setPosSettingValue((prev) => {
+            const nextState = { ...prev, [key]: nextBool };
+
+            if (key === 'pos_cd_denomination_tracking') {
+                if (!nextBool) {
+                    preservedSubTogglesRef.current.pos_cd_require_checkout_denominations = Boolean(
+                        prev.pos_cd_require_checkout_denominations
+                    );
+                } else if (
+                    preservedSubTogglesRef.current.pos_cd_require_checkout_denominations !==
+                    undefined
+                ) {
+                    nextState.pos_cd_require_checkout_denominations = Boolean(
+                        preservedSubTogglesRef.current.pos_cd_require_checkout_denominations
+                    );
+                }
+            }
+
+            if (key === 'pos_cd_closing_cash_count') {
+                if (!nextBool) {
+                    preservedSubTogglesRef.current.pos_cd_blind_closing = Boolean(
+                        prev.pos_cd_blind_closing
+                    );
+                    preservedSubTogglesRef.current.pos_cd_variance_tracking = Boolean(
+                        prev.pos_cd_variance_tracking
+                    );
+                } else {
+                    if (preservedSubTogglesRef.current.pos_cd_blind_closing !== undefined) {
+                        nextState.pos_cd_blind_closing = Boolean(
+                            preservedSubTogglesRef.current.pos_cd_blind_closing
+                        );
+                    }
+                    if (preservedSubTogglesRef.current.pos_cd_variance_tracking !== undefined) {
+                        nextState.pos_cd_variance_tracking = Boolean(
+                            preservedSubTogglesRef.current.pos_cd_variance_tracking
+                        );
+                    }
+                }
+            }
+
+            return applyCashDrawerDependencyRules(nextState);
+        });
+    };
+
+    const handleDeviceFieldChange = (field, value) => {
+        markDirty();
+        setDeviceDirty(true);
+        setDeviceConfig((prev) => ({
+            ...prev,
+            [field]: value,
+        }));
+    };
+
+    const ensureDeviceSaved = async () => {
+        let terminalId = deviceConfig.terminal_id;
+        if (!terminalId) {
+            const termRes = await fetchPosTerminals();
+            const existing = termRes.ok && termRes.data.length > 0 ? termRes.data[0] : null;
+            if (existing) {
+                terminalId = existing.id;
+            } else {
+                const createdTerm = await createPosTerminal({
+                    name: 'Main Register',
+                    code: 'REG-01',
+                    is_active: true,
+                    is_default: true,
+                });
+                if (!createdTerm.ok || !createdTerm.data?.id) {
+                    return { ok: false, message: createdTerm.message || 'Unable to provision register terminal.' };
+                }
+                terminalId = createdTerm.data.id;
+                setTerminals([createdTerm.data]);
+            }
+        }
+
+        const isManualMode = (posSettingValue.pos_cash_drawer_mode || 'hybrid') === 'manual';
+        const trimmedHost = typeof deviceConfig.host === 'string' ? deviceConfig.host.trim() : '';
+        const payload = {
+            terminal_id: Number(terminalId),
+            name: (deviceConfig.name || 'Primary Cash Drawer').trim(),
+            drawer_mode: posSettingValue.pos_cash_drawer_mode || 'hybrid',
+            connection_type: deviceConfig.connection_type || 'receipt_printer',
+            transport: deviceConfig.transport || 'local_bridge',
+            host: deviceConfig.connection_type === 'lan' ? (trimmedHost || null) : null,
+            clear_host: deviceConfig.connection_type === 'lan' && trimmedHost === '',
+            port: deviceConfig.connection_type === 'lan' ? Number(deviceConfig.port || 9100) : null,
+            printer_identifier:
+                deviceConfig.connection_type !== 'lan' ? deviceConfig.printer_identifier || null : null,
+            paper_width: deviceConfig.paper_width || '80mm',
+            drawer_kick_pin: Number(deviceConfig.drawer_kick_pin || 2),
+            auto_open_on_cash_sale: isManualMode
+                ? false
+                : Boolean(posSettingValue.pos_cd_auto_open_on_cash_sale),
+        };
+        const res = await saveCashDrawerDevice(payload);
+        if (res.ok && res.data) {
+            setDeviceConfig((prev) => ({
+                ...prev,
+                id: res.data.id,
+                terminal_id: res.data.terminal_id,
+                last_health_status: res.data.last_health_status || prev.last_health_status,
+            }));
+            setDeviceDirty(false);
+        }
+        return res;
+    };
+
+    const handleTestDeviceCommand = async () => {
+        if (testingDevice) return;
+        setTestingDevice(true);
+        setDeviceTestFeedback('');
+
+        let deviceId = deviceConfig.id;
+        if (!deviceId || deviceDirty) {
+            const saved = await ensureDeviceSaved();
+            if (!saved.ok) {
+                setTestingDevice(false);
+                setDeviceTestFeedback(saved.message || 'Save hardware config first.');
+                return;
+            }
+            deviceId = saved.data?.id;
+        }
+
+        const res = await recordCashDrawerDeviceHealth({
+            device_id: deviceId,
+            status: 'not_configured',
+            error_message: 'Phase B preview log: hardware execution deferred to Phase C.',
+            log_test_event: true,
+        });
+        setTestingDevice(false);
+
+        if (res.ok) {
+            setDeviceConfig((prev) => ({
+                ...prev,
+                last_health_status: res.data?.last_health_status || 'not_configured',
+            }));
+            setDeviceTestFeedback(
+                'Simulated test event logged cleanly. Live ESC/POS hardware kick is deferred to Phase C.'
+            );
+        } else {
+            setDeviceTestFeedback(res.message || 'Failed to log test event.');
+        }
+    };
+
+    const handleToggleDenomination = async (denom, nextActive) => {
+        setDenomError('');
+        setDenomMessage('');
+        const res = await updateDenomination(denom.id, { is_active: Boolean(nextActive) });
+        if (res.ok) {
+            setDenomMessage(`Updated ${denom.label} (${denom.type}).`);
+            const refreshed = await fetchDenominations();
+            if (refreshed.ok) {
+                setCdCurrency(refreshed.data.currency || null);
+                setDenominations(refreshed.data.denominations || []);
+            }
+        } else {
+            setDenomError(res.message || 'Failed to update denomination.');
+        }
+    };
+
+    const handleAddCustomDenomination = async (payload) => {
+        setDenomError('');
+        setDenomMessage('');
+        const res = await createCustomDenomination({
+            ...payload,
+            currency_id: cdCurrency?.id,
+        });
+        if (res.ok) {
+            setDenomMessage(res.message || 'Custom denomination saved.');
+            const refreshed = await fetchDenominations();
+            if (refreshed.ok) {
+                setCdCurrency(refreshed.data.currency || null);
+                setDenominations(refreshed.data.denominations || []);
+            }
+            return true;
+        }
+        setDenomError(res.message || 'Failed to save custom denomination.');
+        return false;
+    };
+
+    const handleRestoreDenominationDefaults = async () => {
+        setDenomError('');
+        setDenomMessage('');
+        const res = await resetDenominationDefaults({
+            currency_id: cdCurrency?.id,
+        });
+        if (res.ok) {
+            setDenomMessage(res.message || 'Currency denomination defaults restored.');
+            const refreshed = await fetchDenominations();
+            if (refreshed.ok) {
+                setCdCurrency(refreshed.data.currency || null);
+                setDenominations(refreshed.data.denominations || []);
+            }
+        } else {
+            setDenomError(res.message || 'Failed to restore defaults.');
+        }
     };
 
     const onEdit = async (event) => {
@@ -258,9 +613,20 @@ const PosSetting = () => {
         try {
             const result = await dispatch(editPosSetting(prepareFormData(posSettingValue)));
             if (result?.ok) {
+                if (posSettingValue.pos_cash_drawer_enabled && deviceDirty) {
+                    const devRes = await ensureDeviceSaved();
+                    if (!devRes.ok) {
+                        setSaveError(
+                            devRes.message ||
+                                'POS settings saved, but hardware device config could not be saved.'
+                        );
+                        return;
+                    }
+                }
                 isDirtyRef.current = false;
                 setIsDirty(false);
                 setSelectAudio(null);
+                setBridgeSecretInput('');
                 setSaveSuccess(result?.data?.message || 'POS settings updated successfully.');
             } else {
                 setSaveError(result?.message || 'Failed to update POS settings.');
@@ -277,6 +643,7 @@ const PosSetting = () => {
         setPosSettingValue((prev) => ({
             ...prev,
             ...POS_DISPLAY_DEFAULTS,
+            ...CASH_DRAWER_DEFAULTS,
         }));
         setErrors((prev) => ({ ...prev, pos_grid_columns: '' }));
         setShowResetModal(false);
@@ -669,6 +1036,35 @@ const PosSetting = () => {
                         </div>
                     </div>
                 </section>
+
+                {/* SECTION D — Cash Drawer Settings */}
+                <CashDrawerSettingsSection
+                    cashDrawerSettings={posSettingValue}
+                    onToggleMaster={handleCashDrawerMasterToggle}
+                    onModeChange={handleCashDrawerModeChange}
+                    onHandlingToggle={handleCashDrawerHandlingToggle}
+                    bridgeSecretInput={bridgeSecretInput}
+                    bridgeSecretConfigured={bridgeSecretConfigured}
+                    onBridgeSecretChange={(val) => {
+                        markDirty();
+                        setBridgeSecretInput(val);
+                    }}
+                    deviceConfig={deviceConfig}
+                    onDeviceFieldChange={handleDeviceFieldChange}
+                    terminals={terminals}
+                    currency={cdCurrency}
+                    denominations={denominations}
+                    denomLoading={denomLoading}
+                    denomError={denomError}
+                    denomMessage={denomMessage}
+                    onToggleDenomination={handleToggleDenomination}
+                    onAddCustomDenomination={handleAddCustomDenomination}
+                    onRestoreDenominationDefaults={handleRestoreDenominationDefaults}
+                    onTestDeviceCommand={handleTestDeviceCommand}
+                    testingDevice={testingDevice}
+                    deviceTestFeedback={deviceTestFeedback}
+                    isSaving={isSaving}
+                />
 
                 {/* Save / Reset Actions */}
                 <div className="pos-settings-actions">

@@ -22,6 +22,7 @@ const DocumentPrintPreview = ({
     onLegacyPdfDownload = null,
     endpoint = "documents/pdf",
     storeId = null,
+    includeDenominations = false,
 }) => {
     const [format, setFormat] = useState(initialFormat);
     const [isDownloading, setIsDownloading] = useState(false);
@@ -56,6 +57,7 @@ const DocumentPrintPreview = ({
                 fileName: `${documentType}-${documentData?.reference || documentId || "report"}-${format}.pdf`,
                 endpoint,
                 storeId,
+                includeDenominations,
             });
         } catch (err) {
             setErrorMsg(err?.response?.data?.message || err?.message || "Failed to generate PDF.");

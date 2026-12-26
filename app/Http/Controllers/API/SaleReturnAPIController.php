@@ -7,6 +7,7 @@ use App\Http\Requests\CreateSaleReturnRequest;
 use App\Http\Requests\UpdateSaleReturnRequest;
 use App\Http\Resources\SaleReturnCollection;
 use App\Http\Resources\SaleReturnResource;
+use App\Models\CashDrawerMovement;
 use App\Models\Customer;
 use App\Models\ManageStock;
 use App\Models\PaymentMethod;
@@ -16,6 +17,9 @@ use App\Models\Setting;
 use App\Models\Taxes;
 use App\Models\Warehouse;
 use App\Repositories\SaleReturnRepository;
+use App\Services\CashDrawer\CashDrawerSettingsService;
+use App\Services\CashDrawer\CashDrawerShiftService;
+use App\Services\CashDrawer\DenominationService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Exception;
 use Illuminate\Database\Eloquent\Builder;
@@ -23,6 +27,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Intervention\Image\Facades\Image;
 use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
@@ -219,7 +224,16 @@ class SaleReturnAPIController extends AppBaseController
             Auth::user(),
             (int) $salesReturn->warehouse_id
         );
-        $salesReturn = $salesReturn->load('saleReturnItems.product', 'warehouse', 'customer');
+        $salesReturn = $salesReturn->load(
+            'saleReturnItems.product',
+            'warehouse',
+            'customer',
+            'refundPaymentMethod',
+            'shift.terminal',
+            'cashDrawerMovements',
+            'sale:id,reference_code,grand_total,user_id',
+            'sale.user:id,first_name,last_name'
+        );
         $keyName = [
             'store_email',
             'store_name',
@@ -254,7 +268,7 @@ class SaleReturnAPIController extends AppBaseController
             (int) $saleReturn->warehouse_id
         );
         ini_set('memory_limit', '-1');
-        $saleReturn = $saleReturn->load('customer', 'saleReturnItems.product');
+        $saleReturn = $saleReturn->load('customer', 'saleReturnItems.product', 'refundPaymentMethod', 'shift.terminal', 'sale.user');
         $data = [];
         if (Storage::exists('pdf/sale_return-' . $saleReturn->reference_code . '.pdf')) {
             Storage::delete('pdf/sale_return-' . $saleReturn->reference_code . '.pdf');
@@ -336,15 +350,32 @@ class SaleReturnAPIController extends AppBaseController
                 }
             }
 
+            $deltaPaid = max(0.0, $grandTotal - $previousPaid);
+            $activeShift = ($tenantId !== '' && $actor && Schema::hasTable('pos_register_shifts'))
+                ? app(CashDrawerShiftService::class)->getCurrentOpenShift($tenantId, (int) $actor->id)
+                : null;
+            if (! $activeShift && ! empty($saleReturn->shift_id) && Schema::hasTable('pos_register_shifts')) {
+                $returnShift = \App\Models\PosRegisterShift::withoutGlobalScope('tenant')
+                    ->where('tenant_id', $tenantId)
+                    ->whereKey((int) $saleReturn->shift_id)
+                    ->first();
+                if ($returnShift && $returnShift->isOpen()) {
+                    $activeShift = $returnShift;
+                }
+            }
+
             $updates = [
                 'payment_status' => SaleReturn::PAID,
                 'paid_amount' => $grandTotal,
             ];
+            if ($activeShift && empty($saleReturn->shift_id) && Schema::hasColumn('sales_return', 'shift_id')) {
+                $updates['shift_id'] = $activeShift->id;
+            }
             if (
                 ! empty($saleReturn->payment_type)
                 && empty($saleReturn->refund_payment_method_id)
                 && $methodModel
-                && \Illuminate\Support\Facades\Schema::hasColumn('sales_return', 'refund_payment_method_id')
+                && Schema::hasColumn('sales_return', 'refund_payment_method_id')
             ) {
                 $updates['refund_payment_method_id'] = $methodModel->id;
             }
@@ -352,6 +383,61 @@ class SaleReturnAPIController extends AppBaseController
                 $updates['payment_type'] = $methodModel->id;
             }
             $saleReturn->update($updates);
+
+            if (
+                $deltaPaid > 0
+                && $activeShift
+                && $actor
+                && app(CashDrawerSettingsService::class)->isEnabled($tenantId)
+                && Schema::hasTable('cash_drawer_movements')
+            ) {
+                $isCashRefund = false;
+                if ($refundMethodId !== null && $refundMethodId !== '') {
+                    $isCashRefund = (bool) ($methodModel && $methodModel->isCashMethod());
+                } elseif ($saleReturn->sale_id) {
+                    $salePaymentType = Sale::withoutGlobalScope('tenant')
+                        ->where('tenant_id', $tenantId)
+                        ->whereKey($saleReturn->sale_id)
+                        ->value('payment_type');
+                    if ($salePaymentType) {
+                        $saleMethodModel = PaymentMethod::withoutGlobalScope('tenant')
+                            ->where('tenant_id', $tenantId)
+                            ->whereKey((int) $salePaymentType)
+                            ->first();
+                        $isCashRefund = (bool) ($saleMethodModel && $saleMethodModel->isCashMethod());
+                    }
+                }
+
+                $alreadyLoggedMinor = (int) CashDrawerMovement::withoutGlobalScope('tenant')
+                    ->where('tenant_id', $tenantId)
+                    ->where('movement_type', CashDrawerMovement::TYPE_REFUND_CASH)
+                    ->where('reference_type', 'sale_return')
+                    ->where('reference_id', $saleReturn->id)
+                    ->sum('amount_minor');
+
+                $deltaRefundMinor = max(
+                    0,
+                    min(
+                        DenominationService::toMinor($deltaPaid),
+                        DenominationService::toMinor($grandTotal) - $alreadyLoggedMinor
+                    )
+                );
+
+                if ($isCashRefund && $deltaRefundMinor > 0) {
+                    app(CashDrawerShiftService::class)->recordMovement(
+                        $activeShift,
+                        $actor,
+                        CashDrawerMovement::TYPE_REFUND_CASH,
+                        CashDrawerMovement::DIRECTION_OUT,
+                        DenominationService::fromMinor($deltaRefundMinor),
+                        [
+                            'reference_type' => 'sale_return',
+                            'reference_id' => $saleReturn->id,
+                            'reason' => 'Sale return cash refund settled #' . ($saleReturn->reference_code ?: $saleReturn->id),
+                        ]
+                    );
+                }
+            }
 
             DB::commit();
 

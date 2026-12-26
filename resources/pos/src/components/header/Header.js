@@ -32,7 +32,7 @@ import StoreWarningModal from './StoreWarningModal.jsx';
 import SubscriptionWarningModal from './SubscriptionWarningModal.jsx';
 import NotificationBellDropdown from '../notifications/NotificationBellDropdown';
 import QuickJumpSearch from './QuickJumpSearch';
-import { adminMenu } from '../../config/asideConfig';
+import { prepareAdminMenuRoutes } from '../../config/asideConfig';
 
 const Header = (props) => {
     const { logoutAction, newRoutes } = props;
@@ -167,7 +167,7 @@ const Header = (props) => {
                     <ul className='nav align-items-center flex-nowrap sm-header-utility-list'>
                         <li className="sm-header-quickjump-item d-flex align-items-center">
                             <QuickJumpSearch
-                                menuItems={loginUser?.roles === ROLES.SUPER_ADMIN ? adminMenu : (newRoutes || [])}
+                                menuItems={loginUser?.roles === ROLES.SUPER_ADMIN ? prepareAdminMenuRoutes() : (newRoutes || [])}
                             />
                         </li>
                         <li className="sm-nav-divider d-none d-xxl-block" aria-hidden="true" />

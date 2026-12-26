@@ -370,6 +370,16 @@ class SettingRepository extends BaseRepository
                 'pos_show_category_filter',
                 'pos_show_brand_filter',
                 'pos_use_default_warehouse',
+                'pos_cash_drawer_enabled',
+                'pos_cd_denomination_tracking',
+                'pos_cd_require_checkout_denominations',
+                'pos_cd_allow_over_tender_change',
+                'pos_cd_opening_cash_balance',
+                'pos_cd_cash_in_out',
+                'pos_cd_closing_cash_count',
+                'pos_cd_blind_closing',
+                'pos_cd_variance_tracking',
+                'pos_cd_auto_open_on_cash_sale',
             ];
 
             $settingInputArray = Arr::only($input, array_merge([
@@ -377,6 +387,7 @@ class SettingRepository extends BaseRepository
                 'click_audio',
                 'show_pos_stock_product',
                 'pos_grid_columns',
+                'pos_cash_drawer_mode',
             ], $booleanKeys));
 
             foreach ($booleanKeys as $bKey) {
@@ -386,6 +397,20 @@ class SettingRepository extends BaseRepository
             }
             if (array_key_exists('pos_grid_columns', $settingInputArray)) {
                 $settingInputArray['pos_grid_columns'] = (string) (int) $settingInputArray['pos_grid_columns'];
+            }
+            if (array_key_exists('pos_cash_drawer_mode', $settingInputArray)) {
+                $mode = strtolower(trim((string) $settingInputArray['pos_cash_drawer_mode']));
+                if (in_array($mode, ['manual', 'physical', 'hybrid'], true)) {
+                    $settingInputArray['pos_cash_drawer_mode'] = $mode;
+                    if ($mode === 'manual') {
+                        $settingInputArray['pos_cd_auto_open_on_cash_sale'] = 'false';
+                    }
+                } else {
+                    unset($settingInputArray['pos_cash_drawer_mode']);
+                }
+            }
+            if (! empty($input['pos_cd_bridge_secret'])) {
+                $settingInputArray['pos_cd_bridge_secret'] = (string) $input['pos_cd_bridge_secret'];
             }
 
             $activeTenantId = getActiveStore()?->tenant_id ?? Auth::user()?->tenant_id;

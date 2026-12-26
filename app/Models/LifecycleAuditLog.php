@@ -73,4 +73,9 @@ class LifecycleAuditLog extends Model
     {
         return $this->belongsTo(Store::class, 'store_id');
     }
+
+    public function approvalRequest(): BelongsTo
+    {
+        return $this->belongsTo(LifecycleApprovalRequest::class, 'approval_request_id');
+    }
 }

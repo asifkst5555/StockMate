@@ -3,24 +3,25 @@
 namespace App\Exports;
 
 use App\Models\Purchase;
+use App\Services\Reporting\SalesReportQueryService;
+use Illuminate\Support\Facades\Auth;
 use Maatwebsite\Excel\Concerns\FromView;
 
 class PurchaseReportExport implements FromView
 {
     public function view(): \Illuminate\Contracts\View\View
     {
-        $startDate = request()->get('start_date');
-        $endDate = request()->get('end_date');
+        $startDate = SalesReportQueryService::normalizeDate(request()->get('start_date'));
+        $endDate = SalesReportQueryService::normalizeDate(request()->get('end_date'));
 
-        if ($startDate != 'null' && $endDate != 'null' && $startDate && $endDate) {
-            $purchases = Purchase::lifecycleActive()->with(['purchaseItems', 'warehouse', 'supplier'])->whereDate('created_at', '>=',
-                $startDate)
-                ->whereDate('created_at', '<=', $endDate)
-                ->get();
-        } else {
-            $purchases = Purchase::lifecycleActive()->with(['purchaseItems', 'warehouse', 'supplier'])->get();
+        $query = Purchase::lifecycleActive()->with(['purchaseItems', 'warehouse', 'supplier']);
+        SalesReportQueryService::scopeWarehouseQueryByStoreAccess($query, Auth::user());
+
+        if ($startDate && $endDate) {
+            $query->whereDate('created_at', '>=', $startDate)
+                ->whereDate('created_at', '<=', $endDate);
         }
 
-        return view('excel.all-purchase-report-excel', ['purchases' => $purchases]);
+        return view('excel.all-purchase-report-excel', ['purchases' => $query->get()]);
     }
 }

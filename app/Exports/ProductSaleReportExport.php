@@ -3,6 +3,8 @@
 namespace App\Exports;
 
 use App\Models\Sale;
+use App\Services\Reporting\SalesReportQueryService;
+use Illuminate\Support\Facades\Auth;
 use Maatwebsite\Excel\Concerns\FromView;
 
 class ProductSaleReportExport implements FromView
@@ -11,9 +13,11 @@ class ProductSaleReportExport implements FromView
     {
         $productId = request()->get('product_id');
 
-        $sales = Sale::lifecycleActive()->whereHas('saleItems', function ($q) use ($productId) {
+        $query = Sale::lifecycleActive()->whereHas('saleItems', function ($q) use ($productId) {
             $q->where('product_id', '=', $productId);
-        })->with(['saleItems.product', 'customer'])->get();
+        })->with(['saleItems.product', 'customer']);
+        SalesReportQueryService::scopeWarehouseQueryByStoreAccess($query, Auth::user());
+        $sales = $query->get();
 
         return view('excel.product-sale-report-excel', ['sales' => $sales, 'productId' => $productId]);
     }

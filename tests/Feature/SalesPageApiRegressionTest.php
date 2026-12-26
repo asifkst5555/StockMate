@@ -11,6 +11,7 @@ use App\Models\Sale;
 use App\Models\Store;
 use App\Models\Subscription;
 use App\Models\User;
+use App\Models\UserStore;
 use App\Models\Warehouse;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -24,11 +25,14 @@ class SalesPageApiRegressionTest extends TestCase
 {
     private User $superAdmin;
     private User $adminA;
-    private User $salesUserA;
-    private User $adminB;
+    private User $storeRestrictedUser;
+    private User $multiWarehouseUser;
+    private User $noWarehouseUser;
+    private Store $storeA1;
+    private Store $storeA2;
     private Warehouse $whA1;
     private Warehouse $whA2;
-    private Warehouse $whB1;
+    private Warehouse $whA3;
 
     protected function setUp(): void
     {
@@ -311,30 +315,35 @@ class SalesPageApiRegressionTest extends TestCase
         ]);
         $this->superAdmin->assignRole($sadminRole);
 
-        MultiTenant::create(['id' => 'tenant-sales-a']);
-        MultiTenant::create(['id' => 'tenant-sales-b']);
+        MultiTenant::create(['id' => 'tenant-sales']);
 
         $adminRole = Role::create(['name' => Role::ADMIN, 'display_name' => 'Admin', 'guard_name' => 'web']);
         $adminRole->givePermissionTo(['view_sale', 'create_sale', 'edit_sale', 'delete_sale', 'manage_sale']);
 
         $this->adminA = User::create([
-            'tenant_id' => 'tenant-sales-a',
-            'email' => 'admina@salesreg.test',
+            'tenant_id' => 'tenant-sales',
+            'email' => 'admin@salesreg.test',
             'password' => Hash::make('Secret@123'),
             'email_verified_at' => now(),
             'status' => 1,
         ]);
         $this->adminA->assignRole($adminRole);
 
-        $storeA = Store::create([
-            'tenant_id' => 'tenant-sales-a',
+        $this->storeA1 = Store::create([
+            'tenant_id' => 'tenant-sales',
             'user_id' => $this->adminA->id,
-            'name' => 'Store A',
+            'name' => 'Store One',
+            'status' => 1,
+        ]);
+        $this->storeA2 = Store::create([
+            'tenant_id' => 'tenant-sales',
+            'user_id' => $this->adminA->id,
+            'name' => 'Store Two',
             'status' => 1,
         ]);
 
         Subscription::withoutGlobalScopes()->create([
-            'tenant_id' => 'tenant-sales-a',
+            'tenant_id' => 'tenant-sales',
             'user_id' => $this->adminA->id,
             'plan_id' => $plan->id,
             'status' => Subscription::ACTIVE,
@@ -343,91 +352,88 @@ class SalesPageApiRegressionTest extends TestCase
         ]);
 
         $salesRole = Role::create([
-            'tenant_id' => 'tenant-sales-a',
+            'tenant_id' => 'tenant-sales',
             'name' => 'cashier_salesreg',
             'display_name' => 'Cashier',
             'guard_name' => 'web',
         ]);
         $salesRole->givePermissionTo(['view_sale']);
 
-        $this->salesUserA = User::create([
-            'tenant_id' => 'tenant-sales-a',
-            'store_id' => $storeA->id,
-            'email' => 'cashiera@salesreg.test',
+        $this->storeRestrictedUser = User::create([
+            'tenant_id' => 'tenant-sales',
+            'store_id' => $this->storeA1->id,
+            'email' => 'store1@salesreg.test',
             'password' => Hash::make('Secret@123'),
             'email_verified_at' => now(),
             'status' => 1,
         ]);
-        $this->salesUserA->assignRole($salesRole);
+        $this->storeRestrictedUser->assignRole($salesRole);
+        UserStore::create(['user_id' => $this->storeRestrictedUser->id, 'store_id' => $this->storeA1->id]);
 
-        $this->adminB = User::create([
-            'tenant_id' => 'tenant-sales-b',
-            'email' => 'adminb@salesreg.test',
+        $this->multiWarehouseUser = User::create([
+            'tenant_id' => 'tenant-sales',
+            'store_id' => $this->storeA1->id,
+            'email' => 'multi@salesreg.test',
             'password' => Hash::make('Secret@123'),
             'email_verified_at' => now(),
             'status' => 1,
         ]);
-        $this->adminB->assignRole($adminRole);
+        $this->multiWarehouseUser->assignRole($salesRole);
+        UserStore::create(['user_id' => $this->multiWarehouseUser->id, 'store_id' => $this->storeA1->id]);
+        UserStore::create(['user_id' => $this->multiWarehouseUser->id, 'store_id' => $this->storeA2->id]);
 
-        $storeB = Store::create([
-            'tenant_id' => 'tenant-sales-b',
-            'user_id' => $this->adminB->id,
-            'name' => 'Store B',
+        $this->noWarehouseUser = User::create([
+            'tenant_id' => 'tenant-sales',
+            'store_id' => null,
+            'email' => 'nowh@salesreg.test',
+            'password' => Hash::make('Secret@123'),
+            'email_verified_at' => now(),
             'status' => 1,
         ]);
+        $this->noWarehouseUser->assignRole($salesRole);
 
-        Subscription::withoutGlobalScopes()->create([
-            'tenant_id' => 'tenant-sales-b',
-            'user_id' => $this->adminB->id,
-            'plan_id' => $plan->id,
-            'status' => Subscription::ACTIVE,
-            'start_date' => now()->subDays(5),
-            'end_date' => now()->addDays(25),
-        ]);
+        $this->whA1 = Warehouse::withoutGlobalScopes()->create(['tenant_id' => 'tenant-sales', 'store_id' => $this->storeA1->id, 'name' => 'WH-One-A']);
+        $this->whA2 = Warehouse::withoutGlobalScopes()->create(['tenant_id' => 'tenant-sales', 'store_id' => $this->storeA1->id, 'name' => 'WH-One-B']);
+        $this->whA3 = Warehouse::withoutGlobalScopes()->create(['tenant_id' => 'tenant-sales', 'store_id' => $this->storeA2->id, 'name' => 'WH-Two-A']);
 
-        $this->whA1 = Warehouse::withoutGlobalScopes()->create(['tenant_id' => 'tenant-sales-a', 'store_id' => $storeA->id, 'name' => 'WH-A-1']);
-        $this->whA2 = Warehouse::withoutGlobalScopes()->create(['tenant_id' => 'tenant-sales-a', 'store_id' => $storeA->id, 'name' => 'WH-A-2']);
-        $this->whB1 = Warehouse::withoutGlobalScopes()->create(['tenant_id' => 'tenant-sales-b', 'store_id' => $storeB->id, 'name' => 'WH-B-1']);
-
-        $customerA = Customer::withoutGlobalScopes()->create(['tenant_id' => 'tenant-sales-a', 'name' => 'Walk-in A']);
-        $customerB = Customer::withoutGlobalScopes()->create(['tenant_id' => 'tenant-sales-b', 'name' => 'Walk-in B']);
-        PaymentMethod::withoutGlobalScopes()->create(['tenant_id' => 'tenant-sales-a', 'name' => 'Cash', 'status' => 1]);
+        $customer = Customer::withoutGlobalScopes()->create(['tenant_id' => 'tenant-sales', 'name' => 'Walk-in']);
+        PaymentMethod::withoutGlobalScopes()->create(['tenant_id' => 'tenant-sales', 'name' => 'Cash', 'status' => 1]);
         DB::table('settings')->insert([
-            ['tenant_id' => 'tenant-sales-a', 'key' => 'currency', 'value' => (string) $currencyId],
-            ['tenant_id' => 'tenant-sales-a', 'key' => 'date_format', 'value' => 'y-m-d'],
+            ['tenant_id' => 'tenant-sales', 'key' => 'currency', 'value' => (string) $currencyId],
+            ['tenant_id' => 'tenant-sales', 'key' => 'date_format', 'value' => 'y-m-d'],
         ]);
 
         Sale::withoutGlobalScopes()->create([
-            'tenant_id' => 'tenant-sales-a',
+            'tenant_id' => 'tenant-sales',
             'date' => '2026-12-20',
-            'customer_id' => $customerA->id,
+            'customer_id' => $customer->id,
             'warehouse_id' => $this->whA1->id,
             'user_id' => $this->adminA->id,
-            'reference_code' => 'SA-A-WH1',
+            'reference_code' => 'SA-S1-WH1',
             'grand_total' => 100,
             'paid_amount' => 100,
             'status' => Sale::COMPLETED,
             'payment_status' => Sale::PAID,
         ]);
         Sale::withoutGlobalScopes()->create([
-            'tenant_id' => 'tenant-sales-a',
+            'tenant_id' => 'tenant-sales',
             'date' => '2026-12-25',
-            'customer_id' => $customerA->id,
+            'customer_id' => $customer->id,
             'warehouse_id' => $this->whA2->id,
             'user_id' => $this->adminA->id,
-            'reference_code' => 'SA-A-WH2',
+            'reference_code' => 'SA-S1-WH2',
             'grand_total' => 200,
             'paid_amount' => 200,
             'status' => Sale::COMPLETED,
             'payment_status' => Sale::PAID,
         ]);
         Sale::withoutGlobalScopes()->create([
-            'tenant_id' => 'tenant-sales-b',
+            'tenant_id' => 'tenant-sales',
             'date' => '2026-12-26',
-            'customer_id' => $customerB->id,
-            'warehouse_id' => $this->whB1->id,
-            'user_id' => $this->adminB->id,
-            'reference_code' => 'SA-B-WH1',
+            'customer_id' => $customer->id,
+            'warehouse_id' => $this->whA3->id,
+            'user_id' => $this->adminA->id,
+            'reference_code' => 'SA-S2-WH3',
             'grand_total' => 300,
             'paid_amount' => 300,
             'status' => Sale::COMPLETED,
@@ -437,7 +443,7 @@ class SalesPageApiRegressionTest extends TestCase
 
     public function test_sales_page_initialization_endpoints_succeed_for_authorized_user(): void
     {
-        $this->actingAs($this->salesUserA, 'sanctum');
+        $this->actingAs($this->storeRestrictedUser, 'sanctum');
 
         $this->getJson('/api/config')->assertOk()->assertJsonPath('data.has_role', true);
         $this->getJson('/api/front-setting')->assertOk();
@@ -447,21 +453,38 @@ class SalesPageApiRegressionTest extends TestCase
         $this->getJson('/api/sales?sort=-created_at&page[size]=10&page[number]=1')->assertOk();
     }
 
-    public function test_tenant_isolation_and_warehouse_filter_on_sales_api(): void
+    public function test_store_restricted_user_with_multiple_authorized_warehouses_and_single_warehouse_filter(): void
     {
-        $this->actingAs($this->salesUserA, 'sanctum');
+        $this->actingAs($this->storeRestrictedUser, 'sanctum');
 
         $res = $this->getJson('/api/sales')->assertOk();
         $refs = collect($res->json('data'))->pluck('attributes.reference_code')->all();
-        $this->assertEqualsCanonicalizing(['SA-A-WH1', 'SA-A-WH2'], $refs);
-        $this->assertNotContains('SA-B-WH1', $refs);
+        $this->assertEqualsCanonicalizing(['SA-S1-WH1', 'SA-S1-WH2'], $refs);
+        $this->assertNotContains('SA-S2-WH3', $refs);
 
         $singleWh = $this->getJson('/api/sales?warehouse_id=' . $this->whA1->id)->assertOk();
         $singleRefs = collect($singleWh->json('data'))->pluck('attributes.reference_code')->all();
-        $this->assertSame(['SA-A-WH1'], $singleRefs);
+        $this->assertSame(['SA-S1-WH1'], $singleRefs);
 
-        $crossTenant = $this->getJson('/api/sales?warehouse_id=' . $this->whB1->id)->assertOk();
-        $this->assertSame([], $crossTenant->json('data'));
+        $this->getJson('/api/sales?warehouse_id=' . $this->whA3->id)->assertStatus(403);
+    }
+
+    public function test_multi_store_authorized_user_sees_all_authorized_warehouses(): void
+    {
+        $this->actingAs($this->multiWarehouseUser, 'sanctum');
+
+        $res = $this->getJson('/api/sales')->assertOk();
+        $refs = collect($res->json('data'))->pluck('attributes.reference_code')->all();
+        $this->assertEqualsCanonicalizing(['SA-S1-WH1', 'SA-S1-WH2', 'SA-S2-WH3'], $refs);
+    }
+
+    public function test_user_with_no_warehouse_access_receives_empty_sales_collection(): void
+    {
+        $this->actingAs($this->noWarehouseUser, 'sanctum');
+
+        $res = $this->getJson('/api/sales')->assertOk();
+        $this->assertSame([], $res->json('data'));
+        $this->assertSame(0, (int) $res->json('meta.total'));
     }
 
     public function test_super_admin_can_fetch_config_and_receives_clean_403_on_tenant_sales_endpoint(): void
@@ -478,7 +501,7 @@ class SalesPageApiRegressionTest extends TestCase
 
         $page1 = $this->getJson('/api/sales?page[size]=1&page[number]=1')->assertOk();
         $this->assertCount(1, $page1->json('data'));
-        $this->assertSame(2, (int) $page1->json('meta.total'));
+        $this->assertSame(3, (int) $page1->json('meta.total'));
 
         $page2 = $this->getJson('/api/sales?page[size]=1&page[number]=2')->assertOk();
         $this->assertCount(1, $page2->json('data'));
@@ -489,6 +512,6 @@ class SalesPageApiRegressionTest extends TestCase
 
         $dateFiltered = $this->getJson('/api/sales?start_date=2026-12-24&end_date=2026-12-27')->assertOk();
         $refs = collect($dateFiltered->json('data'))->pluck('attributes.reference_code')->all();
-        $this->assertSame(['SA-A-WH2'], $refs);
+        $this->assertEqualsCanonicalizing(['SA-S1-WH2', 'SA-S2-WH3'], $refs);
     }
 }

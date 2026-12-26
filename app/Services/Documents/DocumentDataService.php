@@ -12,7 +12,10 @@ use App\Models\Setting;
 use App\Models\Store;
 use App\Models\Transfer;
 use App\Models\User;
+use App\Services\Reporting\SalesReportQueryService;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\Facades\Schema;
+use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 
 class DocumentDataService
 {
@@ -78,13 +81,45 @@ class DocumentDataService
             abort(422, 'Document ID is required.');
         }
 
-        $record = $modelClass::with($with)->findOrFail($id);
+        $record = $modelClass::findOrFail($id);
 
-        if (! $user->hasRole('superadmin') && (string) ($record->tenant_id ?? '') !== (string) ($user->tenant_id ?? '')) {
+        if (! $user->hasRole('superadmin') && (
+            (string) ($user->tenant_id ?? '') === ''
+            || (string) ($record->tenant_id ?? '') !== (string) $user->tenant_id
+        )) {
             throw new AuthorizationException('Cross-tenant document access is forbidden.');
         }
 
-        return $record;
+        $allowedStoreIds = SalesReportQueryService::resolveAccessibleStoreIds($user);
+        if ($allowedStoreIds !== null) {
+            try {
+                if ($record instanceof Transfer) {
+                    $warehouseIds = array_values(array_filter([
+                        $record->from_warehouse_id ? (int) $record->from_warehouse_id : null,
+                        $record->to_warehouse_id ? (int) $record->to_warehouse_id : null,
+                    ]));
+                    if (empty($warehouseIds)) {
+                        throw new AuthorizationException('Unauthorized store transfer document access.');
+                    }
+                    foreach ($warehouseIds as $warehouseId) {
+                        SalesReportQueryService::assertWarehouseStoreAccess($user, $warehouseId);
+                    }
+                } elseif (isset($record->warehouse_id) && (int) $record->warehouse_id > 0) {
+                    SalesReportQueryService::assertWarehouseStoreAccess($user, (int) $record->warehouse_id);
+                } elseif ($record instanceof Expense) {
+                    $recordStoreId = ! empty($record->store_id) ? (int) $record->store_id : null;
+                    if (! $recordStoreId || ! in_array($recordStoreId, $allowedStoreIds, true)) {
+                        throw new AuthorizationException('Unauthorized store expense document access.');
+                    }
+                } else {
+                    throw new AuthorizationException('Unauthorized store document access.');
+                }
+            } catch (AccessDeniedHttpException $e) {
+                throw new AuthorizationException($e->getMessage(), 0, $e);
+            }
+        }
+
+        return ! empty($with) ? $record->load($with) : $record;
     }
 
     /**
@@ -93,17 +128,40 @@ class DocumentDataService
      *
      * @throws AuthorizationException
      */
-    private function resolveStoreMetaForReport(User $user, ?int $storeId): array
+    public function resolveStoreMetaForReport(User $user, ?int $storeId): array
     {
         if ($storeId) {
             $store = Store::findOrFail($storeId);
-            if (! $user->hasRole('superadmin') && (string) ($store->tenant_id ?? '') !== (string) ($user->tenant_id ?? '')) {
-                throw new AuthorizationException('Cross-tenant store branding access is forbidden.');
+            if (! $user->hasRole('superadmin')) {
+                if ((string) ($user->tenant_id ?? '') === '' || (string) ($store->tenant_id ?? '') !== (string) $user->tenant_id) {
+                    throw new AuthorizationException('Cross-tenant store branding access is forbidden.');
+                }
+
+                if (! $this->userCanAccessStore($user, $store)) {
+                    throw new AuthorizationException('Unauthorized store branding access.');
+                }
             }
+
             return $this->resolveStoreMeta((string) ($store->tenant_id ?? ''), $store->id);
         }
 
-        return $this->resolveStoreMeta((string) ($user->tenant_id ?? ''), null);
+        if ($user->hasRole('superadmin')) {
+            return $this->resolveStoreMeta((string) ($user->tenant_id ?? ''), null);
+        }
+
+        $fallbackStoreId = ! empty($user->store_id) ? (int) $user->store_id : null;
+
+        return $this->resolveStoreMeta((string) ($user->tenant_id ?? ''), $fallbackStoreId);
+    }
+
+    private function userCanAccessStore(User $user, Store $store): bool
+    {
+        $allowedStoreIds = SalesReportQueryService::resolveAccessibleStoreIds($user);
+        if ($allowedStoreIds === null) {
+            return true;
+        }
+
+        return in_array((int) $store->id, $allowedStoreIds, true);
     }
 
     /**

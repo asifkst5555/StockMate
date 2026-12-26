@@ -82,6 +82,9 @@ class SaleAPIController extends AppBaseController
         }
 
         $input = $request->all();
+        if (! empty($input['warehouse_id'])) {
+            SalesReportQueryService::assertWarehouseStoreAccess(auth()->user(), (int) $input['warehouse_id']);
+        }
         if (isset($input['payment_status']) && $input['payment_status'] != Sale::UNPAID) {
             $grand_total = floatval($input['grand_total'] ?? 0);
             $paymentDetails = $input['payment_details'] ?? [];
@@ -142,18 +145,21 @@ class SaleAPIController extends AppBaseController
 
     public function show($id): SaleResource
     {
-        $sale = $this->saleRepository->with([
+        $sale = Sale::findOrFail($id);
+        SalesReportQueryService::assertWarehouseStoreAccess(auth()->user(), (int) $sale->warehouse_id);
+        $sale->load([
             'saleItems.product.variationProduct.variationType',
             'customer',
             'warehouse',
             'payments',
-        ])->find($id);
+        ]);
 
         return new SaleResource($sale);
     }
 
     public function edit(Sale $sale): SaleResource
     {
+        SalesReportQueryService::assertWarehouseStoreAccess(auth()->user(), (int) $sale->warehouse_id);
         $sale = $sale->load('saleItems.product.stocks', 'warehouse');
 
         return new SaleResource($sale);
@@ -161,7 +167,12 @@ class SaleAPIController extends AppBaseController
 
     public function update(UpdateSaleRequest $request, $id): SaleResource
     {
+        $existingSale = Sale::findOrFail($id);
+        SalesReportQueryService::assertWarehouseStoreAccess(auth()->user(), (int) $existingSale->warehouse_id);
         $input = $request->all();
+        if (! empty($input['warehouse_id'])) {
+            SalesReportQueryService::assertWarehouseStoreAccess(auth()->user(), (int) $input['warehouse_id']);
+        }
         if (isset($input['payment_status']) && $input['payment_status'] != Sale::UNPAID) {
             $grand_total = floatval($input['grand_total'] ?? 0);
             $paymentDetails = $input['payment_details'] ?? [];
@@ -205,6 +216,7 @@ class SaleAPIController extends AppBaseController
      */
     public function pdfDownload(Sale $sale): JsonResponse
     {
+        SalesReportQueryService::assertWarehouseStoreAccess(auth()->user(), (int) $sale->warehouse_id);
         ini_set('memory_limit', '-1');
         $sale = $sale->load('customer', 'saleItems.product.variationProduct.variationType', 'payments');
         $data = [];
@@ -248,6 +260,7 @@ class SaleAPIController extends AppBaseController
 
     public function saleInfo(Sale $sale): JsonResponse
     {
+        SalesReportQueryService::assertWarehouseStoreAccess(auth()->user(), (int) $sale->warehouse_id);
         $sale = $sale->load('saleItems.product.variationProduct.variationType', 'warehouse', 'customer', 'payments');
         $keyName = [
             'store_email',
@@ -278,9 +291,11 @@ class SaleAPIController extends AppBaseController
     {
         $perPage = getPageSize($request);
         $productId = $request->get('product_id');
-        $sales = $this->saleRepository->whereHas('saleItems', function ($q) use ($productId) {
+        $sales = Sale::lifecycleActive()->whereHas('saleItems', function ($q) use ($productId) {
             $q->where('product_id', '=', $productId);
         })->with(['saleItems.product', 'customer']);
+
+        SalesReportQueryService::scopeWarehouseQueryByStoreAccess($sales, auth()->user(), 'warehouse');
 
         $sales->with([
             'user',

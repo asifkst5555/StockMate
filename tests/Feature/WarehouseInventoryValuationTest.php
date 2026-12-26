@@ -376,6 +376,7 @@ class WarehouseInventoryValuationTest extends TestCase
 
         Schema::create('roles', function (Blueprint $table) {
             $table->id();
+            $table->string('tenant_id')->nullable();
             $table->string('name');
             $table->string('display_name')->nullable();
             $table->string('guard_name')->default('web');

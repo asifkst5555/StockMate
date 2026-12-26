@@ -192,6 +192,7 @@ class Phase1SecurityRbacTest extends TestCase
             $table->string('city');
             $table->string('email')->nullable();
             $table->string('zip_code')->nullable();
+            $table->string('warehouse_type')->nullable();
             $table->boolean('pos_enabled')->default(true);
             $table->timestamps();
         });

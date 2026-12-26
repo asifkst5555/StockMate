@@ -20,6 +20,7 @@ use Exception;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Intervention\Image\Facades\Image;
@@ -46,7 +47,7 @@ class SaleReturnAPIController extends AppBaseController
         $search = $request->filter['search'] ?? '';
         $customer = (Customer::where('name', 'LIKE', "%$search%")->get()->count() != 0);
         $warehouse = (Warehouse::where('name', 'LIKE', "%$search%")->get()->count() != 0);
-        $salesReturn = $this->saleReturnRepository;
+        $salesReturn = SaleReturn::query();
         if ($customer || $warehouse) {
             $salesReturn->whereHas('customer', function (Builder $q) use ($search, $customer) {
                 if ($customer) {
@@ -79,6 +80,11 @@ class SaleReturnAPIController extends AppBaseController
             $salesReturn->where('payment_status', $request->get('payment_status'));
         }
 
+        \App\Services\Reporting\SalesReportQueryService::scopeWarehouseQueryByStoreAccess(
+            $salesReturn,
+            Auth::user(),
+            'warehouse'
+        );
         $this->applyTransactionLifecycleFilter($salesReturn, $request, 'sales_return');
 
         $salesReturn = $salesReturn->paginate($perPage);
@@ -91,6 +97,12 @@ class SaleReturnAPIController extends AppBaseController
     public function store(CreateSaleReturnRequest $request): SaleReturnResource
     {
         $input = $request->all();
+        if (! empty($input['warehouse_id'])) {
+            \App\Services\Reporting\SalesReportQueryService::assertWarehouseStoreAccess(
+                Auth::user(),
+                (int) $input['warehouse_id']
+            );
+        }
         $saleReturn = $this->saleReturnRepository->storeSaleReturn($input);
 
         app(\App\Services\NotificationService::class)->notify([
@@ -111,13 +123,21 @@ class SaleReturnAPIController extends AppBaseController
 
     public function show($id): SaleReturnResource
     {
-        $saleReturn = $this->saleReturnRepository->find($id);
+        $saleReturn = SaleReturn::findOrFail($id);
+        \App\Services\Reporting\SalesReportQueryService::assertWarehouseStoreAccess(
+            Auth::user(),
+            (int) $saleReturn->warehouse_id
+        );
 
         return new SaleReturnResource($saleReturn);
     }
 
     public function edit(SaleReturn $salesReturn): SaleReturnResource
     {
+        \App\Services\Reporting\SalesReportQueryService::assertWarehouseStoreAccess(
+            Auth::user(),
+            (int) $salesReturn->warehouse_id
+        );
         $salesReturn = $salesReturn->load('saleReturnItems.product', 'warehouse');
 
         return new SaleReturnResource($salesReturn);
@@ -129,6 +149,10 @@ class SaleReturnAPIController extends AppBaseController
         if (empty($salesReturn)) {
             return $this->sendError('Sale Return is not created');
         }
+        \App\Services\Reporting\SalesReportQueryService::assertWarehouseStoreAccess(
+            Auth::user(),
+            (int) $salesReturn->warehouse_id
+        );
         $salesReturn = $salesReturn->load('saleReturnItems', 'saleReturnItems.product', 'warehouse');
 
         return new SaleReturnResource($salesReturn);
@@ -136,7 +160,18 @@ class SaleReturnAPIController extends AppBaseController
 
     public function update(UpdateSaleReturnRequest $request, $id): SaleReturnResource
     {
+        $existing = SaleReturn::findOrFail($id);
+        \App\Services\Reporting\SalesReportQueryService::assertWarehouseStoreAccess(
+            Auth::user(),
+            (int) $existing->warehouse_id
+        );
         $input = $request->all();
+        if (! empty($input['warehouse_id'])) {
+            \App\Services\Reporting\SalesReportQueryService::assertWarehouseStoreAccess(
+                Auth::user(),
+                (int) $input['warehouse_id']
+            );
+        }
         $saleReturn = $this->saleReturnRepository->updateSaleReturn($input, $id);
 
         return new SaleReturnResource($saleReturn);
@@ -159,6 +194,10 @@ class SaleReturnAPIController extends AppBaseController
 
     public function saleReturnInfo(SaleReturn $salesReturn): JsonResponse
     {
+        \App\Services\Reporting\SalesReportQueryService::assertWarehouseStoreAccess(
+            Auth::user(),
+            (int) $salesReturn->warehouse_id
+        );
         $salesReturn = $salesReturn->load('saleReturnItems.product', 'warehouse', 'customer');
         $keyName = [
             'store_email',
@@ -189,6 +228,10 @@ class SaleReturnAPIController extends AppBaseController
      */
     public function pdfDownload(SaleReturn $saleReturn): JsonResponse
     {
+        \App\Services\Reporting\SalesReportQueryService::assertWarehouseStoreAccess(
+            Auth::user(),
+            (int) $saleReturn->warehouse_id
+        );
         ini_set('memory_limit', '-1');
         $saleReturn = $saleReturn->load('customer', 'saleReturnItems.product');
         $data = [];
@@ -213,9 +256,14 @@ class SaleReturnAPIController extends AppBaseController
     {
         $perPage = getPageSize($request);
         $productId = $request->get('product_id');
-        $saleReturns = $this->saleReturnRepository->whereHas('saleReturnItems', function ($q) use ($productId) {
+        $saleReturns = SaleReturn::lifecycleActive()->whereHas('saleReturnItems', function ($q) use ($productId) {
             $q->where('product_id', '=', $productId);
         })->with(['saleReturnItems.product', 'customer']);
+        \App\Services\Reporting\SalesReportQueryService::scopeWarehouseQueryByStoreAccess(
+            $saleReturns,
+            Auth::user(),
+            'warehouse'
+        );
 
         $saleReturns = $saleReturns->paginate($perPage);
 
@@ -229,6 +277,10 @@ class SaleReturnAPIController extends AppBaseController
         try {
             DB::beginTransaction();
             $saleReturn = SaleReturn::whereKey($id)->lockForUpdate()->firstOrFail();
+            \App\Services\Reporting\SalesReportQueryService::assertWarehouseStoreAccess(
+                Auth::user(),
+                (int) $saleReturn->warehouse_id
+            );
             $saleReturn->update([
                 'payment_status' => SaleReturn::PAID,
                 'paid_amount' => (float) ($saleReturn->grand_total ?? 0),

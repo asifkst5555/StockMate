@@ -93,6 +93,10 @@ class SaleReturnRepository extends BaseRepository
             if ((int) $sale->warehouse_id !== (int) ($input['warehouse_id'] ?? 0) || (int) $sale->customer_id !== (int) ($input['customer_id'] ?? 0)) {
                 throw new UnprocessableEntityHttpException('Sale return warehouse and customer must match the original sale.');
             }
+            \App\Services\Reporting\SalesReportQueryService::assertWarehouseStoreAccess(
+                auth()->user(),
+                (int) $sale->warehouse_id
+            );
 
             $input['note'] = $input['note'] ?? ($input['notes'] ?? null);
             $input['date'] = $input['date'] ?? date('Y/m/d');
@@ -717,6 +721,10 @@ class SaleReturnRepository extends BaseRepository
             if (! $sale) {
                 throw new UnprocessableEntityHttpException('Sale Does Not exist');
             }
+            \App\Services\Reporting\SalesReportQueryService::assertWarehouseStoreAccess(
+                auth()->user(),
+                (int) $saleReturn->warehouse_id
+            );
 
             if (isset($input['sale_id']) && (int) $input['sale_id'] !== (int) $saleReturn->sale_id) {
                 throw new UnprocessableEntityHttpException('Cannot reassign sale_id on an existing sale return.');

@@ -8,6 +8,7 @@ use App\Http\Resources\ManageStockResource;
 use App\Models\ManageStock;
 use App\Models\StockMovement;
 use App\Repositories\ManageStockRepository;
+use App\Services\Reporting\SalesReportQueryService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -34,7 +35,12 @@ class ManageStockAPIController extends AppBaseController
             && ! in_array(strtolower((string) $warehouseId), ['null', 'undefined', 'all'], true);
         $hasSearchFilter = $search !== '' && strtolower($search) !== 'null';
 
-        $canSearchCost = \App\Models\Product::canViewProductCost($request->user());
+        $actor = $request->user();
+        if ($hasWarehouseFilter) {
+            SalesReportQueryService::assertWarehouseStoreAccess($actor, (int) $warehouseId);
+        }
+
+        $canSearchCost = \App\Models\Product::canViewProductCost($actor);
 
         $stocks = $this->manageStockRepository
             ->whereHas('warehouse', function ($query) {})
@@ -49,10 +55,12 @@ class ManageStockAPIController extends AppBaseController
                     ]);
                 },
             ])
-            ->scopeQuery(function ($query) use ($hasWarehouseFilter, $warehouseId, $hasSearchFilter, $search, $canSearchCost) {
+            ->scopeQuery(function ($query) use ($hasWarehouseFilter, $warehouseId, $hasSearchFilter, $search, $canSearchCost, $actor) {
                 if ($hasWarehouseFilter) {
                     $query->where('manage_stocks.warehouse_id', (int) $warehouseId);
                 }
+
+                SalesReportQueryService::scopeWarehouseQueryByStoreAccess($query, $actor, 'warehouse');
 
                 if ($hasSearchFilter) {
                     $query->whereHas('product', function ($productQuery) use ($search, $canSearchCost) {
@@ -91,8 +99,10 @@ class ManageStockAPIController extends AppBaseController
         ])->latest('id');
 
         if ($request->filled('warehouse_id')) {
-            $query->where('warehouse_id', $request->get('warehouse_id'));
+            SalesReportQueryService::assertWarehouseStoreAccess($request->user(), (int) $request->get('warehouse_id'));
+            $query->where('warehouse_id', (int) $request->get('warehouse_id'));
         }
+        SalesReportQueryService::scopeWarehouseQueryByStoreAccess($query, $request->user(), 'warehouse');
         if ($request->filled('product_ids')) {
             $ids = is_array($request->get('product_ids'))
                 ? $request->get('product_ids')
@@ -132,7 +142,14 @@ class ManageStockAPIController extends AppBaseController
             ->groupBy('manage_stocks.warehouse_id', 'warehouses.name');
 
         if ($request->filled('warehouse_id')) {
-            $query->where('manage_stocks.warehouse_id', $request->get('warehouse_id'));
+            SalesReportQueryService::assertWarehouseStoreAccess($user, (int) $request->get('warehouse_id'));
+            $query->where('manage_stocks.warehouse_id', (int) $request->get('warehouse_id'));
+        }
+        $allowedStoreIds = SalesReportQueryService::resolveAccessibleStoreIds($user);
+        if ($allowedStoreIds === []) {
+            $query->whereRaw('1 = 0');
+        } elseif ($allowedStoreIds !== null) {
+            $query->whereIn('warehouses.store_id', $allowedStoreIds);
         }
 
         $byWarehouse = $query->get();

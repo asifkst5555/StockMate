@@ -14,6 +14,7 @@ use App\Models\Sale;
 use App\Models\SaleReturn;
 use App\Models\Warehouse;
 use App\Repositories\WarehouseRepository;
+use App\Services\Reporting\SalesReportQueryService;
 use App\Services\Reporting\WarehouseInventoryValuationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -39,6 +40,13 @@ class WarehouseAPIController extends AppBaseController
     {
         $perPage = getPageSize($request);
         $query = Warehouse::query()->with('store:id,name,display_name');
+
+        $allowedStoreIds = SalesReportQueryService::resolveAccessibleStoreIds($request->user());
+        if ($allowedStoreIds === []) {
+            $query->whereRaw('1 = 0');
+        } elseif ($allowedStoreIds !== null) {
+            $query->whereIn('store_id', $allowedStoreIds);
+        }
 
         if ($request->filled('store_id')) {
             $query->where('store_id', (int) $request->input('store_id'));
@@ -134,15 +142,23 @@ class WarehouseAPIController extends AppBaseController
             $ownsStore = \App\Models\Store::whereKey($targetStoreId)
                 ->where('tenant_id', $tenantId)
                 ->exists();
-            if (! $ownsStore) {
+            if (
+                ! $ownsStore
+                || ! \App\Services\DynamicForm\DynamicFormValidationService::userCanAccessStore($user, $targetStoreId)
+            ) {
                 abort(403, 'Selected store does not belong to the active tenant.');
             }
             $input['store_id'] = $targetStoreId;
         } else {
-            $resolvedStoreId = \App\Models\Store::where('tenant_id', $tenantId)->value('id');
-            if ($resolvedStoreId) {
-                $input['store_id'] = (int) $resolvedStoreId;
+            $resolvedStoreId = \App\Services\DynamicForm\DynamicFormValidationService::resolveStoreId();
+            if (
+                ! $resolvedStoreId
+                || ! \App\Services\DynamicForm\DynamicFormValidationService::userCanAccessStore($user, $resolvedStoreId)
+                || ! \App\Models\Store::whereKey($resolvedStoreId)->where('tenant_id', $tenantId)->exists()
+            ) {
+                abort(403, 'An accessible store context is required to create a warehouse.');
             }
+            $input['store_id'] = $resolvedStoreId;
         }
 
         $warehouse = new Warehouse($input);
@@ -159,6 +175,7 @@ class WarehouseAPIController extends AppBaseController
     public function warehouseDetails($id)
     {
         Warehouse::whereKey($id)->firstOrFail();
+        SalesReportQueryService::assertWarehouseStoreAccess(auth()->user(), (int) $id);
         $warehouses = ManageStock::where('warehouse_id', $id)->with('product')->get();
 
         $products = [];
@@ -173,6 +190,7 @@ class WarehouseAPIController extends AppBaseController
     public function show($id): WarehouseResource
     {
         $warehouse = Warehouse::with('store:id,name,display_name')->whereKey($id)->firstOrFail();
+        SalesReportQueryService::assertWarehouseStoreAccess(auth()->user(), (int) $warehouse->id);
 
         return new WarehouseResource($warehouse);
     }
@@ -180,6 +198,7 @@ class WarehouseAPIController extends AppBaseController
     public function toggleStatus($id): WarehouseResource
     {
         $warehouse = Warehouse::with('store:id,name,display_name')->whereKey($id)->firstOrFail();
+        SalesReportQueryService::assertWarehouseStoreAccess(auth()->user(), (int) $warehouse->id);
         $warehouse->status = ! (bool) ($warehouse->status ?? true);
         $warehouse->save();
 
@@ -190,6 +209,7 @@ class WarehouseAPIController extends AppBaseController
     {
         $warehouse = Warehouse::with('store:id,name,display_name')->whereKey($id)->firstOrFail();
         $user = auth()->user();
+        SalesReportQueryService::assertWarehouseStoreAccess($user, (int) $warehouse->id);
         $canViewCost = $user && \App\Models\Product::canViewProductCost($user);
 
         $stockRows = ManageStock::where('warehouse_id', $warehouse->id)
@@ -300,6 +320,7 @@ class WarehouseAPIController extends AppBaseController
     public function update(UpdateWarehouseRequest $request, $id): WarehouseResource
     {
         $warehouse = Warehouse::whereKey($id)->firstOrFail();
+        SalesReportQueryService::assertWarehouseStoreAccess(auth()->user(), (int) $warehouse->id);
         $input = $request->only([
             'name',
             'code',
@@ -335,7 +356,10 @@ class WarehouseAPIController extends AppBaseController
             $ownsStore = \App\Models\Store::whereKey($targetStoreId)
                 ->where('tenant_id', $warehouse->tenant_id)
                 ->exists();
-            if (! $ownsStore) {
+            if (
+                ! $ownsStore
+                || ! \App\Services\DynamicForm\DynamicFormValidationService::userCanAccessStore(auth()->user(), $targetStoreId)
+            ) {
                 abort(403, 'Selected store does not belong to the warehouse tenant.');
             }
             $input['store_id'] = $targetStoreId;
@@ -358,6 +382,7 @@ class WarehouseAPIController extends AppBaseController
     public function destroy($id): JsonResponse
     {
         $warehouse = \App\Models\Warehouse::whereKey($id)->firstOrFail();
+        SalesReportQueryService::assertWarehouseStoreAccess(auth()->user(), (int) $warehouse->id);
 
         if (getSettingValue('default_warehouse') == $warehouse->id) {
             return $this->SendError(__('messages.error.default_warehouse_cant_delete'));
@@ -376,16 +401,30 @@ class WarehouseAPIController extends AppBaseController
     public function warehouseReport(Request $request)
     {
         $report = [];
-        if ($request->get('warehouse_id') && ! empty($request->get('warehouse_id')) && $request->get('warehouse_id') != 'null') {
-            $report['sale_count'] = Sale::lifecycleActive()->whereWarehouseId($request->get('warehouse_id'))->count();
-            $report['purchase_count'] = Purchase::lifecycleActive()->whereWarehouseId($request->get('warehouse_id'))->count();
-            $report['sale_return_count'] = SaleReturn::lifecycleActive()->whereWarehouseId($request->get('warehouse_id'))->count();
-            $report['purchase_return_count'] = PurchaseReturn::lifecycleActive()->whereWarehouseId($request->get('warehouse_id'))->count();
+        $user = $request->user();
+        $rawWarehouseId = $request->get('warehouse_id');
+        if ($rawWarehouseId && ! in_array(strtolower((string) $rawWarehouseId), ['null', 'undefined', 'all'], true)) {
+            $warehouseId = (int) $rawWarehouseId;
+            SalesReportQueryService::assertWarehouseStoreAccess($user, $warehouseId);
+            $report['sale_count'] = Sale::lifecycleActive()->whereWarehouseId($warehouseId)->count();
+            $report['purchase_count'] = Purchase::lifecycleActive()->whereWarehouseId($warehouseId)->count();
+            $report['sale_return_count'] = SaleReturn::lifecycleActive()->whereWarehouseId($warehouseId)->count();
+            $report['purchase_return_count'] = PurchaseReturn::lifecycleActive()->whereWarehouseId($warehouseId)->count();
         } else {
-            $report['sale_count'] = Sale::lifecycleActive()->count();
-            $report['purchase_count'] = Purchase::lifecycleActive()->WhereHas('warehouse')->count();
-            $report['sale_return_count'] = SaleReturn::lifecycleActive()->WhereHas('warehouse')->count();
-            $report['purchase_return_count'] = PurchaseReturn::lifecycleActive()->WhereHas('warehouse')->count();
+            $saleQ = Sale::lifecycleActive();
+            $purchaseQ = Purchase::lifecycleActive()->WhereHas('warehouse');
+            $saleReturnQ = SaleReturn::lifecycleActive()->WhereHas('warehouse');
+            $purchaseReturnQ = PurchaseReturn::lifecycleActive()->WhereHas('warehouse');
+
+            SalesReportQueryService::scopeWarehouseQueryByStoreAccess($saleQ, $user, 'warehouse');
+            SalesReportQueryService::scopeWarehouseQueryByStoreAccess($purchaseQ, $user, 'warehouse');
+            SalesReportQueryService::scopeWarehouseQueryByStoreAccess($saleReturnQ, $user, 'warehouse');
+            SalesReportQueryService::scopeWarehouseQueryByStoreAccess($purchaseReturnQ, $user, 'warehouse');
+
+            $report['sale_count'] = $saleQ->count();
+            $report['purchase_count'] = $purchaseQ->count();
+            $report['sale_return_count'] = $saleReturnQ->count();
+            $report['purchase_return_count'] = $purchaseReturnQ->count();
         }
 
         return $this->sendResponse($report, '');

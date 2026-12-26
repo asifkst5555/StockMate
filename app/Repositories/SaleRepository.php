@@ -105,6 +105,11 @@ class SaleRepository extends BaseRepository
                 ->lockForUpdate()
                 ->first();
 
+            \App\Services\Reporting\SalesReportQueryService::assertWarehouseStoreAccess(
+                Auth::user(),
+                (int) $saleInputArray['warehouse_id']
+            );
+
             if ($warehouse && $warehouse->status !== null && ! (bool) $warehouse->status) {
                 throw new UnprocessableEntityHttpException('The selected warehouse is archived/inactive.');
             }
@@ -261,6 +266,9 @@ class SaleRepository extends BaseRepository
             }
 
             return $sale;
+        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException|\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {
+            DB::rollBack();
+            throw $e;
         } catch (Exception $e) {
             DB::rollBack();
             throw new UnprocessableEntityHttpException($e->getMessage());
@@ -516,6 +524,10 @@ class SaleRepository extends BaseRepository
         try {
             DB::beginTransaction();
             $sale = Sale::whereKey($id)->lockForUpdate()->firstOrFail();
+            \App\Services\Reporting\SalesReportQueryService::assertWarehouseStoreAccess(
+                Auth::user(),
+                (int) $sale->warehouse_id
+            );
             if (in_array((string) ($sale->lifecycle_state ?? 'posted'), ['voided', 'reversed'], true)) {
                 throw new UnprocessableEntityHttpException('Cannot edit a voided or reversed sale.');
             }

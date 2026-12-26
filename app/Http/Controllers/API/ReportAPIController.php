@@ -37,6 +37,7 @@ use App\Repositories\ManageStockRepository;
 use App\Repositories\PurchaseRepository;
 use App\Repositories\PurchaseReturnRepository;
 use App\Repositories\SupplierRepository;
+use App\Services\Reporting\SalesReportQueryService;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -150,6 +151,7 @@ class ReportAPIController extends AppBaseController
         $perPage = getPageSize($request);
         $query = Product::leftJoin('sale_items', 'products.id', '=', 'sale_items.product_id')
             ->leftJoin('sales', 'sales.id', '=', 'sale_items.sale_id');
+        SalesReportQueryService::applySaleStoreScopeToJoinedSales($query, Auth::user());
         if (\Illuminate\Support\Facades\Schema::hasColumn('sales', 'lifecycle_state')) {
             $query->where(function ($q) {
                 $q->whereNotIn('sales.lifecycle_state', ['draft', 'pending_approval', 'voided', 'reversed'])
@@ -239,9 +241,25 @@ class ReportAPIController extends AppBaseController
     public function stockAlerts(Request $request, $warehouseId = null): JsonResponse
     {
         $perPage = getPageSize($request);
-        $manageStocks = $this->manageStockRepository->withWhereHas('warehouse')->where('alert', true)->latest();
-        if ($warehouseId != null) {
-            $manageStocks = $manageStocks->where('warehouse_id', $warehouseId);
+        $actor = Auth::user();
+        $hasWarehouseFilter = $warehouseId !== null
+            && $warehouseId !== ''
+            && ! in_array(strtolower((string) $warehouseId), ['null', 'undefined', 'all'], true);
+
+        if ($hasWarehouseFilter) {
+            SalesReportQueryService::assertWarehouseStoreAccess($actor, (int) $warehouseId);
+        }
+
+        $allowedStoreIds = SalesReportQueryService::resolveAccessibleStoreIds($actor);
+        $manageStocks = $this->manageStockRepository->withWhereHas('warehouse', function ($wq) use ($allowedStoreIds) {
+            if ($allowedStoreIds === []) {
+                $wq->whereRaw('1 = 0');
+            } elseif ($allowedStoreIds !== null) {
+                $wq->whereIn('warehouses.store_id', $allowedStoreIds);
+            }
+        })->where('alert', true)->latest();
+        if ($hasWarehouseFilter) {
+            $manageStocks = $manageStocks->where('warehouse_id', (int) $warehouseId);
         }
         $countManageStocks = $manageStocks->count();
         $manageStocks = $manageStocks->paginate($perPage);
@@ -279,43 +297,75 @@ class ReportAPIController extends AppBaseController
     {
         $data = [];
         $today = Carbon::today();
+        $actor = Auth::user();
 
-        $salesDiscount = Sale::lifecycleActive()->where('date', $today)->sum('discount');
-        $salesTax = Sale::lifecycleActive()->where('date', $today)->sum('tax_amount');
-        $salesShippingAmount = Sale::lifecycleActive()->where('date', $today)->sum('shipping');
-        $totalGrandTotalAmount = Sale::lifecycleActive()->where('date', $today)->sum('grand_total');
+        $sumTodaySales = static function (string $column) use ($today, $actor) {
+            $query = Sale::lifecycleActive()->where('date', $today);
+            SalesReportQueryService::scopeWarehouseQueryByStoreAccess($query, $actor);
 
-        $activeSaleScope = static fn ($q) => $q->lifecycleActive();
-        $data['today_sales_cash_payment'] = SalesPayment::whereHas('sale', $activeSaleScope)
-            ->where('payment_date', $today)
+            return $query->sum($column);
+        };
+
+        $salesDiscount = $sumTodaySales('discount');
+        $salesTax = $sumTodaySales('tax_amount');
+        $salesShippingAmount = $sumTodaySales('shipping');
+        $totalGrandTotalAmount = $sumTodaySales('grand_total');
+
+        $activeSaleScope = static fn ($query) => $query->lifecycleActive();
+        $todayPaymentQuery = static function () use ($activeSaleScope, $actor, $today) {
+            $query = SalesPayment::whereHas('sale', $activeSaleScope)
+                ->whereDate('payment_date', $today);
+            SalesReportQueryService::scopeWarehouseQueryByStoreAccess($query, $actor, 'sale.warehouse');
+
+            return $query;
+        };
+        $data['today_sales_cash_payment'] = $todayPaymentQuery()
             ->where('payment_type', SalesPayment::CASH)
             ->sum('amount');
-        $data['today_sales_cheque_payment'] = SalesPayment::whereHas('sale', $activeSaleScope)
-            ->where('payment_date', $today)
+        $data['today_sales_cheque_payment'] = $todayPaymentQuery()
             ->where('payment_type', SalesPayment::CHEQUE)
             ->sum('amount');
-        $data['today_sales_bank_transfer_payment'] = SalesPayment::whereHas('sale', $activeSaleScope)
-            ->where('payment_date', $today)
+        $data['today_sales_bank_transfer_payment'] = $todayPaymentQuery()
             ->where('payment_type', SalesPayment::BANK_TRANSFER)
             ->sum('amount');
-        $data['today_sales_other_payment'] = SalesPayment::whereHas('sale', $activeSaleScope)
-            ->where('payment_date', $today)
+        $data['today_sales_other_payment'] = $todayPaymentQuery()
             ->where('payment_type', SalesPayment::OTHER)
             ->sum('amount');
 
         $data['today_sales_total_amount'] = $totalGrandTotalAmount;
-        $data['today_sales_total_return_amount'] = SaleReturn::lifecycleActive()->where('date', $today)->sum('grand_total');
-        $data['today_sales_payment_amount'] = SalesPayment::whereHas('sale', $activeSaleScope)
-            ->where('payment_date', $today)
-            ->sum('amount');
+        $todayReturnQuery = SaleReturn::lifecycleActive()->where('date', $today);
+        SalesReportQueryService::scopeWarehouseQueryByStoreAccess($todayReturnQuery, $actor);
+        $data['today_sales_total_return_amount'] = $todayReturnQuery->sum('grand_total');
+        $data['today_sales_payment_amount'] = $todayPaymentQuery()->sum('amount');
 
-        $productsData = Product::leftJoin(
+        $allowedStoreIds = SalesReportQueryService::resolveAccessibleStoreIds($actor);
+        $applySaleStoreScope = static function (Builder $query) use ($allowedStoreIds): void {
+            if ($allowedStoreIds === null) {
+                return;
+            }
+            if ($allowedStoreIds === []) {
+                $query->whereRaw('1 = 0');
+
+                return;
+            }
+
+            $query->whereExists(function ($warehouseQuery) use ($allowedStoreIds) {
+                $warehouseQuery->selectRaw('1')
+                    ->from('warehouses')
+                    ->whereColumn('warehouses.id', 'sales.warehouse_id')
+                    ->whereIn('warehouses.store_id', $allowedStoreIds);
+            });
+        };
+
+        $productsQuery = Product::leftJoin(
             'sale_items',
             'products.id',
             '=',
             'sale_items.product_id'
         )
-            ->leftJoin('sales', 'sales.id', '=', 'sale_items.sale_id')
+            ->leftJoin('sales', 'sales.id', '=', 'sale_items.sale_id');
+        $applySaleStoreScope($productsQuery);
+        $productsData = $productsQuery
             ->when(\Illuminate\Support\Facades\Schema::hasColumn('sales', 'lifecycle_state'), function ($q) {
                 $q->where(function ($sub) {
                     $sub->whereNotIn('sales.lifecycle_state', ['draft', 'pending_approval', 'voided', 'reversed'])
@@ -337,7 +387,7 @@ class ReportAPIController extends AppBaseController
         }
         $data['today_total_products_sold'] = $productsSold;
 
-        $data['today_brand_report'] = Brand::leftJoin(
+        $brandsQuery = Brand::leftJoin(
             'products',
             'brands.id',
             '=',
@@ -352,7 +402,9 @@ class ReportAPIController extends AppBaseController
             'sales.id',
             '=',
             'sale_items.sale_id'
-        )
+        );
+        $applySaleStoreScope($brandsQuery);
+        $data['today_brand_report'] = $brandsQuery
             ->when(\Illuminate\Support\Facades\Schema::hasColumn('sales', 'lifecycle_state'), function ($q) {
                 $q->where(function ($sub) {
                     $sub->whereNotIn('sales.lifecycle_state', ['draft', 'pending_approval', 'voided', 'reversed'])
@@ -513,9 +565,13 @@ class ReportAPIController extends AppBaseController
     public function getBestCustomersReport(Request $request): JsonResponse
     {
         $month = Carbon::now()->month;
-        $topCustomers = Customer::withoutGlobalScope('tenant')
-            ->where('customers.tenant_id', Auth::user()->tenant_id)
-            ->leftJoin('sales', 'customers.id', '=', 'sales.customer_id')
+        $actor = Auth::user();
+        $topCustomersQuery = Customer::withoutGlobalScope('tenant')
+            ->where('customers.tenant_id', $actor->tenant_id)
+            ->leftJoin('sales', 'customers.id', '=', 'sales.customer_id');
+        SalesReportQueryService::applySaleStoreScopeToJoinedSales($topCustomersQuery, $actor);
+
+        $topCustomers = $topCustomersQuery
             ->when(\Illuminate\Support\Facades\Schema::hasColumn('sales', 'lifecycle_state'), function ($q) {
                 $q->where(function ($sub) {
                     $sub->whereNotIn('sales.lifecycle_state', ['draft', 'pending_approval', 'voided', 'reversed'])
@@ -528,7 +584,15 @@ class ReportAPIController extends AppBaseController
             ->orderBy('grand_total', 'desc')
             ->latest()
             ->take(5)
-            ->withCount(['sales' => static fn ($q) => $q->lifecycleActive()])
+            ->withCount([
+                'sales' => static function ($q) use ($actor): void {
+                    $q->lifecycleActive();
+                    $eloquentQuery = $q instanceof \Illuminate\Database\Eloquent\Relations\Relation
+                        ? $q->getQuery()
+                        : $q;
+                    SalesReportQueryService::scopeWarehouseQueryByStoreAccess($eloquentQuery, $actor);
+                },
+            ])
             ->get();
 
         $totalRecords = $topCustomers->count();
@@ -578,6 +642,10 @@ class ReportAPIController extends AppBaseController
             if (! Warehouse::whereKey($warehouseId)->exists()) {
                 return $this->sendError('You are not authorized to access data for this warehouse.', 403);
             }
+            SalesReportQueryService::assertWarehouseStoreAccess($actor, $warehouseId);
+        }
+        if ($warehouseId === null && SalesReportQueryService::resolveAccessibleStoreIds($actor) !== null) {
+            return $this->sendError('A warehouse filter is required for store-restricted users.', 422);
         }
 
         $data = app(\App\Services\ProfitCalculationService::class)->getProfitLossSummary(
@@ -592,7 +660,17 @@ class ReportAPIController extends AppBaseController
     public function getCustomerReport(Request $request)
     {
         $perPage = getPageSize($request);
-        $customers = $this->customerRepository->withCount('sales')->with('sales.payments')->paginate($perPage);
+        $actor = Auth::user();
+        $storeScopedSales = static function ($query) use ($actor): void {
+            $eloquentQuery = $query instanceof \Illuminate\Database\Eloquent\Relations\Relation
+                ? $query->getQuery()
+                : $query;
+            SalesReportQueryService::scopeWarehouseQueryByStoreAccess($eloquentQuery, $actor);
+        };
+        $customers = $this->customerRepository
+            ->withCount(['sales' => $storeScopedSales])
+            ->with(['sales' => $storeScopedSales, 'sales.payments'])
+            ->paginate($perPage);
 
         foreach ($customers as $key => $customer) {
             $activeSales = $customer->sales->filter(static fn (Sale $sale): bool => $sale->isLifecyclePosted());
@@ -615,13 +693,9 @@ class ReportAPIController extends AppBaseController
     {
         $perPage = getPageSize($request);
 
-        $saleIds = [];
-
-        $sales = Sale::lifecycleActive()->whereCustomerId($id)->get();
-
-        foreach ($sales as $sale) {
-            $saleIds[] = $sale->id;
-        }
+        $saleQuery = Sale::lifecycleActive()->whereCustomerId($id);
+        SalesReportQueryService::scopeWarehouseQueryByStoreAccess($saleQuery, Auth::user());
+        $saleIds = $saleQuery->pluck('id')->all();
 
         $payments = QueryBuilder::for(SalesPayment::class)
             ->whereIn('sale_id', $saleIds)
@@ -634,7 +708,9 @@ class ReportAPIController extends AppBaseController
     public function getCustomerInfo(Customer $customer)
     {
         $salesData = [];
-        $activeSales = $customer->sales()->lifecycleActive()->with('payments')->get();
+        $activeSalesQuery = $customer->sales()->lifecycleActive()->with('payments');
+        SalesReportQueryService::scopeWarehouseQueryByStoreAccess($activeSalesQuery->getQuery(), Auth::user());
+        $activeSales = $activeSalesQuery->get();
 
         $salesData['totalSale'] = $activeSales->count();
 

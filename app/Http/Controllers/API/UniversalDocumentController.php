@@ -3,11 +3,14 @@
 namespace App\Http\Controllers\API;
 
 use App\Http\Controllers\AppBaseController;
+use App\Models\Role;
 use App\Services\Documents\DocumentDataService;
+use App\Services\PlanFeatureService;
 use App\Services\ProtectedExportService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Schema;
 
 class UniversalDocumentController extends AppBaseController
 {
@@ -25,6 +28,9 @@ class UniversalDocumentController extends AppBaseController
             'view_operational_reports',
             'view_sales_reports',
             'view_profit_loss_reports',
+            'view_cost_margin_reports',
+            'view_stock_valuation_reports',
+            'view_warehouse_valuation_reports',
             'view_customer_supplier_reports',
         ],
     ];
@@ -43,8 +49,19 @@ class UniversalDocumentController extends AppBaseController
         $type = $validated['document_type'];
         $allowedPermissions = self::PERMISSION_MAP[$type] ?? [];
 
-        if (! $user->hasRole('superadmin') && ! $user->hasAnyPermission($allowedPermissions)) {
+        if (! $user->hasRole(Role::SUPER_ADMIN) && ! $user->hasAnyPermission($allowedPermissions)) {
             return $this->sendError('Unauthorized to export this document type.', 403);
+        }
+
+        if (
+            $type === 'report'
+            && ! $user->hasRole(Role::SUPER_ADMIN)
+            && Schema::hasTable('subscriptions')
+            && Schema::hasTable('plans')
+            && Schema::hasTable('plan_features')
+            && ! app(PlanFeatureService::class)->hasFeature($user, 'reports')
+        ) {
+            return $this->sendError('Your current subscription plan does not include access to reports.', 403);
         }
 
         $doc = $documentService->resolve(

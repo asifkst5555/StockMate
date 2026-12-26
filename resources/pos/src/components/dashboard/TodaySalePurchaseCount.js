@@ -375,7 +375,7 @@ const TodaySalePurchaseCount = (props) => {
                         onChange={handleWarehouseSelect}
                         data-testid="dashboard-warehouse-filter"
                     >
-                        <option value="all">All Warehouses</option>
+                        <option value="all">All Authorized Warehouses</option>
                         {safeWarehouses.map((wh) => (
                             <option key={wh.id} value={String(wh.id)}>
                                 {wh?.attributes?.name || wh?.name}

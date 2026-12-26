@@ -724,19 +724,30 @@ Route::middleware(['auth:sanctum', 'verified', 'active_user'])->group(function (
         });
 
         Route::middleware(['permission:export_custom_reports|manage_reports', 'plan_feature:reports'])->group(function () {
-            Route::get('sales-report-excel', [ReportAPIController::class, 'getWarehouseSaleReportExcel'])->name('report-getSaleReportExcel');
-            Route::get('purchases-report-excel', [ReportAPIController::class, 'getWarehousePurchaseReportExcel']);
-            Route::get('sales-return-report-excel', [ReportAPIController::class, 'getWarehouseSaleReturnReportExcel'])->name('report-getSaleReturnReportExcel');
-            Route::get('purchases-return-report-excel', [ReportAPIController::class, 'getWarehousePurchaseReturnReportExcel'])->name('report-getPurchaseReturnReportExcel');
-            Route::get('expense-report-excel', [ReportAPIController::class, 'getWarehouseExpenseReportExcel'])->name('report-getExpenseReportExcel');
-            Route::get('total-sale-report-excel', [ReportAPIController::class, 'getSalesReportExcel'])->name('report-getSalesReportExcel');
-            Route::get('total-purchase-report-excel', [ReportAPIController::class, 'getPurchaseReportExcel']);
-            Route::get('top-selling-product-report-excel', [ReportAPIController::class, 'getSellingProductReportExcel']);
-            Route::get('stock-report-excel', [ReportAPIController::class, 'stockReportExcel'])->name('report-stockReportExcel');
-            Route::get('get-product-sale-report-excel', [ReportAPIController::class, 'getProductSaleReportExport']);
-            Route::get('get-product-purchase-report-excel', [ReportAPIController::class, 'getPurchaseProductReportExport']);
-            Route::get('get-product-sale-return-report-excel', [ReportAPIController::class, 'getSaleReturnProductReportExport']);
-            Route::get('get-product-purchase-return-report-excel', [ReportAPIController::class, 'getPurchaseReturnProductReportExport']);
+            Route::middleware(['permission:view_sales_reports|manage_reports'])->group(function () {
+                Route::get('sales-report-excel', [ReportAPIController::class, 'getWarehouseSaleReportExcel'])->name('report-getSaleReportExcel');
+                Route::get('sales-return-report-excel', [ReportAPIController::class, 'getWarehouseSaleReturnReportExcel'])->name('report-getSaleReturnReportExcel');
+                Route::get('total-sale-report-excel', [ReportAPIController::class, 'getSalesReportExcel'])->name('report-getSalesReportExcel');
+                Route::get('get-product-sale-report-excel', [ReportAPIController::class, 'getProductSaleReportExport']);
+                Route::get('get-product-sale-return-report-excel', [ReportAPIController::class, 'getSaleReturnProductReportExport']);
+            });
+
+            Route::middleware(['permission:view_cost_margin_reports|manage_purchase|manage_reports'])->group(function () {
+                Route::get('purchases-report-excel', [ReportAPIController::class, 'getWarehousePurchaseReportExcel']);
+                Route::get('purchases-return-report-excel', [ReportAPIController::class, 'getWarehousePurchaseReturnReportExcel'])->name('report-getPurchaseReturnReportExcel');
+                Route::get('total-purchase-report-excel', [ReportAPIController::class, 'getPurchaseReportExcel']);
+                Route::get('get-product-purchase-report-excel', [ReportAPIController::class, 'getPurchaseProductReportExport']);
+                Route::get('get-product-purchase-return-report-excel', [ReportAPIController::class, 'getPurchaseReturnProductReportExport']);
+            });
+
+            Route::middleware(['permission:view_operational_reports|manage_reports'])->group(function () {
+                Route::get('top-selling-product-report-excel', [ReportAPIController::class, 'getSellingProductReportExcel']);
+                Route::get('stock-report-excel', [ReportAPIController::class, 'stockReportExcel'])->name('report-stockReportExcel');
+            });
+
+            Route::middleware(['permission:view_operational_reports|manage_expenses|manage_reports'])->group(function () {
+                Route::get('expense-report-excel', [ReportAPIController::class, 'getWarehouseExpenseReportExcel'])->name('report-getExpenseReportExcel');
+            });
 
             // Phase 4B-4 Custom Data Export, Custom Report Builder, Templates & Schedules
             Route::get('custom-reports/modules', [CustomReportAPIController::class, 'modules']);

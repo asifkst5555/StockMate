@@ -17,8 +17,11 @@ import DateRangePicker from "../shared/datepicker/DateRangePicker";
 import Dashboard from "../components/dashboard/Dashboard";
 import DashboardPreferences from "../components/dashboardPreferences/DashboardPreferences";
 import dashboardPreferencesReducer from "../store/reducers/dashboardPreferencesReducer";
+import { buildDashboardFilterUrl } from "../store/action/dashboardFilterHelper";
+import { fetchAllSalePurchaseCount } from "../store/action/allSalePurchaseAction";
+import { todaySalePurchaseCount } from "../store/action/dashboardAction";
 import apiConfig from "../config/apiConfig";
-import { dateLabelSelector, Permissions } from "../constants";
+import { dateLabelSelector, Permissions, toastType } from "../constants";
 
 jest.mock("../config/apiConfig", () => ({
     get: jest.fn(),
@@ -313,6 +316,46 @@ describe("Dashboard Date Presets, DateRangePicker, Preferences & Auto-Refresh", 
         expect(screen.getByTestId("widget-recent-sales")).toHaveAttribute("data-start", "2026-12-23");
         expect(screen.getByTestId("dashboard-root")).toHaveAttribute("data-density", "comfortable");
         expect(screen.queryByTestId("dashboard-autorefresh-badge")).not.toBeInTheDocument();
+        expect(screen.getByTestId("dashboard-warehouse-filter")).toHaveValue("all");
+        expect(screen.getByRole("option", { name: "All Authorized Warehouses" })).toBeInTheDocument();
+        expect(screen.getByRole("option", { name: "Main Warehouse" })).toBeInTheDocument();
+        expect(screen.getByRole("option", { name: "Branch Warehouse" })).toBeInTheDocument();
+    });
+
+    test("dashboard actions send the all-authorized filter and emit only one KPI error notification", async () => {
+        expect(
+            buildDashboardFilterUrl("all-sales-purchases-count", {
+                start_date: "2026-12-23",
+                end_date: "2026-12-23",
+                warehouse_id: "all",
+            })
+        ).toBe("all-sales-purchases-count?start_date=2026-12-23&end_date=2026-12-23&warehouse_id=all");
+
+        const failure = { response: { data: { message: "Dashboard request failed." } } };
+        apiConfig.get.mockRejectedValue(failure);
+        const dispatch = jest.fn();
+        const filter = {
+            start_date: "2026-12-23",
+            end_date: "2026-12-23",
+            warehouse_id: "all",
+        };
+
+        await todaySalePurchaseCount(filter)(dispatch);
+        await fetchAllSalePurchaseCount(filter)(dispatch);
+
+        expect(apiConfig.get).toHaveBeenNthCalledWith(
+            1,
+            "today-sales-purchases-count?start_date=2026-12-23&end_date=2026-12-23&warehouse_id=all"
+        );
+        expect(apiConfig.get).toHaveBeenNthCalledWith(
+            2,
+            "all-sales-purchases-count?start_date=2026-12-23&end_date=2026-12-23&warehouse_id=all"
+        );
+        expect(
+            dispatch.mock.calls.filter(
+                ([action]) => action?.type === toastType.ADD_TOAST
+            )
+        ).toHaveLength(1);
     });
 
     test("4. Dashboard applies saved preferences (compact density, hidden widgets, comparison badge, remembered range & warehouse)", async () => {

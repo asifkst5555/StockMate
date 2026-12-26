@@ -75,7 +75,13 @@ class User extends Authenticatable implements HasMedia, JsonResourceful, CanRese
     use HasApiTokens, HasFactory, Notifiable, InteractsWithMedia, HasJsonResourcefulData, BelongsToTenant, Multitenantable;
     use HasRoles {
         hasPermissionTo as protected spatieHasPermissionTo;
+        checkPermissionTo as protected spatieCheckPermissionTo;
+        hasAnyPermission as protected spatieHasAnyPermission;
         getAllPermissions as protected spatieGetAllPermissions;
+        hasRole as protected spatieHasRole;
+        hasAnyRole as protected spatieHasAnyRole;
+        hasAllRoles as protected spatieHasAllRoles;
+        hasExactRoles as protected spatieHasExactRoles;
     }
 
     /**
@@ -139,13 +145,252 @@ class User extends Authenticatable implements HasMedia, JsonResourceful, CanRese
      */
     public function hasPermissionTo($permission, $guardName = null): bool
     {
-        $permissionModel = $this->filterPermission($permission, $guardName);
         $effective = $this->resolveEffectiveRoleCached();
         if (! $effective['has_role']) {
             return false;
         }
 
+        if ($permission instanceof \BackedEnum) {
+            $permission = $permission->value;
+        }
+
+        $resolvedGuard = $guardName ?? $this->getDefaultGuardName();
+
+        // Check resolved active-role DB permissions by name & guard first so a stale
+        // or ID-shifted spatie.permission.cache never blocks an authorized active role.
+        if (is_string($permission) && ! ctype_digit($permission)) {
+            if ($effective['permissions']->contains(
+                fn ($perm) => $perm->name === $permission && $perm->guard_name === $resolvedGuard
+            )) {
+                return true;
+            }
+
+            $this->filterPermission($permission, $guardName);
+
+            return false;
+        }
+
+        if (is_int($permission)) {
+            if ($effective['permissions']->contains(
+                fn ($perm) => (int) $perm->getKey() === $permission && $perm->guard_name === $resolvedGuard
+            )) {
+                return true;
+            }
+        }
+
+        $permissionModel = $this->filterPermission($permission, $guardName);
+
         return $effective['permissions']->contains('id', $permissionModel->getKey());
+    }
+
+    /**
+     * Evaluate permission checks for Laravel Gate / PermissionMiddleware in-memory
+     * against the active resolved role without triggering full Spatie cache hydration.
+     *
+     * @param  string|int|\Spatie\Permission\Contracts\Permission  $permission
+     */
+    public function checkPermissionTo($permission, $guardName = null): bool
+    {
+        $effective = $this->resolveEffectiveRoleCached();
+        if (! $effective['has_role']) {
+            return false;
+        }
+
+        if ($permission instanceof \BackedEnum) {
+            $permission = $permission->value;
+        }
+
+        $resolvedGuard = $guardName ?? $this->getDefaultGuardName();
+        if (is_string($permission) && ! ctype_digit($permission)) {
+            return $effective['permissions']->contains(
+                fn ($perm) => $perm->name === $permission && $perm->guard_name === $resolvedGuard
+            );
+        }
+
+        if (is_int($permission)) {
+            return $effective['permissions']->contains(
+                fn ($perm) => (int) $perm->getKey() === $permission && $perm->guard_name === $resolvedGuard
+            );
+        }
+
+        return $this->spatieCheckPermissionTo($permission, $guardName);
+    }
+
+    /**
+     * Check any permission strictly under the resolved active role in-memory first
+     * so checking multiple alternatives never triggers redundant Spatie cache loads.
+     *
+     * @param  string|int|\Spatie\Permission\Contracts\Permission|array|\Illuminate\Support\Collection  ...$permissions
+     */
+    public function hasAnyPermission(...$permissions): bool
+    {
+        $effective = $this->resolveEffectiveRoleCached();
+        if (! $effective['has_role']) {
+            return false;
+        }
+
+        $flat = [];
+        foreach ($permissions as $item) {
+            if ($item instanceof Collection || is_array($item)) {
+                foreach ($item as $nested) {
+                    $flat[] = $nested;
+                }
+            } else {
+                $flat[] = $item;
+            }
+        }
+
+        $resolvedGuard = $this->getDefaultGuardName();
+        foreach ($flat as $perm) {
+            if ($perm instanceof \BackedEnum) {
+                $perm = $perm->value;
+            }
+            if (is_string($perm) && ! ctype_digit($perm)) {
+                if ($effective['permissions']->contains(
+                    fn ($p) => $p->name === $perm && $p->guard_name === $resolvedGuard
+                )) {
+                    return true;
+                }
+            } elseif (is_int($perm)) {
+                if ($effective['permissions']->contains(
+                    fn ($p) => (int) $p->getKey() === $perm && $p->guard_name === $resolvedGuard
+                )) {
+                    return true;
+                }
+            } elseif ($this->checkPermissionTo($perm)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Determine whether the user holds the given role(s) strictly under their single
+     * resolved active role (preventing deactivated/archived roles or store-mismatched
+     * Role::ADMIN accounts from bypassing RBAC).
+     *
+     * @param  string|int|\BackedEnum|array|\Spatie\Permission\Contracts\Role|\Illuminate\Support\Collection  $roles
+     */
+    public function hasRole($roles, ?string $guard = null): bool
+    {
+        $effective = $this->resolveEffectiveRoleCached();
+        $effectiveRole = $effective['role'] ?? null;
+
+        if (! ($effective['has_role'] ?? false) || ! $effectiveRole instanceof \Spatie\Permission\Contracts\Role) {
+            return false;
+        }
+
+        if ($guard !== null && $effectiveRole->guard_name !== $guard) {
+            return false;
+        }
+
+        if ($roles instanceof \BackedEnum) {
+            $roles = $roles->value;
+        }
+
+        if (is_string($roles) && str_contains($roles, '|')) {
+            $roles = $this->convertPipeToArray($roles);
+        }
+
+        if (is_string($roles)) {
+            return $effectiveRole->name === $roles;
+        }
+
+        if (is_int($roles)) {
+            $roleKeyName = $effectiveRole->getKeyName();
+
+            return (int) $effectiveRole->getAttribute($roleKeyName) === $roles;
+        }
+
+        if ($roles instanceof \Spatie\Permission\Contracts\Role) {
+            $roleKeyName = $effectiveRole->getKeyName();
+
+            return (string) $effectiveRole->getAttribute($roleKeyName) === (string) $roles->getAttribute($roles->getKeyName())
+                && $effectiveRole->guard_name === $roles->guard_name;
+        }
+
+        if ($roles instanceof Collection || is_array($roles)) {
+            foreach ($roles as $role) {
+                if ($this->hasRole($role, $guard)) {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        return false;
+    }
+
+    public function hasAnyRole(...$roles): bool
+    {
+        return $this->hasRole($roles);
+    }
+
+    public function hasAllRoles($roles, ?string $guard = null): bool
+    {
+        $effective = $this->resolveEffectiveRoleCached();
+        if (! ($effective['has_role'] ?? false) || ! ($effective['role'] instanceof \Spatie\Permission\Contracts\Role)) {
+            return false;
+        }
+
+        if ($roles instanceof \BackedEnum) {
+            $roles = $roles->value;
+        }
+
+        if (is_string($roles) && str_contains($roles, '|')) {
+            $roles = $this->convertPipeToArray($roles);
+        }
+
+        if (is_string($roles) || is_int($roles) || $roles instanceof \Spatie\Permission\Contracts\Role) {
+            return $this->hasRole($roles, $guard);
+        }
+
+        if ($roles instanceof Collection || is_array($roles)) {
+            $items = $roles instanceof Collection ? $roles->all() : $roles;
+            if (empty($items)) {
+                return false;
+            }
+
+            foreach ($items as $role) {
+                if (! $this->hasRole($role, $guard)) {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        return false;
+    }
+
+    public function hasExactRoles($roles, ?string $guard = null): bool
+    {
+        $effective = $this->resolveEffectiveRoleCached();
+        if (! ($effective['has_role'] ?? false) || ! ($effective['role'] instanceof \Spatie\Permission\Contracts\Role)) {
+            return false;
+        }
+
+        if ($roles instanceof \BackedEnum) {
+            $roles = $roles->value;
+        }
+
+        if (is_string($roles) && str_contains($roles, '|')) {
+            $roles = $this->convertPipeToArray($roles);
+        }
+
+        if (is_string($roles) || is_int($roles) || $roles instanceof \Spatie\Permission\Contracts\Role) {
+            return $this->hasRole($roles, $guard);
+        }
+
+        if ($roles instanceof Collection || is_array($roles)) {
+            $items = array_values($roles instanceof Collection ? $roles->all() : $roles);
+
+            return count($items) === 1 && $this->hasRole($items[0], $guard);
+        }
+
+        return false;
     }
 
     const JSON_API_TYPE = 'users';

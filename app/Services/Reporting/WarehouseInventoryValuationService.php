@@ -38,6 +38,13 @@ class WarehouseInventoryValuationService
             if (! $ownsWarehouse) {
                 throw new AccessDeniedHttpException('Warehouse not found or not authorized for this store.');
             }
+
+            SalesReportQueryService::assertWarehouseStoreAccess($user, $warehouseId);
+        }
+
+        $accessibleStoreIds = SalesReportQueryService::resolveAccessibleStoreIds($user);
+        if ($accessibleStoreIds === []) {
+            return $this->emptyPayload();
         }
 
         $query = Warehouse::withoutGlobalScopes()
@@ -61,6 +68,10 @@ class WarehouseInventoryValuationService
             )
             ->groupBy('warehouses.id', 'warehouses.name', 'warehouses.pos_enabled')
             ->orderBy('warehouses.name');
+
+        if ($accessibleStoreIds !== null) {
+            $query->whereIn('warehouses.store_id', $accessibleStoreIds);
+        }
 
         if ($warehouseId !== null) {
             $query->where('warehouses.id', $warehouseId);
@@ -101,6 +112,10 @@ class WarehouseInventoryValuationService
             })
             ->where('manage_stocks.tenant_id', $tenantId)
             ->where('manage_stocks.quantity', '>', 0);
+
+        if ($accessibleStoreIds !== null) {
+            $aggregateQuery->whereIn('warehouses.store_id', $accessibleStoreIds);
+        }
 
         if ($warehouseId !== null) {
             $aggregateQuery->where('manage_stocks.warehouse_id', $warehouseId);

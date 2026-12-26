@@ -2,12 +2,20 @@
 
 namespace App\Services\Reporting;
 
+use App\Models\Role;
 use App\Models\Sale;
 use App\Models\SaleReturn;
+use App\Models\Store;
+use App\Models\User;
+use App\Models\UserStore;
+use App\Models\Warehouse;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 
 /**
  * Shared filter and summary aggregation service for Sales Report listing and exports.
@@ -53,8 +61,11 @@ class SalesReportQueryService
         }
 
         if ($warehouseId = self::normalizeFilterValue($request->get('warehouse_id'))) {
-            $query->where('sales.warehouse_id', $warehouseId);
+            self::assertWarehouseStoreAccess(Auth::user(), (int) $warehouseId);
+            $query->where('sales.warehouse_id', (int) $warehouseId);
         }
+
+        self::scopeWarehouseQueryByStoreAccess($query, Auth::user(), 'warehouse');
 
         if ($customerId = self::normalizeFilterValue($request->get('customer_id'))) {
             $query->where('sales.customer_id', $customerId);
@@ -145,6 +156,7 @@ class SalesReportQueryService
             ->first();
 
         $returnsQuery = SaleReturn::query();
+        self::scopeWarehouseQueryByStoreAccess($returnsQuery, Auth::user(), 'warehouse');
         if (\Illuminate\Support\Facades\Schema::hasColumn('sales_return', 'lifecycle_state') && ! in_array($lf, ['voided', 'reversed', 'all'], true)) {
             $returnsQuery->where(function (Builder $q) {
                 $q->whereNotIn('sales_return.lifecycle_state', ['draft', 'pending_approval', 'voided', 'reversed'])
@@ -232,5 +244,161 @@ class SalesReportQueryService
         } catch (\Throwable $e) {
             return null;
         }
+    }
+
+    /**
+     * Resolve accessible store IDs for a store-restricted user within a multi-store tenant.
+     * Returns null when no store-level restriction applies (Super Admin or minimal schemas).
+     *
+     * @return array<int, int>|null
+     */
+    public static function resolveAccessibleStoreIds(?User $user): ?array
+    {
+        if (! $user || $user->hasRole(Role::SUPER_ADMIN)) {
+            return null;
+        }
+
+        if (
+            ! Schema::hasColumn('warehouses', 'store_id')
+            || ! Schema::hasTable('user_stores')
+            || ! Schema::hasTable('stores')
+            || ! Schema::hasColumn('stores', 'tenant_id')
+        ) {
+            return null;
+        }
+
+        $tenantStores = Store::withoutGlobalScope('tenant')
+            ->where('tenant_id', $user->tenant_id)
+            ->get(['id', 'user_id']);
+        $tenantStoreIds = $tenantStores->pluck('id')->map(fn ($id) => (int) $id)->all();
+
+        $assignedStoreIds = UserStore::where('user_id', $user->id)
+            ->whereIn('store_id', $tenantStoreIds)
+            ->pluck('store_id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+        $ownedStoreIds = $tenantStores
+            ->filter(fn ($s) => (int) $s->user_id === (int) $user->id)
+            ->pluck('id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+
+        $merged = array_values(array_unique(array_merge($ownedStoreIds, $assignedStoreIds)));
+        if (! empty($merged)) {
+            return $merged;
+        }
+
+        if (
+            Schema::hasColumn('users', 'store_id')
+            && ! empty($user->store_id)
+            && in_array((int) $user->store_id, $tenantStoreIds, true)
+        ) {
+            return [(int) $user->store_id];
+        }
+
+        return [];
+    }
+
+    public static function assertWarehouseStoreAccess(?User $user, ?int $warehouseId): void
+    {
+        if (! $warehouseId || $warehouseId <= 0) {
+            return;
+        }
+
+        $allowedStoreIds = self::resolveAccessibleStoreIds($user);
+        if ($allowedStoreIds === null) {
+            return;
+        }
+
+        $warehouse = Warehouse::withoutGlobalScopes()->find($warehouseId);
+        if (
+            $warehouse
+            && (string) ($warehouse->tenant_id ?? '') === (string) ($user?->tenant_id ?? '')
+            && (
+                $allowedStoreIds === []
+                || $warehouse->store_id === null
+                || ! in_array((int) $warehouse->store_id, $allowedStoreIds, true)
+            )
+        ) {
+            throw new AccessDeniedHttpException('You are not authorized to access data for this store warehouse.');
+        }
+    }
+
+    public static function scopeWarehouseQueryByStoreAccess(
+        Builder $query,
+        ?User $user,
+        string $relation = 'warehouse',
+        bool $allowNullWarehouse = false,
+        string $warehouseColumn = 'warehouse_id'
+    ): void {
+        $allowedStoreIds = self::resolveAccessibleStoreIds($user);
+        if ($allowedStoreIds === null) {
+            return;
+        }
+        if ($allowedStoreIds === []) {
+            $query->whereRaw('1 = 0');
+
+            return;
+        }
+
+        $applyRelation = function (Builder $q) use ($relation, $allowedStoreIds) {
+            $q->whereHas($relation, function (Builder $wq) use ($allowedStoreIds) {
+                $wq->whereIn('warehouses.store_id', $allowedStoreIds);
+            });
+        };
+
+        if ($allowNullWarehouse) {
+            $query->where(function (Builder $outer) use ($warehouseColumn, $applyRelation) {
+                $outer->whereNull($warehouseColumn);
+                $outer->orWhere(function (Builder $inner) use ($applyRelation) {
+                    $applyRelation($inner);
+                });
+            });
+        } else {
+            $applyRelation($query);
+        }
+    }
+
+    /**
+     * Normalize a warehouse filter parameter, assert store access when specified,
+     * and enforce store-level scoping on the query's warehouse relationship.
+     */
+    public static function applyWarehouseFilterAndStoreScope(
+        Builder $query,
+        ?User $user,
+        mixed $rawWarehouseId,
+        string $relation = 'warehouse',
+        string $warehouseColumn = 'warehouse_id'
+    ): void {
+        $warehouseId = self::normalizeFilterValue($rawWarehouseId);
+        if ($warehouseId !== null) {
+            self::assertWarehouseStoreAccess($user, (int) $warehouseId);
+            $query->where($warehouseColumn, (int) $warehouseId);
+        }
+
+        self::scopeWarehouseQueryByStoreAccess($query, $user, $relation, false, $warehouseColumn);
+    }
+
+    /**
+     * Restrict a query joined directly with the `sales` table to warehouses in accessible stores.
+     */
+    public static function applySaleStoreScopeToJoinedSales(Builder $query, ?User $user): void
+    {
+        $allowedStoreIds = self::resolveAccessibleStoreIds($user);
+        if ($allowedStoreIds === null) {
+            return;
+        }
+        if ($allowedStoreIds === []) {
+            $query->whereRaw('1 = 0');
+
+            return;
+        }
+
+        $query->whereExists(function ($warehouseQuery) use ($allowedStoreIds) {
+            $warehouseQuery->selectRaw('1')
+                ->from('warehouses')
+                ->whereColumn('warehouses.id', 'sales.warehouse_id')
+                ->whereIn('warehouses.store_id', $allowedStoreIds);
+        });
     }
 }

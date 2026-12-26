@@ -3,22 +3,24 @@
 namespace App\Exports;
 
 use App\Models\Purchase;
+use App\Services\Reporting\SalesReportQueryService;
+use Illuminate\Support\Facades\Auth;
 use Maatwebsite\Excel\Concerns\FromView;
 
 class PurchasesWarehouseReportExport implements FromView
 {
     public function view(): \Illuminate\Contracts\View\View
     {
-        $warehouseId = request()->get('warehouse_id');
-        $supplierId = request()->get('supplier_id');
-        if (isset($warehouseId) && $warehouseId != 'null') {
-            $purchases = Purchase::lifecycleActive()->whereWarehouseId($warehouseId)->with('warehouse', 'supplier')->get();
-        } elseif (isset($supplierId) && $supplierId != 'null') {
-            $purchases = Purchase::lifecycleActive()->whereSupplierId($supplierId)->with('warehouse', 'supplier')->get();
-        } else {
-            $purchases = Purchase::lifecycleActive()->with('warehouse', 'supplier')->get();
+        $query = Purchase::lifecycleActive()->with('warehouse', 'supplier');
+        SalesReportQueryService::applyWarehouseFilterAndStoreScope(
+            $query,
+            Auth::user(),
+            request()->get('warehouse_id')
+        );
+        if ($supplierId = SalesReportQueryService::normalizeFilterValue(request()->get('supplier_id'))) {
+            $query->whereSupplierId((int) $supplierId);
         }
 
-        return view('excel.purchase-report-excel', ['purchases' => $purchases]);
+        return view('excel.purchase-report-excel', ['purchases' => $query->get()]);
     }
 }

@@ -346,12 +346,42 @@ class MainProductAPIController extends AppBaseController
 
     public function store(CreateMainProductRequest $request)
     {
-        $input = $request->except(['tenant_id', 'id']);
-        if (auth()->user()?->tenant_id) {
-            $input['tenant_id'] = auth()->user()->tenant_id;
+        $input = $request->only([
+            'name',
+            'code',
+            'product_code',
+            'product_type',
+            'product_category_id',
+            'brand_id',
+            'product_cost',
+            'product_price',
+            'showroom_price',
+            'wholesale_price',
+            'product_unit',
+            'sale_unit',
+            'purchase_unit',
+            'pack_size',
+            'pack_size_unit',
+            'stock_alert',
+            'quantity_limit',
+            'order_tax',
+            'tax_type',
+            'notes',
+            'barcode_symbol',
+            'expiry_date',
+            'variation_data',
+            'purchase_quantity',
+            'purchase_warehouse_id',
+            'purchase_supplier_id',
+            'purchase_status',
+            'purchase_date',
+        ]);
+        $tenantId = getActiveStore()?->tenant_id ?? auth()->user()?->tenant_id;
+        if ($tenantId) {
+            $input['tenant_id'] = $tenantId;
         }
         $input = app(\App\Services\Unit\HishnaPiecesUnitService::class)
-            ->enforcePiecesOnProductInput($input, auth()->user()?->tenant_id);
+            ->enforcePiecesOnProductInput($input, $tenantId);
 
         $uploadedMedias = [];
 
@@ -400,7 +430,35 @@ class MainProductAPIController extends AppBaseController
 
                 $variationData = $input['variation_data'];
                 foreach ($variationData as $variation) {
-                    $variation = array_merge($commonProductInput, $variation);
+                    $safeVariation = Arr::only((array) $variation, [
+                        'variation_id',
+                        'variation_type_id',
+                        'name',
+                        'code',
+                        'product_code',
+                        'product_cost',
+                        'product_price',
+                        'showroom_price',
+                        'wholesale_price',
+                        'pack_size',
+                        'pack_size_unit',
+                        'stock_alert',
+                        'quantity_limit',
+                        'order_tax',
+                        'tax_type',
+                        'notes',
+                        'barcode_symbol',
+                        'expiry_date',
+                        'purchase_quantity',
+                        'purchase_warehouse_id',
+                        'purchase_supplier_id',
+                        'purchase_status',
+                        'purchase_date',
+                    ]);
+                    $variation = array_merge($commonProductInput, $safeVariation);
+                    if (isset($commonProductInput['tenant_id'])) {
+                        $variation['tenant_id'] = $commonProductInput['tenant_id'];
+                    }
                     $product = $productRepo->storeProduct($variation);
 
                     VariationProduct::create([
@@ -428,10 +486,47 @@ class MainProductAPIController extends AppBaseController
         return new MainProductResource($product ?? $mainProduct->fresh(['media', 'products']));
     }
 
-    public function update(UpdateMainProductRequest $request, $id): MainProductResource
+    public function update(UpdateMainProductRequest $request, $id): MainProductResource|JsonResponse
     {
-        $input = $request->except(['tenant_id', 'id', 'removed_image_ids', 'image_order']);
         $mainProduct = MainProduct::whereKey($id)->firstOrFail();
+
+        if ($request->filled('store_id')) {
+            $requestedStoreId = (int) $request->input('store_id');
+            $store = \App\Models\Store::whereKey($requestedStoreId)->first();
+            $actor = auth()->user();
+            if (
+                ! $store
+                || (! $actor?->hasRole(\App\Models\Role::SUPER_ADMIN)
+                    && (! \App\Services\DynamicForm\DynamicFormValidationService::userCanAccessStore($actor, $requestedStoreId)
+                        || ($mainProduct->tenant_id && (string) $store->tenant_id !== (string) $mainProduct->tenant_id)))
+            ) {
+                return $this->sendError('Unauthorized access to this store.', 403);
+            }
+        }
+
+        $input = $request->only([
+            'name',
+            'code',
+            'product_code',
+            'product_category_id',
+            'brand_id',
+            'product_cost',
+            'product_price',
+            'showroom_price',
+            'wholesale_price',
+            'product_unit',
+            'sale_unit',
+            'purchase_unit',
+            'pack_size',
+            'pack_size_unit',
+            'stock_alert',
+            'quantity_limit',
+            'order_tax',
+            'tax_type',
+            'notes',
+            'barcode_symbol',
+            'expiry_date',
+        ]);
         $input = app(\App\Services\Unit\HishnaPiecesUnitService::class)
             ->enforcePiecesOnProductInput($input, $mainProduct?->tenant_id ?? auth()->user()?->tenant_id);
 

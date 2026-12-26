@@ -11,8 +11,10 @@ use App\Models\ManageStock;
 use App\Models\POSRegister;
 use App\Models\Purchase;
 use App\Models\PurchaseReturn;
+use App\Models\Role;
 use App\Models\Sale;
 use App\Models\SaleReturn;
+use App\Models\Store;
 use App\Models\Subscription;
 use App\Models\SubscriptionAuditLog;
 use App\Models\Supplier;
@@ -32,7 +34,7 @@ class UniversalReportService
     public const MODULE_CONFIG = [
         'sales' => [
             'title' => 'SALES REPORT',
-            'permissions' => ['manage_reports', 'view_sale', 'manage_sale'],
+            'permissions' => ['manage_reports', 'view_sales_reports', 'view_sale', 'manage_sale'],
             'columns' => [
                 'date' => ['label' => 'Date', 'type' => 'date'],
                 'reference_code' => ['label' => 'Reference', 'type' => 'string'],
@@ -45,7 +47,7 @@ class UniversalReportService
         ],
         'purchases' => [
             'title' => 'PURCHASE REPORT',
-            'permissions' => ['manage_reports', 'manage_purchase'],
+            'permissions' => ['manage_reports', 'view_cost_margin_reports', 'manage_purchase'],
             'columns' => [
                 'date' => ['label' => 'Date', 'type' => 'date'],
                 'reference_code' => ['label' => 'Reference', 'type' => 'string'],
@@ -57,7 +59,7 @@ class UniversalReportService
         ],
         'expenses' => [
             'title' => 'EXPENSE REPORT',
-            'permissions' => ['manage_reports', 'manage_expenses'],
+            'permissions' => ['manage_reports', 'view_operational_reports', 'manage_expenses'],
             'columns' => [
                 'date' => ['label' => 'Date', 'type' => 'date'],
                 'reference_code' => ['label' => 'Reference', 'type' => 'string'],
@@ -69,7 +71,7 @@ class UniversalReportService
         ],
         'stock' => [
             'title' => 'STOCK REPORT',
-            'permissions' => ['manage_reports', 'manage_products'],
+            'permissions' => ['manage_reports', 'view_operational_reports', 'manage_products'],
             'columns' => [
                 'code' => ['label' => 'Code', 'type' => 'string'],
                 'product_name' => ['label' => 'Product', 'type' => 'string'],
@@ -112,15 +114,27 @@ class UniversalReportService
     public function assertAuthorized(string $module, User $user): void
     {
         $meta = self::MODULE_CONFIG[$module] ?? null;
-        if ($meta && ! empty($meta['superadmin_only']) && ! $user->hasRole('superadmin')) {
+        if ($meta && ! empty($meta['superadmin_only']) && ! $user->hasRole(Role::SUPER_ADMIN)) {
             throw new AuthorizationException('Super Admin authorization required.');
         }
 
-        if ($user->hasRole('superadmin')) {
+        if ($user->hasRole(Role::SUPER_ADMIN)) {
             return;
         }
 
-        $perms = $meta['permissions'] ?? ['manage_reports', 'manage_dashboard'];
+        $fallbackPerms = str_contains(strtolower($module), 'profit')
+            ? ['manage_reports', 'view_profit_loss_reports']
+            : [
+                'manage_reports',
+                'export_custom_reports',
+                'view_operational_reports',
+                'view_sales_reports',
+                'view_profit_loss_reports',
+                'view_cost_margin_reports',
+                'view_customer_supplier_reports',
+            ];
+
+        $perms = $meta['permissions'] ?? $fallbackPerms;
         if (! $user->hasAnyPermission($perms)) {
             throw new AuthorizationException('Unauthorized to access this report.');
         }
@@ -137,7 +151,7 @@ class UniversalReportService
         $meta = self::MODULE_CONFIG[$module] ?? null;
         $allowlistedCols = $meta['columns'] ?? [];
 
-        if ($meta && empty($params['rows'])) {
+        if ($meta !== null) {
             $rawRows = $this->queryAuthoritativeRows($module, $params, $user);
         } else {
             // Summary/custom report payload mode (e.g. Profit & Loss, Best Customers, Top Selling)
@@ -211,10 +225,7 @@ class UniversalReportService
         }
 
         $storeId = isset($params['store_id']) ? (int) $params['store_id'] : null;
-        $storeMeta = $this->documentDataService->resolveStoreMeta(
-            $user->hasRole('superadmin') ? '' : (string) ($user->tenant_id ?? ''),
-            $storeId
-        );
+        $storeMeta = $this->documentDataService->resolveStoreMetaForReport($user, $storeId);
 
         return [
             'title' => (string) ($params['title'] ?? $meta['title'] ?? 'CUSTOM REPORT'),
@@ -260,19 +271,53 @@ class UniversalReportService
 
     private function queryAuthoritativeRows(string $module, array $params, User $user): array
     {
+        $isSuperAdmin = $user->hasRole(Role::SUPER_ADMIN);
         $tenantId = (string) ($user->tenant_id ?? '');
+        if ($isSuperAdmin) {
+            if (! empty($params['store_id'])) {
+                $store = Store::findOrFail((int) $params['store_id']);
+                $tenantId = (string) ($store->tenant_id ?? '');
+            } else {
+                $tenantId = (string) ($user->tenant_id ?? '');
+            }
+        }
+
         $startDate = $params['start_date'] ?? null;
         $endDate = $params['end_date'] ?? null;
-        $warehouseId = ! empty($params['warehouse_id']) && $params['warehouse_id'] !== 'all' ? (int) $params['warehouse_id'] : null;
+        $warehouseId = ! empty($params['warehouse_id']) && ! in_array(strtolower((string) $params['warehouse_id']), ['all', 'null', 'undefined'], true)
+            ? (int) $params['warehouse_id']
+            : null;
         $search = trim((string) ($params['search'] ?? ''));
 
+        if (in_array($module, ['sales', 'purchases', 'expenses', 'stock'], true)) {
+            if ($tenantId === '') {
+                return [];
+            }
+            if (! $isSuperAdmin && $warehouseId) {
+                SalesReportQueryService::assertWarehouseStoreAccess($user, $warehouseId);
+            }
+        }
+
         if ($module === 'sales') {
-            $q = Sale::withoutGlobalScopes()->lifecycleActive()->with(['customer', 'warehouse'])->where('tenant_id', $tenantId);
+            $q = Sale::withoutGlobalScopes()
+                ->lifecycleActive()
+                ->with([
+                    'customer' => fn ($cq) => $cq->withoutGlobalScope('tenant'),
+                    'warehouse' => fn ($wq) => $wq->withoutGlobalScope('tenant'),
+                ])
+                ->where('tenant_id', $tenantId);
             if ($startDate && $endDate) {
                 $q->whereBetween('date', [$startDate, $endDate]);
+            } elseif ($startDate) {
+                $q->whereDate('date', '>=', $startDate);
+            } elseif ($endDate) {
+                $q->whereDate('date', '<=', $endDate);
             }
             if ($warehouseId) {
                 $q->where('warehouse_id', $warehouseId);
+            }
+            if (! $isSuperAdmin) {
+                SalesReportQueryService::scopeWarehouseQueryByStoreAccess($q, $user, 'warehouse');
             }
             if ($search !== '') {
                 $q->where('reference_code', 'like', "%{$search}%");
@@ -289,12 +334,25 @@ class UniversalReportService
         }
 
         if ($module === 'purchases') {
-            $q = Purchase::withoutGlobalScopes()->lifecycleActive()->with(['supplier', 'warehouse'])->where('tenant_id', $tenantId);
+            $q = Purchase::withoutGlobalScopes()
+                ->lifecycleActive()
+                ->with([
+                    'supplier' => fn ($sq) => $sq->withoutGlobalScope('tenant'),
+                    'warehouse' => fn ($wq) => $wq->withoutGlobalScope('tenant'),
+                ])
+                ->where('tenant_id', $tenantId);
             if ($startDate && $endDate) {
                 $q->whereBetween('date', [$startDate, $endDate]);
+            } elseif ($startDate) {
+                $q->whereDate('date', '>=', $startDate);
+            } elseif ($endDate) {
+                $q->whereDate('date', '<=', $endDate);
             }
             if ($warehouseId) {
                 $q->where('warehouse_id', $warehouseId);
+            }
+            if (! $isSuperAdmin) {
+                SalesReportQueryService::scopeWarehouseQueryByStoreAccess($q, $user, 'warehouse');
             }
             if ($search !== '') {
                 $q->where('reference_code', 'like', "%{$search}%");
@@ -310,12 +368,25 @@ class UniversalReportService
         }
 
         if ($module === 'expenses') {
-            $q = Expense::withoutGlobalScopes()->lifecycleActive()->with(['warehouse', 'expenseCategory'])->where('tenant_id', $tenantId);
+            $q = Expense::withoutGlobalScopes()
+                ->lifecycleActive()
+                ->with([
+                    'warehouse' => fn ($wq) => $wq->withoutGlobalScope('tenant'),
+                    'expenseCategory' => fn ($eq) => $eq->withoutGlobalScope('tenant'),
+                ])
+                ->where('tenant_id', $tenantId);
             if ($startDate && $endDate) {
                 $q->whereBetween('date', [$startDate, $endDate]);
+            } elseif ($startDate) {
+                $q->whereDate('date', '>=', $startDate);
+            } elseif ($endDate) {
+                $q->whereDate('date', '<=', $endDate);
             }
             if ($warehouseId) {
                 $q->where('warehouse_id', $warehouseId);
+            }
+            if (! $isSuperAdmin) {
+                SalesReportQueryService::scopeWarehouseQueryByStoreAccess($q, $user, 'warehouse', true);
             }
             if ($search !== '') {
                 $q->where(function ($sub) use ($search) {
@@ -334,9 +405,26 @@ class UniversalReportService
         }
 
         if ($module === 'stock') {
-            $q = ManageStock::withoutGlobalScopes()->with(['product', 'warehouse'])->where('tenant_id', $tenantId);
+            $q = ManageStock::withoutGlobalScopes()
+                ->with([
+                    'product' => fn ($pq) => $pq->withoutGlobalScope('tenant'),
+                    'warehouse' => fn ($wq) => $wq->withoutGlobalScope('tenant'),
+                ])
+                ->where('tenant_id', $tenantId);
             if ($warehouseId) {
                 $q->where('warehouse_id', $warehouseId);
+            }
+            if (! $isSuperAdmin) {
+                SalesReportQueryService::scopeWarehouseQueryByStoreAccess($q, $user, 'warehouse');
+            }
+            if ($search !== '') {
+                $q->whereHas('product', function ($pq) use ($search) {
+                    $pq->withoutGlobalScope('tenant')
+                        ->where(function ($sub) use ($search) {
+                            $sub->where('name', 'like', "%{$search}%")
+                                ->orWhere('code', 'like', "%{$search}%");
+                        });
+                });
             }
             return $q->limit(self::MAX_EXPORT_ROWS)->get()->map(fn (ManageStock $st) => [
                 'code' => (string) ($st->product?->code ?? ''),
@@ -348,7 +436,33 @@ class UniversalReportService
         }
 
         if ($module === 'subscriptions') {
-            $q = Subscription::with(['user', 'plan']);
+            $q = Subscription::with([
+                'user' => fn ($uq) => $uq->withoutGlobalScope('tenant'),
+                'plan',
+            ]);
+            if (! empty($params['store_id']) && $tenantId !== '') {
+                $q->whereHas('user', fn ($uq) => $uq->withoutGlobalScope('tenant')->where('tenant_id', $tenantId));
+            }
+            if ($startDate && $endDate) {
+                $q->whereBetween('start_date', [$startDate . ' 00:00:00', $endDate . ' 23:59:59']);
+            } elseif ($startDate) {
+                $q->whereDate('start_date', '>=', $startDate);
+            } elseif ($endDate) {
+                $q->whereDate('start_date', '<=', $endDate);
+            }
+            if ($search !== '') {
+                $q->where(function ($sub) use ($search) {
+                    $sub->whereHas('user', function ($uq) use ($search) {
+                        $uq->withoutGlobalScope('tenant')
+                            ->where(function ($inner) use ($search) {
+                                $inner->where('email', 'like', "%{$search}%")
+                                    ->orWhere('first_name', 'like', "%{$search}%");
+                            });
+                    })->orWhereHas('plan', function ($pq) use ($search) {
+                        $pq->where('name', 'like', "%{$search}%");
+                    });
+                });
+            }
             return $q->orderByDesc('id')->limit(self::MAX_EXPORT_ROWS)->get()->map(fn (Subscription $sub) => [
                 'user_name' => (string) ($sub->user?->email ?? $sub->user?->first_name ?? ''),
                 'plan_name' => (string) ($sub->plan?->name ?? ''),
@@ -360,9 +474,27 @@ class UniversalReportService
         }
 
         if ($module === 'audit_logs') {
-            $q = SubscriptionAuditLog::with(['actor', 'user']);
+            $q = SubscriptionAuditLog::with([
+                'actor' => fn ($aq) => $aq->withoutGlobalScope('tenant'),
+                'user' => fn ($uq) => $uq->withoutGlobalScope('tenant'),
+            ]);
+            if (! empty($params['store_id']) && $tenantId !== '') {
+                $q->whereHas('user', fn ($uq) => $uq->withoutGlobalScope('tenant')->where('tenant_id', $tenantId));
+            }
             if ($startDate && $endDate) {
                 $q->whereBetween('created_at', [$startDate . ' 00:00:00', $endDate . ' 23:59:59']);
+            } elseif ($startDate) {
+                $q->where('created_at', '>=', $startDate . ' 00:00:00');
+            } elseif ($endDate) {
+                $q->where('created_at', '<=', $endDate . ' 23:59:59');
+            }
+            if ($search !== '') {
+                $q->where(function ($sub) use ($search) {
+                    $sub->where('action_type', 'like', "%{$search}%")
+                        ->orWhere('reason', 'like', "%{$search}%")
+                        ->orWhereHas('actor', fn ($aq) => $aq->withoutGlobalScope('tenant')->where('email', 'like', "%{$search}%"))
+                        ->orWhereHas('user', fn ($uq) => $uq->withoutGlobalScope('tenant')->where('email', 'like', "%{$search}%"));
+                });
             }
             return $q->orderByDesc('id')->limit(self::MAX_EXPORT_ROWS)->get()->map(fn (SubscriptionAuditLog $log) => [
                 'created_at' => (string) $log->created_at,

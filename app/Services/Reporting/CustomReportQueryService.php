@@ -56,7 +56,7 @@ class CustomReportQueryService
         $this->validatePermissionsForRequest($module, $columns, $groupBy, $aggregations, $metrics, $actor);
 
         $table = $def['table'];
-        $query = $this->buildBaseQuery($module, $table, (string) $store->tenant_id);
+        $query = $this->buildBaseQuery($module, $table, (string) $store->tenant_id, (int) $store->id);
         if (empty($config['include_inactive_lifecycle']) && \Illuminate\Support\Facades\Schema::hasColumn($table, 'lifecycle_state')) {
             $query->where(function (Builder $q) use ($table) {
                 $q->whereNotIn("{$table}.lifecycle_state", ['draft', 'pending_approval', 'voided', 'reversed'])
@@ -113,7 +113,7 @@ class CustomReportQueryService
         }
     }
 
-    private function buildBaseQuery(string $module, string $table, string $tenantId): Builder
+    private function buildBaseQuery(string $module, string $table, string $tenantId, int $storeId): Builder
     {
         $query = DB::table($table)->where("{$table}.tenant_id", $tenantId);
 
@@ -122,6 +122,14 @@ class CustomReportQueryService
                 ->leftJoin('products', 'products.id', '=', 'sale_items.product_id');
         } elseif ($module === 'inventory_stock') {
             $query->leftJoin('products', 'products.id', '=', 'manage_stocks.product_id');
+        } elseif ($module === 'returns') {
+            $query->whereExists(function (Builder $warehouseQuery) use ($tenantId, $storeId) {
+                $warehouseQuery->selectRaw('1')
+                    ->from('warehouses')
+                    ->whereColumn('warehouses.id', 'sales_return.warehouse_id')
+                    ->where('warehouses.tenant_id', $tenantId)
+                    ->where('warehouses.store_id', $storeId);
+            });
         }
 
         return $query;

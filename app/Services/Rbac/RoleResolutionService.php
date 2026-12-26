@@ -334,7 +334,7 @@ class RoleResolutionService
         $superAdminRole = $assignedRoles->firstWhere('name', Role::SUPER_ADMIN);
         if ($superAdminRole && $this->isRoleActive($superAdminRole, $hasCols)) {
             $perms = $superAdminRole->permissions->sortBy('id')->values();
-            if ($perms->isEmpty() && $user->permissions()->exists()) {
+            if ($perms->isEmpty() && $this->hasTable('model_has_permissions') && $user->permissions()->exists()) {
                 $perms = $user->permissions()->get()->sortBy('id')->values();
             }
 
@@ -370,7 +370,7 @@ class RoleResolutionService
 
             $perms = $adminRole->permissions;
             // Support legacy unit-test fixtures that attach direct permissions onto owner when Role::ADMIN wasn't seeded with perms
-            if ($perms->isEmpty()) {
+            if ($perms->isEmpty() && $this->hasTable('model_has_permissions')) {
                 $directOwnerPerms = $user->permissions()->get();
                 if ($directOwnerPerms->isNotEmpty()) {
                     $perms = $perms->merge($directOwnerPerms)->unique('id');

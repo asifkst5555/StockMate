@@ -3,7 +3,9 @@
 namespace App\Exports;
 
 use App\Models\Product;
+use App\Services\Reporting\SalesReportQueryService;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\Auth;
 use Maatwebsite\Excel\Concerns\FromView;
 
 class TopSellingProductReportExport implements FromView
@@ -12,6 +14,7 @@ class TopSellingProductReportExport implements FromView
     {
         $baseQuery = Product::leftJoin('sale_items', 'products.id', '=', 'sale_items.product_id')
             ->leftJoin('sales', 'sales.id', '=', 'sale_items.sale_id');
+        SalesReportQueryService::applySaleStoreScopeToJoinedSales($baseQuery, Auth::user());
 
         if (\Illuminate\Support\Facades\Schema::hasColumn('sales', 'lifecycle_state')) {
             $baseQuery->where(function ($q) {

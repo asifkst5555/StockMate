@@ -74,6 +74,26 @@ class SaleLifecycleHandler extends BaseLifecycleHandler
     {
         $this->assertPlanFeature($actor, 'pos_management');
 
+        if ($entityType === 'sale') {
+            \App\Services\Reporting\SalesReportQueryService::assertWarehouseStoreAccess(
+                $actor,
+                (int) $record->getAttribute('warehouse_id')
+            );
+        } elseif ($entityType === 'sales_payment') {
+            $sale = Sale::query()->find($record->getAttribute('sale_id'));
+            if ($sale) {
+                \App\Services\Reporting\SalesReportQueryService::assertWarehouseStoreAccess(
+                    $actor,
+                    (int) $sale->warehouse_id
+                );
+            }
+        } elseif ($entityType === 'sale_return') {
+            \App\Services\Reporting\SalesReportQueryService::assertWarehouseStoreAccess(
+                $actor,
+                (int) $record->getAttribute('warehouse_id')
+            );
+        }
+
         match ($entityType) {
             'sale' => match ($action) {
                 'view' => $this->assertAnyPermission($actor, ['view_sale', 'manage_sale', 'view_pos_screen', 'manage_pos_screen']),

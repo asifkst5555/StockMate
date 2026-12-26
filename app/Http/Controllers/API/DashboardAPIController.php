@@ -91,7 +91,8 @@ class DashboardAPIController extends AppBaseController
     }
 
     /**
-     * Resolve and authorize optional warehouse_id query parameter strictly within active tenant scope.
+     * Resolve and authorize an explicit warehouse filter. "all" is scoped separately
+     * to the authenticated user's accessible warehouses by each dashboard query.
      */
     private function resolveValidatedWarehouseId(Request $request): ?int
     {
@@ -118,8 +119,43 @@ class DashboardAPIController extends AppBaseController
                 throw new AccessDeniedHttpException('You are not authorized to access data for this warehouse.');
             }
         }
+        \App\Services\Reporting\SalesReportQueryService::assertWarehouseStoreAccess($actor, $warehouseId);
 
         return $warehouseId;
+    }
+
+    /**
+     * Return the warehouse IDs visible to a store-restricted actor, or null when the
+     * actor has no store-level restriction. An empty list intentionally matches no data.
+     *
+     * @return array<int, int>|null
+     */
+    private function resolveAuthorizedWarehouseIds(): ?array
+    {
+        $storeIds = \App\Services\Reporting\SalesReportQueryService::resolveAccessibleStoreIds(Auth::user());
+        if ($storeIds === null) {
+            return null;
+        }
+
+        return Warehouse::query()
+            ->whereIn('store_id', $storeIds)
+            ->pluck('id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+    }
+
+    private function warehouseScopeCacheKey(?int $warehouseId, ?array $warehouseIds): string
+    {
+        if ($warehouseId !== null) {
+            return (string) $warehouseId;
+        }
+        if ($warehouseIds === null) {
+            return 'all';
+        }
+
+        sort($warehouseIds);
+
+        return 'authorized-' . sha1(implode(',', $warehouseIds));
     }
 
     public function getPurchaseSalesCounts(Request $request): JsonResponse
@@ -127,15 +163,16 @@ class DashboardAPIController extends AppBaseController
         $todayStr = Carbon::today()->toDateString();
         [$startDate, $endDate] = $this->resolveValidatedDateRange($request, $todayStr, $todayStr);
         $warehouseId = $this->resolveValidatedWarehouseId($request);
+        $warehouseIds = $warehouseId === null ? $this->resolveAuthorizedWarehouseIds() : null;
 
         $tenantKey = Auth::hasUser() ? (string) (Auth::user()->tenant_id ?? 'global') : 'global';
         $ver = ProfitCalculationService::getCacheVersion($tenantKey);
         $canProfit = $this->canViewProfitMetrics();
-        $whKey = $warehouseId !== null ? (string) $warehouseId : 'all';
+        $whKey = $this->warehouseScopeCacheKey($warehouseId, $warehouseIds);
         $cacheKey = "dash_today:v{$ver}:t:{$tenantKey}:w:{$whKey}:{$startDate}:{$endDate}:p:" . ($canProfit ? '1' : '0');
 
-        $data = Cache::remember($cacheKey, self::CACHE_TTL_SECONDS, function () use ($startDate, $endDate, $warehouseId, $canProfit) {
-            $summary = app(ProfitCalculationService::class)->getProfitLossSummary($startDate, $endDate, $warehouseId);
+        $data = Cache::remember($cacheKey, self::CACHE_TTL_SECONDS, function () use ($startDate, $endDate, $warehouseId, $warehouseIds, $canProfit) {
+            $summary = app(ProfitCalculationService::class)->getProfitLossSummary($startDate, $endDate, $warehouseId, $warehouseIds);
 
             $result = [
                 'today_sales' => $summary['sales'],
@@ -164,6 +201,7 @@ class DashboardAPIController extends AppBaseController
     {
         [$startDate, $endDate] = $this->resolveValidatedDateRange($request, null, null);
         $warehouseId = $this->resolveValidatedWarehouseId($request);
+        $warehouseIds = $warehouseId === null ? $this->resolveAuthorizedWarehouseIds() : null;
         $includeComparison = filter_var($request->query('compare', false), FILTER_VALIDATE_BOOLEAN);
 
         $profitStart = $startDate ?: '1970-01-01';
@@ -172,13 +210,13 @@ class DashboardAPIController extends AppBaseController
         $tenantKey = Auth::hasUser() ? (string) (Auth::user()->tenant_id ?? 'global') : 'global';
         $ver = ProfitCalculationService::getCacheVersion($tenantKey);
         $canProfit = $this->canViewProfitMetrics();
-        $whKey = $warehouseId !== null ? (string) $warehouseId : 'all';
+        $whKey = $this->warehouseScopeCacheKey($warehouseId, $warehouseIds);
         $cmpKey = ($includeComparison && $startDate && $endDate) ? '1' : '0';
         $cacheKey = "dash_all:v{$ver}:t:{$tenantKey}:w:{$whKey}:{$profitStart}:{$profitEnd}:p:" . ($canProfit ? '1' : '0') . ":c:{$cmpKey}";
 
-        $data = Cache::remember($cacheKey, self::CACHE_TTL_SECONDS, function () use ($profitStart, $profitEnd, $warehouseId, $canProfit, $startDate, $endDate, $includeComparison) {
+        $data = Cache::remember($cacheKey, self::CACHE_TTL_SECONDS, function () use ($profitStart, $profitEnd, $warehouseId, $warehouseIds, $canProfit, $startDate, $endDate, $includeComparison) {
             $profitService = app(ProfitCalculationService::class);
-            $summary = $profitService->getProfitLossSummary($profitStart, $profitEnd, $warehouseId);
+            $summary = $profitService->getProfitLossSummary($profitStart, $profitEnd, $warehouseId, $warehouseIds);
 
             $result = [
                 'all_sales_count' => $summary['sales'],
@@ -217,7 +255,8 @@ class DashboardAPIController extends AppBaseController
                 $prevSummary = $profitService->getProfitLossSummary(
                     $prevStartDt->toDateString(),
                     $prevEndDt->toDateString(),
-                    $warehouseId
+                    $warehouseId,
+                    $warehouseIds
                 );
 
                 $prevMetrics = [
@@ -258,6 +297,7 @@ class DashboardAPIController extends AppBaseController
         $defaultEnd = Carbon::now()->toDateString();
         [$startDate, $endDate] = $this->resolveValidatedDateRange($request, $defaultStart, $defaultEnd);
         $warehouseId = $this->resolveValidatedWarehouseId($request);
+        $warehouseIds = $warehouseId === null ? $this->resolveAuthorizedWarehouseIds() : null;
 
         $rawGroup = strtolower(trim((string) $request->query('group_by', 'auto')));
         if (! in_array($rawGroup, ['auto', 'daily', 'weekly', 'monthly'], true)) {
@@ -268,7 +308,8 @@ class DashboardAPIController extends AppBaseController
             $startDate,
             $endDate,
             $warehouseId,
-            $rawGroup
+            $rawGroup,
+            $warehouseIds
         );
         $data['warehouse_id'] = $warehouseId;
 
@@ -290,6 +331,12 @@ class DashboardAPIController extends AppBaseController
 
         if ($warehouseId !== null) {
             $query->where('warehouse_id', $warehouseId);
+        } else {
+            \App\Services\Reporting\SalesReportQueryService::scopeWarehouseQueryByStoreAccess(
+                $query,
+                Auth::user(),
+                'warehouse'
+            );
         }
         if ($startDate && $endDate) {
             $query->whereBetween('date', [$startDate, $endDate]);
@@ -305,11 +352,12 @@ class DashboardAPIController extends AppBaseController
     {
         [$startDate, $endDate] = $this->resolveValidatedDateRange($request, null, null);
         $warehouseId = $this->resolveValidatedWarehouseId($request);
+        $warehouseIds = $warehouseId === null ? $this->resolveAuthorizedWarehouseIds() : null;
 
         $query = Product::leftJoin('sale_items', 'products.id', '=', 'sale_items.product_id');
 
         $hasLifecycleCol = Schema::hasColumn('sales', 'lifecycle_state');
-        if (($startDate && $endDate) || $warehouseId !== null || $hasLifecycleCol) {
+        if (($startDate && $endDate) || $warehouseId !== null || $warehouseIds !== null || $hasLifecycleCol) {
             $query->join('sales', 'sales.id', '=', 'sale_items.sale_id');
             if ($hasLifecycleCol) {
                 $query->where(function ($q) {
@@ -327,6 +375,8 @@ class DashboardAPIController extends AppBaseController
             }
             if ($warehouseId !== null) {
                 $query->where('sales.warehouse_id', $warehouseId);
+            } elseif ($warehouseIds !== null) {
+                $query->whereIn('sales.warehouse_id', $warehouseIds);
             }
         } else {
             $month = Carbon::now()->month;
@@ -355,6 +405,7 @@ class DashboardAPIController extends AppBaseController
     {
         [$startDate, $endDate] = $this->resolveValidatedDateRange($request, null, null);
         $warehouseId = $this->resolveValidatedWarehouseId($request);
+        $warehouseIds = $warehouseId === null ? $this->resolveAuthorizedWarehouseIds() : null;
 
         if ($startDate && $endDate) {
             $startDt = Carbon::parse($startDate);
@@ -388,6 +439,7 @@ class DashboardAPIController extends AppBaseController
         $sales = Sale::lifecycleActive()
             ->whereBetween('date', [$rangeStart, $rangeEnd])
             ->when($warehouseId !== null, fn ($q) => $q->where('warehouse_id', $warehouseId))
+            ->when($warehouseId === null && $warehouseIds !== null, fn ($q) => $q->whereIn('warehouse_id', $warehouseIds))
             ->groupBy('bucket')
             ->orderBy('bucket')
             ->get([
@@ -399,6 +451,7 @@ class DashboardAPIController extends AppBaseController
             ->whereHas('warehouse')
             ->whereBetween('date', [$rangeStart, $rangeEnd])
             ->when($warehouseId !== null, fn ($q) => $q->where('warehouse_id', $warehouseId))
+            ->when($warehouseId === null && $warehouseIds !== null, fn ($q) => $q->whereIn('warehouse_id', $warehouseIds))
             ->groupBy('bucket')
             ->orderBy('bucket')
             ->get([
@@ -429,11 +482,12 @@ class DashboardAPIController extends AppBaseController
     {
         [$startDate, $endDate] = $this->resolveValidatedDateRange($request, null, null);
         $warehouseId = $this->resolveValidatedWarehouseId($request);
+        $warehouseIds = $warehouseId === null ? $this->resolveAuthorizedWarehouseIds() : null;
 
         $query = Product::leftJoin('sale_items', 'products.id', '=', 'sale_items.product_id');
 
         $hasLifecycleCol = Schema::hasColumn('sales', 'lifecycle_state');
-        if (($startDate && $endDate) || $warehouseId !== null || $hasLifecycleCol) {
+        if (($startDate && $endDate) || $warehouseId !== null || $warehouseIds !== null || $hasLifecycleCol) {
             $query->join('sales', 'sales.id', '=', 'sale_items.sale_id');
             if ($hasLifecycleCol) {
                 $query->where(function ($q) {
@@ -448,6 +502,8 @@ class DashboardAPIController extends AppBaseController
             }
             if ($warehouseId !== null) {
                 $query->where('sales.warehouse_id', $warehouseId);
+            } elseif ($warehouseIds !== null) {
+                $query->whereIn('sales.warehouse_id', $warehouseIds);
             }
         } else {
             $year = Carbon::now()->year;
@@ -474,6 +530,7 @@ class DashboardAPIController extends AppBaseController
     {
         [$startDate, $endDate] = $this->resolveValidatedDateRange($request, null, null);
         $warehouseId = $this->resolveValidatedWarehouseId($request);
+        $warehouseIds = $warehouseId === null ? $this->resolveAuthorizedWarehouseIds() : null;
 
         $query = Customer::withoutGlobalScope('tenant')
             ->where('customers.tenant_id', Auth::user()->tenant_id)
@@ -495,6 +552,8 @@ class DashboardAPIController extends AppBaseController
 
         if ($warehouseId !== null) {
             $query->where('sales.warehouse_id', $warehouseId);
+        } elseif ($warehouseIds !== null) {
+            $query->whereIn('sales.warehouse_id', $warehouseIds);
         }
 
         $topCustomers = $query
@@ -516,10 +575,12 @@ class DashboardAPIController extends AppBaseController
     public function stockAlerts(Request $request): JsonResponse
     {
         $warehouseId = $this->resolveValidatedWarehouseId($request);
+        $warehouseIds = $warehouseId === null ? $this->resolveAuthorizedWarehouseIds() : null;
 
         $manageStocks = ManageStock::with(['warehouse', 'product.media', 'product.mainProduct.media'])
             ->where('alert', true)
             ->when($warehouseId !== null, fn ($q) => $q->where('warehouse_id', $warehouseId))
+            ->when($warehouseId === null && $warehouseIds !== null, fn ($q) => $q->whereIn('warehouse_id', $warehouseIds))
             ->limit(10)
             ->latest()
             ->get();

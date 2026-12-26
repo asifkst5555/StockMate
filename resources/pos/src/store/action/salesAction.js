@@ -36,6 +36,7 @@ export const fetchSales =
                     filter.status ||
                     filter.payment_status ||
                     filter.payment_type ||
+                    filter.lifecycle_filter ||
                     filter.include_summary)
             ) {
                 url += requestParam(filter, admin, null, null, url);

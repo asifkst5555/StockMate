@@ -23,32 +23,35 @@ export const fetchSetting =
         apiConfig
             .get(url)
             .then((response) => {
+                const settingData = response?.data?.data || {};
                 dispatch({
                     type: settingActionType.FETCH_SETTING,
-                    payload: response.data.data,
+                    payload: settingData,
                 });
                 if (isLoading) {
                     dispatch(setLoading(false));
                 }
-                response &&
-                    dispatch(
-                        setDateFormat(response.data.data.attributes.date_format)
-                    );
-                response &&
+                const attrs = settingData?.attributes;
+                if (attrs) {
+                    dispatch(setDateFormat(attrs.date_format));
                     dispatch(
                         setDefaultCountry({
-                            countries: response.data.data.attributes.countries,
-                            country: response.data.data.attributes.country,
+                            countries: attrs.countries,
+                            country: attrs.country,
                         })
                     );
+                }
             })
-            .catch(({ response }) => {
+            .catch((error) => {
                 dispatch(
                     addToast({
-                        text: response?.data?.message,
+                        text: error?.response?.data?.message || error?.message,
                         type: toastType.ERROR,
                     })
                 );
+                if (isLoading) {
+                    dispatch(setLoading(false));
+                }
             });
     };
 

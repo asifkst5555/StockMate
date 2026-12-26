@@ -16,15 +16,20 @@ export const fetchPaymentMethods =
             apiConfig
                 .get(url)
                 .then((response) => {
+                    const payload = Array.isArray(response?.data?.data) ? response.data.data : [];
                     dispatch({
                         type: paymentMethodActionType.FETCH_PAYMENT_METHOD,
-                        payload: response.data.data,
+                        payload,
                     });
                 })
-                .catch(({ response }) => {
+                .catch((error) => {
+                    const message =
+                        error?.response?.data?.message ||
+                        error?.message ||
+                        "Failed to load payment methods.";
                     dispatch(
                         addToast({
-                            text: response.data.message,
+                            text: message,
                             type: toastType.ERROR,
                         })
                     );

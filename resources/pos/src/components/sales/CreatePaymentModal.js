@@ -34,13 +34,14 @@ const CreatePaymentModal = (props) => {
         amount_to_pay: "",
     });
 
-    const paymentMethodOption = paymentMethods.length > 0 && paymentMethods.filter(item => (item.attributes.status == 1));
-    const paymentTypeDefaultValue = paymentMethodOption && paymentMethodOption?.map((option) => {
-        return {
-            value: option?.id,
-            label: option?.attributes?.name,
-        };
-    });
+    const safePaymentMethods = Array.isArray(paymentMethods) ? paymentMethods : [];
+    const paymentMethodOption = safePaymentMethods.filter(
+        (item) => item?.attributes?.status == 1
+    );
+    const paymentTypeDefaultValue = paymentMethodOption.map((option) => ({
+        value: option?.id,
+        label: option?.attributes?.name,
+    }));
 
     useEffect(() => {
         if (createPaymentItem) {

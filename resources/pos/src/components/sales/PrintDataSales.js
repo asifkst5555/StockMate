@@ -41,13 +41,11 @@ class PrintDataSales extends React.PureComponent {
             >
                 <style>{THERMAL_80MM_PRINT_CSS}</style>
                 <div className="mt-2 mb-2 text-black text-center">
-                    {settings &&
-                        parseInt(settings.attributes.show_logo_in_receipt) === 1 ? (
+                    {settings?.attributes &&
+                        parseInt(settings.attributes.show_logo_in_receipt) === 1 &&
+                        frontSetting?.value?.store_logo ? (
                         <img
-                            src={
-                                frontSetting &&
-                                frontSetting.value.store_logo
-                            }
+                            src={frontSetting.value.store_logo}
                             alt=""
                             className="thermal-logo"
                         />
@@ -109,7 +107,7 @@ class PrintDataSales extends React.PureComponent {
                             <span>{cashierName}</span>
                         </div>
                     ) : null}
-                    {settings &&
+                    {settings?.attributes &&
                         parseInt(settings.attributes.show_address) === 1 && (
                             <div
                                 style={{
@@ -252,7 +250,7 @@ class PrintDataSales extends React.PureComponent {
                             )?.toFixed(2)}
                         </div>
                     </div>
-                    {settings &&
+                    {settings?.attributes &&
                         parseInt(
                             settings.attributes.show_tax_discount_shipping
                         ) === 1 && (
@@ -274,7 +272,7 @@ class PrintDataSales extends React.PureComponent {
                                 </div>
                             </div>
                         )}
-                    {settings &&
+                    {settings?.attributes &&
                         parseInt(
                             settings.attributes.show_tax_discount_shipping
                         ) === 1 && (
@@ -623,7 +621,7 @@ class PrintDataSales extends React.PureComponent {
                 ) : (
                     ""
                 )}
-                {settings && parseInt(settings.attributes.show_note) === 1 && (
+                {settings?.attributes && parseInt(settings.attributes.show_note) === 1 && (
                     <h3
                         style={{
                             textAlign: "center",
@@ -632,15 +630,13 @@ class PrintDataSales extends React.PureComponent {
                         }}
                         className="notes-text"
                     >
-                        {settings && settings.attributes.notes
-                            ? settings && settings.attributes.notes
-                            : ""}
+                        {settings.attributes.notes || ""}
                     </h3>
                 )}
                 <div className="text-center d-block">
-                    {settings &&
+                    {settings?.attributes &&
                         parseInt(
-                            settings.attributes?.show_barcode_in_receipt
+                            settings.attributes.show_barcode_in_receipt
                         ) === 1 && (
                             <Image
                                 src={paymentPrint && paymentPrint?.barcode_url}

@@ -93,11 +93,11 @@ const ShowPayment = (props) => {
                             </tr>
                         </thead>
                         <tbody>
-                            {allSalePayments &&
+                            {Array.isArray(allSalePayments) &&
                                 allSalePayments.length !== 0 &&
                                 allSalePayments.map((item) => {
                                     return (
-                                        <tr className="align-middle">
+                                        <tr key={item?.id} className="align-middle">
                                             <td>
                                                 {getFormattedDate(
                                                     item?.payment_date,
@@ -106,7 +106,7 @@ const ShowPayment = (props) => {
                                                 )}
                                             </td>
                                             <td>
-                                                {item.reference
+                                                {item?.reference
                                                     ? item.reference
                                                     : "N/A"}
                                             </td>
@@ -114,12 +114,12 @@ const ShowPayment = (props) => {
                                                 {currencySymbolHandling(
                                                     allConfigData,
                                                     currencySymbol,
-                                                    item.amount
+                                                    item?.amount
                                                 )}
                                             </td>
                                             <td>
-                                                {paymentMethods && paymentMethods
-                                                    .find((method) => method.id === item.payment_type)?.attributes?.name
+                                                {Array.isArray(paymentMethods) && paymentMethods
+                                                    .find((method) => method?.id === item?.payment_type)?.attributes?.name
                                                 }
                                             </td>
                                             <td>

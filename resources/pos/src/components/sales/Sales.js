@@ -65,22 +65,49 @@ const Sales = (props) => {
     const [tableArray, setTableArray] = useState([]);
     const [modalShowPaymentSlip, setModalShowPaymentSlip] = useState(false);
     const [isShowPdf, setIsShowPdf] = useState(false);
+    const [salesError, setSalesError] = useState("");
+    const lastFilterRef = useRef({});
     const componentRef = useRef();
     const navigate = useNavigate();
 
     useEffect(() => {
-        fetchSetting();
-        fetchPaymentMethods();
-        fetchTax();
+        fetchSetting(false);
+        fetchPaymentMethods(false);
+        fetchTax(false, { updateTotalRecord: false });
     }, []);
 
     const currencySymbol =
         frontSetting &&
         frontSetting.value &&
-        frontSetting.value.currency_symbol;
+        frontSetting.value.currency_symbol
+            ? frontSetting.value.currency_symbol
+            : "";
+
+    const safePaymentMethods = Array.isArray(paymentMethods)
+        ? paymentMethods
+        : Array.isArray(paymentMethods?.data)
+        ? paymentMethods.data
+        : [];
+    const safeTaxes = Array.isArray(taxes) ? taxes : [];
+    const safeSales = Array.isArray(sales)
+        ? sales.filter((sale) => sale && typeof sale === "object")
+        : [];
+
+    const loadSales = (filter = {}) => {
+        lastFilterRef.current = filter || {};
+        setSalesError("");
+        fetchSales(filter, true, false, {
+            onSuccess: () => {
+                setSalesError("");
+            },
+            onError: (msg) => {
+                setSalesError(msg || "Failed to load sales records.");
+            },
+        });
+    };
 
     const onChange = (filter) => {
-        fetchSales(filter, true);
+        loadSales(filter);
     };
 
     const [editModel, setEditModel] = useState(false);
@@ -192,10 +219,10 @@ const Sales = (props) => {
                 ref={componentRef}
                 allConfigData={allConfigData}
                 updateProducts={paymentPrint}
-                settings={settings}
-                taxes={taxes}
-                frontSetting={frontSetting}
-                paymentMethods={paymentMethods}
+                settings={settings || {}}
+                taxes={safeTaxes}
+                frontSetting={frontSetting || {}}
+                paymentMethods={safePaymentMethods}
             />
         </div>
     );
@@ -204,48 +231,48 @@ const Sales = (props) => {
         content: () => componentRef.current,
     });
 
-    const safeSales = Array.isArray(sales) ? sales : [];
-    const itemsValue =
-        currencySymbol &&
-        paymentMethods.length >= 0 &&
-        safeSales.map((sale) => ({
-            date: getFormattedDate(
-                sale.attributes.date,
-                allConfigData && allConfigData
-            ),
-            time: moment(sale.attributes.created_at).format("LT"),
-            reference_code: sale.attributes.reference_code,
-            customer_name: sale.attributes.customer_name,
-            user_name: sale.attributes.user_name,
-            warehouse_name: sale.attributes.warehouse_name,
-            status: sale.attributes.status,
-            payment_status: sale.attributes.payment_status,
-            payment_type: sale.attributes.payment_type,
+    const itemsValue = safeSales.map((sale) => {
+        const attrs = sale?.attributes && typeof sale.attributes === "object" ? sale.attributes : {};
+        return {
+            date: attrs.date
+                ? getFormattedDate(attrs.date, allConfigData && allConfigData)
+                : "",
+            time: attrs.created_at ? moment(attrs.created_at).format("LT") : "",
+            reference_code: attrs.reference_code || "",
+            customer_name: attrs.customer_name || "",
+            user_name: attrs.user_name || "",
+            warehouse_name: attrs.warehouse_name || "",
+            status: attrs.status,
+            payment_status: attrs.payment_status,
+            payment_type: attrs.payment_type,
             payment_type_name: {
-                value: sale.attributes.payment_type,
-                label: paymentMethodName(paymentMethods, sale && sale.attributes)
+                value: attrs.payment_type,
+                label: paymentMethodName(safePaymentMethods, attrs)
             },
-            grand_total: sale.attributes.grand_total,
-            paid_amount: sale.attributes.paid_amount
-                ? sale.attributes.paid_amount
+            grand_total: attrs.grand_total ?? 0,
+            paid_amount: attrs.paid_amount
+                ? attrs.paid_amount
                 : (0.0).toFixed(2),
             id: sale.id,
             currency: currencySymbol,
-            is_return: sale.attributes.is_return,
-            due_amount: sale.attributes.due_amount,
-            lifecycle_state: sale.attributes.lifecycle_state || "posted",
-            lifecycle_reason: sale.attributes.lifecycle_reason || null,
-        }));
+            is_return: attrs.is_return,
+            due_amount: attrs.due_amount ?? 0,
+            lifecycle_state: attrs.lifecycle_state || "posted",
+            lifecycle_reason: attrs.lifecycle_reason || null,
+        };
+    });
 
     useEffect(() => {
-        const activeItems = itemsValue.filter(
-            (item) => !["voided", "reversed", "draft"].includes(String(item.lifecycle_state || "posted"))
-        );
+        const activeItems = Array.isArray(itemsValue)
+            ? itemsValue.filter(
+                (item) => !["voided", "reversed", "draft"].includes(String(item.lifecycle_state || "posted"))
+            )
+            : [];
         const grandTotalSum = () => {
             let x = 0;
             activeItems.length &&
                 activeItems.map((item) => {
-                    x = x + Number(item.grand_total);
+                    x = x + Number(item.grand_total || 0);
                     return x;
                 });
             return x;
@@ -259,8 +286,8 @@ const Sales = (props) => {
                 });
             return x;
         };
-        if (safeSales.length && itemsValue && itemsValue.length) {
-            const newObject = itemsValue.length && {
+        if (safeSales.length && Array.isArray(itemsValue) && itemsValue.length) {
+            const newObject = {
                 date: "",
                 time: "",
                 reference_code: "Total",
@@ -275,15 +302,11 @@ const Sales = (props) => {
                 id: "totalRows",
                 currency: currencySymbol,
             };
-            const newItemValue =
-            itemsValue.length && newObject && itemsValue.concat(newObject);
-            const latestArray = newItemValue && newItemValue.map((item) => item);
-            newItemValue && newItemValue.length && setTableArray(latestArray);
+            setTableArray(itemsValue.concat(newObject));
         } else {
             setTableArray([]);
-
-        } 
-    }, [sales, currencySymbol, paymentMethods.length]);
+        }
+    }, [sales, currencySymbol, safePaymentMethods.length]);
 
     const columns = [
         {
@@ -581,6 +604,22 @@ const Sales = (props) => {
             <TopProgressBar />
             {isShowPdf && loadPrintBlock()}
             <TabTitle title={placeholderText("sales.title")} />
+            {salesError ? (
+                <div
+                    className="alert alert-danger d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3"
+                    role="alert"
+                    data-testid="sales-page-error"
+                >
+                    <span>{salesError}</span>
+                    <button
+                        type="button"
+                        className="btn btn-sm btn-outline-danger"
+                        onClick={() => loadSales(lastFilterRef.current)}
+                    >
+                        Retry
+                    </button>
+                </div>
+            ) : null}
             <div className="sale_table">
                 <ReactDataTable
                     columns={columns}
@@ -609,7 +648,7 @@ const Sales = (props) => {
                 />
             </div>
             <LifecycleActionModal
-                show={deleteModel}
+                show={Boolean(deleteModel && isDelete?.id)}
                 onHide={() => onClickDeleteModel(null)}
                 entityType="sale"
                 entityLabel={getFormattedMessage("sale.title") || "Sale"}
@@ -631,7 +670,7 @@ const Sales = (props) => {
                 createPaymentItem={createPaymentItem}
                 onShowPaymentClick={onShowPaymentClick}
                 isShowPaymentModel={isShowPaymentModel}
-                paymentMethods={paymentMethods}
+                paymentMethods={safePaymentMethods}
             />
             <CreatePaymentModal
                 setIsCreatePaymentOpen={setIsCreatePaymentOpen}
@@ -644,13 +683,13 @@ const Sales = (props) => {
                     modalShowPaymentSlip={modalShowPaymentSlip}
                     setModalShowPaymentSlip={setModalShowPaymentSlip}
                     printPaymentReceiptPdf={printPaymentReceiptPdf}
-                    settings={settings}
+                    settings={settings || {}}
                     updateProducts={paymentPrint}
-                    frontSetting={frontSetting}
+                    frontSetting={frontSetting || {}}
                     allConfigData={allConfigData}
                     setIsShowPdf={setIsShowPdf}
-                    taxes={taxes}
-                    paymentMethods={paymentMethods}
+                    taxes={safeTaxes}
+                    paymentMethods={safePaymentMethods}
                 />
             )}
         </MasterLayout>

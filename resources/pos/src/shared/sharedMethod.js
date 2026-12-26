@@ -247,12 +247,19 @@ export const calculateMainAmounts = (updateProducts, inputValues = {}) => {
 };
 
 export const getPermission = (allPermissions, permission) => {
-    const getPermission = allPermissions && allPermissions.find((item) => item === permission);
-    return getPermission ? true : false;
+    if (!Array.isArray(allPermissions)) {
+        return false;
+    }
+    const matched = allPermissions.find((item) => item === permission);
+    return Boolean(matched);
 };
 
 export const paymentMethodName = (paymentMethods, updateProducts) => {
-    const paymentMethodType = paymentMethods?.length > 0 && paymentMethods?.filter((payment_type) => payment_type.id === updateProducts.payment_type);
-    const paymentMethodTypeName = paymentMethodType[0] && paymentMethodType[0].attributes && paymentMethodType[0].attributes.name;
-    return paymentMethodTypeName;
-}
+    if (!Array.isArray(paymentMethods) || paymentMethods.length === 0 || !updateProducts) {
+        return undefined;
+    }
+    const matched = paymentMethods.find(
+        (paymentType) => paymentType && paymentType.id === updateProducts.payment_type
+    );
+    return matched?.attributes?.name;
+};

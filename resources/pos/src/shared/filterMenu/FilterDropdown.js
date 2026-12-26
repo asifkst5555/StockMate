@@ -70,18 +70,20 @@ const FilterDropdown = (props) => {
     const [paymentStatus, setPaymentStatus] = useState();
     const [paymentType, setPaymentType] = useState();
 
+    const safePaymentMethods = Array.isArray(paymentMethods) ? paymentMethods : [];
+    const safeBase = Array.isArray(base) ? base : [];
+    const safeBrands = Array.isArray(brands) ? brands : [];
+    const safeProductCategories = Array.isArray(productCategories) ? productCategories : [];
+    const safeWarehouseOptions = Array.isArray(warehouseOptions) ? warehouseOptions : [];
+
     const formattedPaymentMethods = [
         { value: 0, label: getFormattedMessage("unit.filter.all.label") },
-        ...(
-            paymentMethods?.length > 0
-                ? paymentMethods
-                    .filter(p => p.attributes.status == 1)
-                    .map(p => ({
-                        value: p.id,
-                        label: p.attributes.name
-                    }))
-                : []
-        )
+        ...safePaymentMethods
+            .filter((p) => p?.attributes?.status == 1)
+            .map((p) => ({
+                value: p.id,
+                label: p?.attributes?.name || "",
+            })),
     ];
 
     useEffect(() => {
@@ -107,7 +109,7 @@ const FilterDropdown = (props) => {
         };
     });
 
-    let baseOptions = [{ value: "0", label: "All" }, ...base];
+    let baseOptions = [{ value: "0", label: "All" }, ...safeBase];
 
     const statusDefaultValue = statusFilterOptions.map((option) => {
         return {
@@ -132,34 +134,28 @@ const FilterDropdown = (props) => {
         };
     });
 
-    const warehouseDefaultValue =
-        warehouseOptions &&
-        warehouseOptions.map((option) => {
-            return {
-                value: option.id,
-                label: option.attributes.name,
-            };
-        });
+    const warehouseDefaultValue = safeWarehouseOptions.map((option) => {
+        return {
+            value: option?.id,
+            label: option?.attributes?.name || "",
+        };
+    });
 
-    let brandDefaultValue =
-        brands &&
-        brands.map((option) => {
-            return {
-                value: option.id,
-                label: option.attributes.name,
-            };
-        });
+    let brandDefaultValue = safeBrands.map((option) => {
+        return {
+            value: option?.id,
+            label: option?.attributes?.name || "",
+        };
+    });
 
     brandDefaultValue = [{ value: "0", label: "All" }, ...brandDefaultValue];
 
-    let productCategoryDefaultValue =
-        productCategories &&
-        productCategories.map((option) => {
-            return {
-                value: option.id,
-                label: option.attributes.name,
-            };
-        });
+    let productCategoryDefaultValue = safeProductCategories.map((option) => {
+        return {
+            value: option?.id,
+            label: option?.attributes?.name || "",
+        };
+    });
 
     productCategoryDefaultValue = [
         { value: "0", label: "All" },

@@ -50,8 +50,9 @@ const SalePaymentSlipModal = (props) => {
             </Modal.Header>
             <Modal.Body className="pt-0 pb-3">
                 <div className="mt-4 mb-4 text-black text-center fs-1">
-                    {settings.attributes &&
-                        parseInt(settings.attributes.show_logo_in_receipt) === 1 ? (
+                    {settings?.attributes &&
+                        parseInt(settings.attributes.show_logo_in_receipt) === 1 &&
+                        frontSetting?.value?.store_logo ? (
                         <img
                             src={frontSetting.value.store_logo}
                             alt=""
@@ -68,9 +69,9 @@ const SalePaymentSlipModal = (props) => {
                     {settings?.attributes?.store_name}
                 </div>
                 <div className="mb-2">
-                    {taxes?.length > 0 && taxes
-                        ?.filter((tax) => tax.attributes.status == 1)
-                        ?.map((tax, index) => (
+                    {Array.isArray(taxes) && taxes.length > 0 && taxes
+                        .filter((tax) => tax?.attributes?.status == 1)
+                        .map((tax, index) => (
                             <div key={index} className="text-center fw-semibold ">
                                 <p className="fs-6 text-body-tertiary mb-0">{tax.attributes.name}: <span className="fs-6">{tax.attributes.number}</span></p>
                             </div>
@@ -94,7 +95,7 @@ const SalePaymentSlipModal = (props) => {
                                 </span>
                             </td>
                         </tr>
-                        {parseInt(settings.attributes?.show_address) === 1 && (
+                        {parseInt(settings?.attributes?.show_address) === 1 && (
                             <tr>
                                 <td scope="row" className="p-0">
                                     <span className="address__label d-inline-block">
@@ -104,13 +105,12 @@ const SalePaymentSlipModal = (props) => {
                                         :
                                     </span>
                                     <span className="ms-2 address__value d-inline-block font-label">
-                                        {settings.attributes &&
-                                            settings.attributes.store_address}
+                                        {settings?.attributes?.store_address}
                                     </span>
                                 </td>
                             </tr>
                         )}
-                        {parseInt(settings.attributes?.show_email) === 1 && (
+                        {parseInt(settings?.attributes?.show_email) === 1 && (
                             <tr>
                                 <td scope="row" className="p-0">
                                     <span>
@@ -120,13 +120,12 @@ const SalePaymentSlipModal = (props) => {
                                         :
                                     </span>
                                     <span className="ms-2 font-label">
-                                        {settings.attributes &&
-                                            settings.attributes.store_email}
+                                        {settings?.attributes?.store_email}
                                     </span>
                                 </td>
                             </tr>
                         )}
-                        {parseInt(settings.attributes?.show_phone) === 1 && (
+                        {parseInt(settings?.attributes?.show_phone) === 1 && (
                             <tr>
                                 <td scope="row" className="p-0">
                                     <span>
@@ -136,13 +135,12 @@ const SalePaymentSlipModal = (props) => {
                                         :
                                     </span>
                                     <span className="ms-2 font-label">
-                                        {settings.attributes &&
-                                            settings.attributes.store_phone}
+                                        {settings?.attributes?.store_phone}
                                     </span>
                                 </td>
                             </tr>
                         )}
-                        {parseInt(settings.attributes?.show_customer) === 1 && (
+                        {parseInt(settings?.attributes?.show_customer) === 1 && (
                             <tr>
                                 <td scope="row" className="p-0">
                                     <span>
@@ -222,7 +220,7 @@ const SalePaymentSlipModal = (props) => {
                     </div>
                 </div>
 
-                {parseInt(settings.attributes?.show_tax_discount_shipping) ===
+                {parseInt(settings?.attributes?.show_tax_discount_shipping) ===
                     1 && (
                         <div className="d-flex product-border">
                             <div>
@@ -245,7 +243,7 @@ const SalePaymentSlipModal = (props) => {
                             </div>
                         </div>
                     )}
-                {parseInt(settings.attributes?.show_tax_discount_shipping) ===
+                {parseInt(settings?.attributes?.show_tax_discount_shipping) ===
                     1 && (
                         <div className="d-flex product-border">
                             <div>
@@ -266,7 +264,7 @@ const SalePaymentSlipModal = (props) => {
                             </div>
                         </div>
                     )}
-                {parseInt(settings.attributes?.show_tax_discount_shipping) ===
+                {parseInt(settings?.attributes?.show_tax_discount_shipping) ===
                     1 && updateProducts?.shipping ? (
                     <div className="d-flex product-border">
                         <div>Shipping:</div>
@@ -416,15 +414,15 @@ const SalePaymentSlipModal = (props) => {
                 ) : (
                     ""
                 )}
-                {parseInt(settings.attributes?.show_note) === 1 && (
+                {parseInt(settings?.attributes?.show_note) === 1 && (
                     <h5 className="text-center notes-text">
-                        {settings.attributes?.notes
-                            ? settings.attributes?.notes
+                        {settings?.attributes?.notes
+                            ? settings.attributes.notes
                             : getFormattedMessage("pos-thank.you-slip.invoice")}
                     </h5>
                 )}
                 <div className="text-center d-block">
-                    {parseInt(settings.attributes?.show_barcode_in_receipt) ===
+                    {parseInt(settings?.attributes?.show_barcode_in_receipt) ===
                         1 && (
                             <Image
                                 src={updateProducts && updateProducts?.barcode_url}
@@ -434,8 +432,7 @@ const SalePaymentSlipModal = (props) => {
                             />
                         )}
                     <span className="d-block">
-                        {paymentDetails &&
-                            paymentDetails.attributes.reference_code}
+                        {paymentDetails?.attributes?.reference_code}
                     </span>
                 </div>
             </Modal.Body>

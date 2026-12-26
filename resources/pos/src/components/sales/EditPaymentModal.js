@@ -28,14 +28,15 @@ const EditPaymentModal = ( props ) => {
         payment_id: "",
         reference: ""
     } )
+    const safePaymentMethods = Array.isArray(paymentMethods) ? paymentMethods : [];
     useEffect( () => {
         if ( editSaleItem ) {
-            const paymentType = paymentMethods?.length > 0 && paymentMethods?.find((method) => method.id === editSaleItem?.payment_type);
+            const paymentType = safePaymentMethods.find((method) => method?.id === editSaleItem?.payment_type);
             setPaymentValue( {
                 amount_to_pay: editSaleItem ? editSaleItem.received_amount : "",
                 payment_type: {
                     value: paymentType ? paymentType.id : "",
-                    label: paymentType ? paymentType.attributes.name : ""
+                    label: paymentType ? paymentType?.attributes?.name : ""
                 },
                 payment_date: editSaleItem ? moment( editSaleItem.payment_date ).toDate() : '',
                 payment_id: editSaleItem ? editSaleItem.id : "",
@@ -45,8 +46,8 @@ const EditPaymentModal = ( props ) => {
         }
     }, [ editSaleItem ] )
 
-    const paymentMethodOption = paymentMethods?.length > 0 && paymentMethods.filter(item => (item.attributes.status == 1));
-    const paymentTypeDefaultValue = paymentMethodOption && paymentMethodOption?.map((option) => {
+    const paymentMethodOption = safePaymentMethods.filter(item => (item?.attributes?.status == 1));
+    const paymentTypeDefaultValue = paymentMethodOption.map((option) => {
         return {
             value: option?.id,
             label: option?.attributes?.name,

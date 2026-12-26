@@ -10,6 +10,7 @@ use App\Http\Resources\VariationResource;
 use App\Models\variation;
 use App\Repositories\VariationRepository;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 
 class VariationAPIController extends AppBaseController
 {
@@ -41,8 +42,10 @@ class VariationAPIController extends AppBaseController
 
     public function store(CreateVariationRequest $request)
     {
-
-        $input = $request->all();
+        $input = Arr::only($request->validated(), [
+            'name',
+            'variation_types',
+        ]);
         $variation = $this->variationRepository->store($input);
 
         return new VariationResource($variation);
@@ -50,7 +53,11 @@ class VariationAPIController extends AppBaseController
 
     public function update(UpdateVariationRequest $request, $id)
     {
-        $input = $request->all();
+        $input = Arr::only($request->validated(), [
+            'name',
+            'variation_types',
+            'deleted_variation_types',
+        ]);
 
         $variation = $this->variationRepository->update($input, $id);
 

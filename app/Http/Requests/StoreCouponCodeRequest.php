@@ -22,10 +22,12 @@ class StoreCouponCodeRequest extends FormRequest
      */
     public function rules(): array
     {
-        return \App\Rules\TenantExists::scopeRules(
+        $rules = \App\Rules\TenantExists::scopeRules(
             CouponCode::$rules,
-            [],
             ['products.*' => 'products']
         );
+        $rules['products'] = 'required|array|min:1';
+
+        return $rules;
     }
 }

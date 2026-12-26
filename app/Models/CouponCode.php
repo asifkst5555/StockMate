@@ -58,7 +58,6 @@ class CouponCode extends BaseModel implements JsonResourceful
         'how_many_time_can_use',
         'discount_type',
         'discount',
-        'how_many_time_used',
     ];
 
     public static $rules = [

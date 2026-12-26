@@ -14,6 +14,16 @@ use Illuminate\Support\Arr;
 
 class CouponCodeAPIController extends AppBaseController
 {
+    private const MUTABLE_ATTRIBUTES = [
+        'name',
+        'code',
+        'start_date',
+        'end_date',
+        'how_many_time_can_use',
+        'discount_type',
+        'discount',
+    ];
+
     /** @var CouponCodeRepository */
     private $couponCodeRepository;
 
@@ -46,9 +56,11 @@ class CouponCodeAPIController extends AppBaseController
      */
     public function store(StoreCouponCodeRequest $request)
     {
-        $input = $request->all();
+        $validated = $request->validated();
+        $input = Arr::only($validated, self::MUTABLE_ATTRIBUTES);
         $couponCode = $this->couponCodeRepository->create($input);
-        $couponCode->products()->sync($input['products']);
+        $couponCode->products()->sync($validated['products']);
+        $couponCode->refresh()->load('products');
 
         return new CouponCodeResource($couponCode);
     }
@@ -70,9 +82,11 @@ class CouponCodeAPIController extends AppBaseController
      */
     public function update(UpdateCouponCodeRequest $request, CouponCode $couponCode)
     {
-        $input = Arr::except($request->all(), 'products');
-        $this->couponCodeRepository->where('id', $couponCode->id)->update($input);
-        $couponCode->products()->sync($request->products);
+        $validated = $request->validated();
+        $input = Arr::only($validated, self::MUTABLE_ATTRIBUTES);
+        $couponCode->update($input);
+        $couponCode->products()->sync($validated['products']);
+        $couponCode->refresh()->load('products');
 
         return new CouponCodeResource($couponCode);
     }

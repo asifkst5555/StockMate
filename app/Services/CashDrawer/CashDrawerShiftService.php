@@ -229,14 +229,23 @@ class CashDrawerShiftService
                 throw new ConflictHttpException('Selected POS register terminal already has an open shift.');
             }
 
-            $existingLegacy = POSRegister::withoutGlobalScope('tenant')
+            // Legacy compatibility: block new shifts only when the cashier has an
+            // open legacy POS register that is NOT already linked to an open shift.
+            // Legacy registers created by the new shift flow carry shift_id and are
+            // already protected by the cashier/terminal open-shift checks above.
+            // Blocking on any open legacy register (including shift-linked ones)
+            // would prevent legitimate re-opening after a shift is closed, while
+            // ignoring orphans would allow mixing old and new flows and strand
+            // unlinked legacy registers when the shift is closed.
+            $orphanLegacy = POSRegister::withoutGlobalScope('tenant')
                 ->where('tenant_id', $tenantId)
                 ->where('user_id', $cashierId)
                 ->whereNull('closed_at')
+                ->whereNull('shift_id')
                 ->lockForUpdate()
                 ->first();
 
-            if ($existingLegacy) {
+            if ($orphanLegacy) {
                 throw new ConflictHttpException('Cashier already has an open legacy POS register entry.');
             }
 

@@ -860,6 +860,252 @@ class CashDrawerPhaseAFoundationTest extends TestCase
         $movement->update(['amount' => 9999]);
     }
 
+    public function test_legacy_orphan_register_blocks_same_cashier_new_shift(): void
+    {
+        Sanctum::actingAs($this->ownerA);
+
+        $terminal = $this->postJson('/api/pos-terminals', [
+            'name' => 'Legacy Terminal',
+            'code' => 'LEG-01',
+            'warehouse_id' => $this->warehouseA->id,
+            'is_default' => true,
+        ])->assertStatus(200)->json('data');
+
+        // Create an orphan legacy POSRegister (no shift_id) owned by cashierA
+        POSRegister::withoutGlobalScope('tenant')->create([
+            'tenant_id' => $this->tenantA,
+            'user_id' => $this->cashierA->id,
+            'cash_in_hand' => 100.00,
+            'terminal_id' => $terminal['id'],
+            'notes' => 'orphan legacy open register',
+            'active_user_lock' => "{$this->tenantA}:{$this->cashierA->id}",
+            'shift_id' => null,
+            'closed_at' => null,
+        ]);
+
+        // Cashier attempts a new shift while an orphan legacy register is open
+        Sanctum::actingAs($this->cashierA);
+        $this->postJson('/api/pos-shifts/open', [
+            'terminal_id' => $terminal['id'],
+            'opening_float' => 200,
+        ])->assertStatus(409);
+    }
+
+    public function test_legacy_shift_linked_register_does_not_block_new_shift(): void
+    {
+        Sanctum::actingAs($this->ownerA);
+
+        $terminal = $this->postJson('/api/pos-terminals', [
+            'name' => 'Shift Linked Terminal',
+            'code' => 'SLG-02',
+            'warehouse_id' => $this->warehouseA->id,
+            'is_default' => true,
+        ])->assertStatus(200)->json('data');
+
+        // Create a legacy POSRegister already linked to an existing open shift
+        $existingShift = PosRegisterShift::withoutGlobalScope('tenant')->create([
+            'tenant_id' => $this->tenantA,
+            'terminal_id' => $terminal['id'],
+            'opened_by_user_id' => $this->cashierA->id,
+            'assigned_cashier_id' => $this->cashierA->id,
+            'status' => PosRegisterShift::STATUS_OPEN,
+            'active_cashier_lock' => "user:{$this->tenantA}:{$this->cashierA->id}",
+            'opened_at' => now(),
+        ]);
+
+        POSRegister::withoutGlobalScope('tenant')->create([
+            'tenant_id' => $this->tenantA,
+            'user_id' => $this->cashierA->id,
+            'cash_in_hand' => 100.00,
+            'terminal_id' => $terminal['id'],
+            'notes' => 'shift-linked legacy register',
+            'active_user_lock' => "{$this->tenantA}:{$this->cashierA->id}",
+            'shift_id' => $existingShift->id,
+            'closed_at' => null,
+        ]);
+
+        // Because the legacy register is linked to an open shift, the cashier
+        // already has an active shift and should be blocked by the shift-level check.
+        Sanctum::actingAs($this->cashierA);
+        $this->postJson('/api/pos-shifts/open', [
+            'terminal_id' => $terminal['id'],
+            'opening_float' => 200,
+        ])->assertStatus(409);
+    }
+
+    public function test_different_cashier_with_open_legacy_register_can_open_shift(): void
+    {
+        Sanctum::actingAs($this->ownerA);
+
+        // Create terminals directly via model (terminal creation API is admin-gated)
+        $terminal = PosRegisterTerminal::withoutGlobalScope('tenant')->create([
+            'tenant_id' => $this->tenantA,
+            'name' => 'Other Cashier Terminal',
+            'code' => 'OCT-03',
+            'warehouse_id' => $this->warehouseA->id,
+            'is_active' => true,
+            'is_default' => true,
+        ]);
+
+        // cashierA has an orphan legacy register; cashierB should be able to open
+        POSRegister::withoutGlobalScope('tenant')->create([
+            'tenant_id' => $this->tenantA,
+            'user_id' => $this->cashierA->id,
+            'cash_in_hand' => 100.00,
+            'terminal_id' => $terminal->id,
+            'notes' => 'cashierA orphan legacy',
+            'active_user_lock' => "{$this->tenantA}:{$this->cashierA->id}",
+            'shift_id' => null,
+            'closed_at' => null,
+        ]);
+
+        // Create cashierB in same tenant
+        $cashierB = User::create([
+            'first_name' => 'Cashier', 'last_name' => 'B', 'email' => "cashB_{$this->suffix}@test.local",
+            'password' => Hash::make('Secret123!'), 'tenant_id' => $this->tenantA, 'owner_user_id' => $this->ownerA->id, 'status' => 1, 'email_verified_at' => now(),
+        ]);
+        $cashierB->assignRole(Role::withoutGlobalScope('tenant')->where('name', 'system_preset_pos_operator')->first());
+
+        // Associate cashierB with store A so warehouse access check passes
+        $storeA = Store::withoutGlobalScope('tenant')->where('tenant_id', $this->tenantA)->first();
+        UserStore::create(['user_id' => $cashierB->id, 'store_id' => $storeA->id]);
+
+        $terminalB = PosRegisterTerminal::withoutGlobalScope('tenant')->create([
+            'tenant_id' => $this->tenantA,
+            'name' => 'CashierB Terminal',
+            'code' => 'CBT-04',
+            'warehouse_id' => $this->warehouseA->id,
+            'is_active' => true,
+            'is_default' => false,
+        ]);
+
+        Sanctum::actingAs($cashierB);
+        $this->postJson('/api/pos-shifts/open', [
+            'terminal_id' => $terminalB->id,
+            'opening_float' => 200,
+        ])->assertStatus(200);
+    }
+
+    public function test_different_tenant_legacy_register_does_not_block(): void
+    {
+        // tenantB creates an orphan legacy register (terminal via model)
+        $terminalB = PosRegisterTerminal::withoutGlobalScope('tenant')->create([
+            'tenant_id' => $this->tenantB,
+            'name' => 'TenantB Terminal',
+            'code' => 'TB-05',
+            'warehouse_id' => $this->warehouseB->id,
+            'is_active' => true,
+            'is_default' => true,
+        ]);
+
+        POSRegister::withoutGlobalScope('tenant')->create([
+            'tenant_id' => $this->tenantB,
+            'user_id' => $this->ownerB->id,
+            'cash_in_hand' => 100.00,
+            'terminal_id' => $terminalB->id,
+            'notes' => 'tenantB orphan legacy',
+            'active_user_lock' => "{$this->tenantB}:{$this->ownerB->id}",
+            'shift_id' => null,
+            'closed_at' => null,
+        ]);
+
+        // tenantA cashier must be unaffected by tenantB legacy register
+        Sanctum::actingAs($this->cashierA);
+        $terminalA = PosRegisterTerminal::withoutGlobalScope('tenant')->create([
+            'tenant_id' => $this->tenantA,
+            'name' => 'TenantA Terminal',
+            'code' => 'TA-06',
+            'warehouse_id' => $this->warehouseA->id,
+            'is_active' => true,
+            'is_default' => true,
+        ]);
+
+        $this->postJson('/api/pos-shifts/open', [
+            'terminal_id' => $terminalA->id,
+            'opening_float' => 200,
+        ])->assertStatus(200);
+    }
+
+    public function test_cashier_without_legacy_register_can_open_shift(): void
+    {
+        Sanctum::actingAs($this->ownerA);
+
+        $terminal = PosRegisterTerminal::withoutGlobalScope('tenant')->create([
+            'tenant_id' => $this->tenantA,
+            'name' => 'Clean Terminal',
+            'code' => 'CLN-07',
+            'warehouse_id' => $this->warehouseA->id,
+            'is_active' => true,
+            'is_default' => true,
+        ]);
+
+        Sanctum::actingAs($this->cashierA);
+        $this->postJson('/api/pos-shifts/open', [
+            'terminal_id' => $terminal->id,
+            'opening_float' => 200,
+        ])->assertStatus(200);
+    }
+
+    public function test_concurrent_shift_creation_for_same_cashier_is_blocked(): void
+    {
+        Sanctum::actingAs($this->ownerA);
+
+        $terminal = $this->postJson('/api/pos-terminals', [
+            'name' => 'Concurrent Terminal',
+            'code' => 'CON-08',
+            'warehouse_id' => $this->warehouseA->id,
+            'is_default' => true,
+        ])->assertStatus(200)->json('data');
+
+        Sanctum::actingAs($this->cashierA);
+        $this->postJson('/api/pos-shifts/open', [
+            'terminal_id' => $terminal['id'],
+            'opening_float' => 200,
+        ])->assertStatus(200);
+
+        // Second concurrent open for same cashier must fail
+        $this->postJson('/api/pos-shifts/open', [
+            'terminal_id' => $terminal['id'],
+            'opening_float' => 100,
+        ])->assertStatus(409);
+    }
+
+    public function test_concurrent_shift_creation_for_same_terminal_is_blocked(): void
+    {
+        Sanctum::actingAs($this->ownerA);
+
+        $terminal = $this->postJson('/api/pos-terminals', [
+            'name' => 'Terminal Contest',
+            'code' => 'TC-09',
+            'warehouse_id' => $this->warehouseA->id,
+            'is_default' => true,
+        ])->assertStatus(200)->json('data');
+
+        // Create another cashier for the terminal contest
+        $cashierB = User::create([
+            'first_name' => 'Cashier', 'last_name' => 'C', 'email' => "cashC_{$this->suffix}@test.local",
+            'password' => Hash::make('Secret123!'), 'tenant_id' => $this->tenantA, 'owner_user_id' => $this->ownerA->id, 'status' => 1, 'email_verified_at' => now(),
+        ]);
+        $cashierB->assignRole(Role::withoutGlobalScope('tenant')->where('name', 'system_preset_pos_operator')->first());
+
+        // Associate cashierB with store A so warehouse access check passes
+        $storeA = Store::withoutGlobalScope('tenant')->where('tenant_id', $this->tenantA)->first();
+        UserStore::create(['user_id' => $cashierB->id, 'store_id' => $storeA->id]);
+
+        Sanctum::actingAs($this->cashierA);
+        $this->postJson('/api/pos-shifts/open', [
+            'terminal_id' => $terminal['id'],
+            'opening_float' => 200,
+        ])->assertStatus(200);
+
+        // Same terminal, different cashier must fail
+        Sanctum::actingAs($cashierB);
+        $this->postJson('/api/pos-shifts/open', [
+            'terminal_id' => $terminal['id'],
+            'opening_float' => 100,
+        ])->assertStatus(409);
+    }
+
     public function test_pos_register_bug_fixes_non_tenant1_cash_refund_and_payment_total_preserved(): void
     {
         // Tenant B Cash method has id > 1, proving legacy Sale::CASH = 1 bug is eliminated

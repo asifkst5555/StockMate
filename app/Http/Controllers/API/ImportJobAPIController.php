@@ -120,9 +120,42 @@ class ImportJobAPIController extends AppBaseController
         if ($denied = $this->assertCanAccessModule(Auth::user(), (string) $job->module)) {
             return $denied;
         }
-        if ($request->has('mapping') && is_array($request->input('mapping'))) {
-            $this->authService->assertUserBelongsToStore(Auth::user(), (int) $job->store_id);
-            $job->update(['mapping_json' => $request->input('mapping')]);
+        $this->authService->assertUserBelongsToStore(Auth::user(), (int) $job->store_id);
+
+        if ($request->has('mapping')) {
+            $validated = $request->validate([
+                'mapping' => ['nullable', 'array', 'max:100'],
+                'mapping.*' => ['required', 'string', 'max:100', 'regex:/^[a-zA-Z0-9_]+$/'],
+            ]);
+
+            if (is_array($validated['mapping'] ?? null)) {
+                $forbiddenTargets = [
+                    'id',
+                    'tenant_id',
+                    'store_id',
+                    'is_active',
+                    'archived_at',
+                    'archived_by',
+                    'archive_reason',
+                    'lifecycle_state',
+                    '__row_number',
+                ];
+
+                $sanitizedMapping = [];
+                foreach ($validated['mapping'] as $sourceHeader => $targetField) {
+                    $cleanSource = trim((string) $sourceHeader);
+                    $cleanTarget = strtolower(trim((string) $targetField));
+                    if ($cleanSource === '' || strlen($cleanSource) > 150) {
+                        return $this->sendError('Invalid mapping source column name.', 422);
+                    }
+                    if (in_array($cleanTarget, $forbiddenTargets, true)) {
+                        return $this->sendError("Mapping to protected field '{$cleanTarget}' is not allowed.", 422);
+                    }
+                    $sanitizedMapping[$cleanSource] = trim((string) $targetField);
+                }
+
+                $job->update(['mapping_json' => $sanitizedMapping]);
+            }
         }
 
         $preview = $this->orchestrator->previewImportJob($job, Auth::user());

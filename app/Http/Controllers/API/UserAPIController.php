@@ -407,11 +407,17 @@ class UserAPIController extends AppBaseController
         $userPermissions = $resolvedRole['permission_names'];
 
         $planFeatureService = app(\App\Services\PlanFeatureService::class);
-        $restrictedPermissions = $planFeatureService->getRestrictedPermissions($user);
+        $restrictedPermissions = $planFeatureService->getRestrictedPermissions($effectiveUser);
         if (! empty($restrictedPermissions)) {
             $userPermissions = array_values(array_diff($userPermissions, $restrictedPermissions));
         }
-        $effectiveEntitlements = $planFeatureService->getEffectiveEntitlements($user);
+        $effectiveEntitlements = $planFeatureService->getEffectiveEntitlements($effectiveUser);
+
+        $aiAccess = app(\App\Services\AI\Security\AiUserAccessService::class)->resolveEffectiveAccess($effectiveUser);
+        $effectiveEntitlements['ai_copilot'] = ($effectiveEntitlements['ai_copilot'] ?? false) && $aiAccess['copilot_enabled'];
+        $effectiveEntitlements['ai_voice'] = ($effectiveEntitlements['ai_voice'] ?? false) && $aiAccess['voice_enabled'];
+        $effectiveEntitlements['ai_actions'] = ($effectiveEntitlements['ai_actions'] ?? false) && $aiAccess['actions_enabled'];
+        $effectiveEntitlements['ai_custom_instructions'] = ($effectiveEntitlements['ai_custom_instructions'] ?? false) && $aiAccess['custom_instructions_enabled'];
 
         $composerFile = file_get_contents(base_path('composer.json'));
         $composerData = json_decode($composerFile, true);
@@ -439,6 +445,17 @@ class UserAPIController extends AppBaseController
             'role_block_reason' => $resolvedRole['block_reason'],
             'resolved_from' => $resolvedRole['resolved_from'],
             'entitlements' => $effectiveEntitlements,
+            'ai_access' => [
+                'copilot_enabled' => $aiAccess['copilot_enabled'],
+                'voice_enabled' => $aiAccess['voice_enabled'],
+                'actions_enabled' => $aiAccess['actions_enabled'],
+                'custom_instructions_enabled' => $aiAccess['custom_instructions_enabled'],
+                'can_edit_store_settings' => $aiAccess['can_edit_store_settings'],
+                'can_manage_user_access' => $aiAccess['can_manage_user_access'],
+                'allowed_capabilities' => $aiAccess['allowed_capabilities'],
+                'allowed_tools' => $aiAccess['allowed_tools'],
+                'report_access' => $aiAccess['report_access'],
+            ],
             'version' => $currentVersion,
             'date_format' => $dateFormat,
             'store_modal' => $storeModal,

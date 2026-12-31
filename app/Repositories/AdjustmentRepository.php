@@ -66,6 +66,9 @@ class AdjustmentRepository extends BaseRepository
             if (! $warehouse) {
                 throw new UnprocessableEntityHttpException('Selected warehouse does not belong to the active store.');
             }
+            if ($warehouse->status !== null && ! (bool) $warehouse->status) {
+                throw new UnprocessableEntityHttpException('The selected warehouse is archived/inactive.');
+            }
 
             $itemsInput = $input['adjustment_items'] ?? [];
             if (! is_array($itemsInput) || empty($itemsInput)) {
@@ -233,6 +236,10 @@ class AdjustmentRepository extends BaseRepository
 
             $adjustment = Adjustment::with('adjustmentItems')->whereKey($id)->lockForUpdate()->firstOrFail();
 
+            if (in_array((string) ($adjustment->lifecycle_state ?? 'posted'), ['voided', 'reversed'], true)) {
+                throw new UnprocessableEntityHttpException('Cannot edit a voided or reversed adjustment.');
+            }
+
             if (isset($input['warehouse_id']) && (int) $input['warehouse_id'] !== (int) $adjustment->warehouse_id) {
                 throw new UnprocessableEntityHttpException('Changing adjustment warehouse on update is not supported; delete and create a new adjustment instead.');
             }
@@ -240,6 +247,9 @@ class AdjustmentRepository extends BaseRepository
             $warehouse = Warehouse::whereKey((int) $adjustment->warehouse_id)->first();
             if (! $warehouse) {
                 throw new UnprocessableEntityHttpException('Selected warehouse does not belong to the active store.');
+            }
+            if ($warehouse->status !== null && ! (bool) $warehouse->status) {
+                throw new UnprocessableEntityHttpException('The selected warehouse is archived/inactive.');
             }
 
             $itemsInput = $input['adjustment_items'] ?? [];
@@ -604,9 +614,15 @@ class AdjustmentRepository extends BaseRepository
             }
             $seenProductIds[$pid] = true;
 
-            $productModel = Product::whereKey($pid)->first();
-            if (! $productModel || (string) $productModel->tenant_id !== $tenantId) {
+            $productModel = Product::withoutGlobalScope('tenant')
+                ->where('tenant_id', $tenantId)
+                ->whereKey($pid)
+                ->first();
+            if (! $productModel) {
                 throw new UnprocessableEntityHttpException('Selected adjustment product does not belong to the active store.');
+            }
+            if ($productModel->is_active !== null && ! (bool) $productModel->is_active) {
+                throw new UnprocessableEntityHttpException("Product '{$productModel->name}' is archived and cannot be adjusted.");
             }
 
             $submittedUnit = $adjustmentItem['sale_unit'] ?? ($adjustmentItem['purchase_unit'] ?? null);

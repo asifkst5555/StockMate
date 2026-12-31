@@ -4,6 +4,12 @@ use App\Http\Controllers\API\UserAPIController;
 use App\Http\Controllers\BusinessInformationAPIController;
 use App\Http\Controllers\Sadmin\CurrencyAPIController;
 use App\Http\Controllers\Sadmin\LanguageAPIController;
+use App\Http\Controllers\Sadmin\AI\AiBudgetUsageController;
+use App\Http\Controllers\Sadmin\AI\AiDashboardController;
+use App\Http\Controllers\Sadmin\AI\AiModelController;
+use App\Http\Controllers\Sadmin\AI\AiPromptAgentController;
+use App\Http\Controllers\Sadmin\AI\AiProviderController;
+use App\Http\Controllers\Sadmin\AI\AiRoutingController;
 use App\Http\Controllers\Sadmin\AdminAPIController;
 use App\Http\Controllers\Sadmin\DashboardAPIController;
 use App\Http\Controllers\Sadmin\FaqAPIController;
@@ -180,4 +186,43 @@ Route::middleware(['auth:sanctum', 'role:superadmin', 'verified', 'active_user']
     Route::post('reports/templates', [UniversalReportController::class, 'saveTemplate'])->name('sadmin.reports.templates.store');
     Route::put('reports/templates/{id}', [UniversalReportController::class, 'updateTemplate'])->name('sadmin.reports.templates.update');
     Route::delete('reports/templates/{id}', [UniversalReportController::class, 'deleteTemplate'])->name('sadmin.reports.templates.destroy');
+
+    // StockMate AI Copilot — Super Admin AI Management Control Center
+    Route::prefix('ai')->group(function () {
+        Route::get('dashboard', [AiDashboardController::class, 'index'])->name('sadmin.ai.dashboard');
+
+        Route::get('providers', [AiProviderController::class, 'index'])->name('sadmin.ai.providers.index');
+        Route::post('providers', [AiProviderController::class, 'store'])->name('sadmin.ai.providers.store');
+        Route::put('providers/{aiProvider}', [AiProviderController::class, 'update'])->name('sadmin.ai.providers.update');
+        Route::patch('providers/{aiProvider}/toggle', [AiProviderController::class, 'toggle'])->name('sadmin.ai.providers.toggle');
+        Route::post('providers/{aiProvider}/rotate-key', [AiProviderController::class, 'rotateKey'])->name('sadmin.ai.providers.rotate-key');
+        Route::post('providers/{aiProvider}/test', [AiProviderController::class, 'testConnection'])->name('sadmin.ai.providers.test');
+        Route::post('providers/{aiProvider}/test-voice', [AiProviderController::class, 'testVoice'])->name('sadmin.ai.providers.test-voice');
+        Route::delete('providers/{aiProvider}', [AiProviderController::class, 'destroy'])->name('sadmin.ai.providers.destroy');
+
+        Route::get('models', [AiModelController::class, 'index'])->name('sadmin.ai.models.index');
+        Route::post('models', [AiModelController::class, 'store'])->name('sadmin.ai.models.store');
+        Route::put('models/{aiModel}', [AiModelController::class, 'update'])->name('sadmin.ai.models.update');
+        Route::patch('models/{aiModel}/toggle', [AiModelController::class, 'toggle'])->name('sadmin.ai.models.toggle');
+        Route::delete('models/{aiModel}', [AiModelController::class, 'destroy'])->name('sadmin.ai.models.destroy');
+
+        Route::get('routing', [AiRoutingController::class, 'index'])->name('sadmin.ai.routing.index');
+        Route::put('routing/route', [AiRoutingController::class, 'updateRoute'])->name('sadmin.ai.routing.update-route');
+        Route::put('routing/settings', [AiRoutingController::class, 'updateSettings'])->name('sadmin.ai.routing.update-settings');
+
+        Route::get('prompts-agents', [AiPromptAgentController::class, 'index'])->name('sadmin.ai.prompts-agents.index');
+        Route::post('prompts', [AiPromptAgentController::class, 'savePrompt'])->name('sadmin.ai.prompts.store');
+        Route::post('prompts/{aiPromptTemplate}/activate', [AiPromptAgentController::class, 'activatePromptVersion'])->name('sadmin.ai.prompts.activate');
+        Route::put('agents/{aiAgentConfig}', [AiPromptAgentController::class, 'updateAgent'])->name('sadmin.ai.agents.update');
+
+        Route::get('usage', [AiBudgetUsageController::class, 'usage'])->name('sadmin.ai.usage');
+        Route::get('budgets', [AiBudgetUsageController::class, 'budgets'])->name('sadmin.ai.budgets.index');
+        Route::post('budgets', [AiBudgetUsageController::class, 'saveBudget'])->name('sadmin.ai.budgets.store');
+        Route::delete('budgets/{aiBudgetRule}', [AiBudgetUsageController::class, 'deleteBudget'])->name('sadmin.ai.budgets.destroy');
+        Route::get('logs', [AiBudgetUsageController::class, 'logs'])->name('sadmin.ai.logs');
+
+        Route::get('permissions', [\App\Http\Controllers\Sadmin\AI\AiPermissionController::class, 'index'])->name('sadmin.ai.permissions.index');
+        Route::put('permissions/roles/{role}', [\App\Http\Controllers\Sadmin\AI\AiPermissionController::class, 'updateRolePermissions'])->whereNumber('role')->name('sadmin.ai.permissions.roles.update');
+        Route::put('permissions/users/{user}', [\App\Http\Controllers\Sadmin\AI\AiPermissionController::class, 'updateUserAccess'])->whereNumber('user')->name('sadmin.ai.permissions.users.update');
+    });
 });

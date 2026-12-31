@@ -10,9 +10,11 @@ use App\Models\CashDrawerMovement;
 use App\Models\PaymentMethod;
 use App\Models\POSRegister;
 use App\Models\PosRegisterShift;
+use App\Models\PosRegisterTerminal;
 use App\Models\Sale;
 use App\Models\SaleReturn;
 use App\Models\SalesPayment;
+use App\Models\Warehouse;
 use App\Repositories\POSRegisterRepository;
 use App\Services\CashDrawer\CashDrawerSettingsService;
 use App\Services\CashDrawer\CashDrawerShiftService;
@@ -36,11 +38,43 @@ class POSRegisterAPIController extends AppBaseController
 
     public function entry(CreatePOSRegisterRequest $request)
     {
-        $input = $request->all();
+        $input = $request->only([
+            'cash_in_hand',
+            'opening_float',
+            'warehouse_id',
+            'terminal_id',
+            'notes',
+            'opening_notes',
+            'denominations',
+            'currency_id',
+        ]);
         $actor = Auth::user();
-        $tenantId = (string) ($actor?->tenant_id ?? '');
+        $tenantId = (string) (getActiveStore()?->tenant_id ?? $actor?->tenant_id ?? '');
+        if ($tenantId === '') {
+            return $this->sendError('Active store tenant context is required.', 422);
+        }
 
-        if ($tenantId !== '' && Schema::hasTable('pos_register_shifts')) {
+        $warehouseId = isset($input['warehouse_id']) && $input['warehouse_id'] !== ''
+            ? (int) $input['warehouse_id']
+            : null;
+        if ($warehouseId !== null) {
+            $warehouse = Warehouse::withoutGlobalScope('tenant')
+                ->where('tenant_id', $tenantId)
+                ->whereKey($warehouseId)
+                ->first();
+
+            if (! $warehouse) {
+                return $this->sendError('Selected warehouse is invalid for this store.', 422);
+            }
+            if ($warehouse->status !== null && ! (bool) $warehouse->status) {
+                return $this->sendError('The selected warehouse is archived/inactive.', 422);
+            }
+            if (! (bool) ($warehouse->pos_enabled ?? true)) {
+                return $this->sendError('The selected warehouse is disabled for POS operations.', 422);
+            }
+        }
+
+        if (Schema::hasTable('pos_register_shifts')) {
             try {
                 app(CashDrawerShiftService::class)->openShift($actor, $tenantId, $input);
             } catch (ConflictHttpException $e) {
@@ -50,10 +84,31 @@ class POSRegisterAPIController extends AppBaseController
             return $this->sendSuccess('Register entry added successfully.');
         }
 
+        $validatedTerminalId = null;
+        if (isset($input['terminal_id']) && $input['terminal_id'] !== '') {
+            if (! Schema::hasTable('pos_register_terminals')) {
+                return $this->sendError('Selected POS register terminal is unavailable.', 422);
+            }
+            $terminal = PosRegisterTerminal::withoutGlobalScope('tenant')
+                ->where('tenant_id', $tenantId)
+                ->whereKey((int) $input['terminal_id'])
+                ->where('is_active', true)
+                ->first();
+            if (! $terminal) {
+                return $this->sendError('Selected POS register terminal is invalid or inactive for this store.', 422);
+            }
+            if ($warehouseId !== null && $terminal->warehouse_id !== null && (int) $terminal->warehouse_id !== $warehouseId) {
+                return $this->sendError('Selected POS register terminal does not belong to the specified warehouse.', 422);
+            }
+            $validatedTerminalId = $terminal->id;
+        }
+
         // Fallback if shift migration not present
         try {
-            DB::transaction(function () use ($actor, $tenantId, $input) {
-                $existing = POSRegister::where('user_id', $actor->id)
+            DB::transaction(function () use ($actor, $tenantId, $input, $validatedTerminalId) {
+                $existing = POSRegister::withoutGlobalScope('tenant')
+                    ->where('tenant_id', $tenantId)
+                    ->where('user_id', $actor->id)
                     ->whereNull('closed_at')
                     ->lockForUpdate()
                     ->exists();
@@ -66,11 +121,14 @@ class POSRegisterAPIController extends AppBaseController
                     throw new \InvalidArgumentException('Opening cash in hand cannot be negative.');
                 }
 
-                POSRegister::create(array_merge($input, [
+                POSRegister::create([
+                    'cash_in_hand' => $cashInHand,
+                    'notes' => $input['notes'] ?? null,
+                    'terminal_id' => $validatedTerminalId,
                     'user_id' => $actor->id,
-                    'tenant_id' => $tenantId ?: null,
-                    'active_user_lock' => $tenantId ? "{$tenantId}:{$actor->id}" : null,
-                ]));
+                    'tenant_id' => $tenantId,
+                    'active_user_lock' => "{$tenantId}:{$actor->id}",
+                ]);
             });
         } catch (ConflictHttpException $e) {
             return $this->sendError($e->getMessage(), 409);
@@ -86,11 +144,20 @@ class POSRegisterAPIController extends AppBaseController
             'notes' => 'nullable|string|max:1000',
         ]);
 
-        $input = $request->all();
+        $input = $request->only([
+            'cash_in_hand_while_closing',
+            'counted_closing_cash',
+            'notes',
+            'closing_notes',
+            'denominations',
+        ]);
         $actor = Auth::user();
-        $tenantId = (string) ($actor?->tenant_id ?? '');
+        $tenantId = (string) (getActiveStore()?->tenant_id ?? $actor?->tenant_id ?? '');
+        if ($tenantId === '') {
+            return $this->sendError('Active store tenant context is required.', 422);
+        }
 
-        if ($tenantId !== '' && Schema::hasTable('pos_register_shifts')) {
+        if (Schema::hasTable('pos_register_shifts')) {
             $openShift = app(CashDrawerShiftService::class)->getCurrentOpenShift($tenantId, (int) $actor->id);
             if ($openShift) {
                 app(CashDrawerShiftService::class)->closeShift($openShift, $actor, $input);
@@ -98,8 +165,10 @@ class POSRegisterAPIController extends AppBaseController
             }
         }
 
-        $closed = DB::transaction(function () use ($actor, $input) {
-            $register = POSRegister::where('user_id', $actor->id)
+        $closed = DB::transaction(function () use ($actor, $tenantId, $input) {
+            $register = POSRegister::withoutGlobalScope('tenant')
+                ->where('tenant_id', $tenantId)
+                ->where('user_id', $actor->id)
                 ->whereNull('closed_at')
                 ->lockForUpdate()
                 ->first();
@@ -261,7 +330,7 @@ class POSRegisterAPIController extends AppBaseController
     public function registerReport(Request $request)
     {
         $perPage = getPageSize($request);
-        $input = $request->all();
+        $input = $request->only(['user_id', 'start_date', 'end_date']);
 
         $register = $this->posReg->with(['user', 'tenant', 'terminal', 'shift']);
 

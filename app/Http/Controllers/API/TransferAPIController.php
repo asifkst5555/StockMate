@@ -75,11 +75,25 @@ class TransferAPIController extends AppBaseController
         //
     }
 
+    private const MUTABLE_TRANSFER_INPUT_FIELDS = [
+        'from_warehouse_id',
+        'to_warehouse_id',
+        'date',
+        'tax_rate',
+        'tax_amount',
+        'discount',
+        'shipping',
+        'grand_total',
+        'note',
+        'status',
+        'transfer_items',
+    ];
+
     public function store(CreateTransferRequest $request): TransferResource
     {
         $this->authorizeModuleAction('transfers', 'create');
 
-        $input = $request->all();
+        $input = $request->only(self::MUTABLE_TRANSFER_INPUT_FIELDS);
         $transfer = $this->transferRepository->storeTransfer($input);
 
         return new TransferResource($transfer);
@@ -107,7 +121,7 @@ class TransferAPIController extends AppBaseController
     {
         $this->authorizeModuleAction('transfers', 'edit');
 
-        $input = $request->all();
+        $input = $request->only(self::MUTABLE_TRANSFER_INPUT_FIELDS);
         $transfer = $this->transferRepository->updateTransfer($input, $id);
 
         return new TransferResource($transfer);

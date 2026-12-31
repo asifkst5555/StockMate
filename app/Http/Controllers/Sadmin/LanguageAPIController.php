@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Repositories\LanguageRepository;
 use Exception;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
@@ -51,8 +52,7 @@ class LanguageAPIController extends AppBaseController
 
     public function store(CreateLanguageRequest $request): LanguageResource
     {
-
-        $input = $request->all();
+        $input = Arr::only($request->validated(), ['name', 'iso_code', 'status']);
 
         $language = $this->languageRepository->storeLanguage($input);
 
@@ -75,7 +75,7 @@ class LanguageAPIController extends AppBaseController
             return $this->sendError(__('messages.error.default_language_cant_change'));
         }
 
-        $input = $request->all();
+        $input = Arr::only($request->validated(), ['name', 'iso_code', 'status']);
 
         // Check if trying to disable a language that's in use
         if (isset($input['status']) && !$input['status'] && $language->isInUse()) {

@@ -733,11 +733,20 @@ class RecurringExpensesFeatureTest extends TestCase
         ])->assertStatus(403);
 
         // Tenant timezone setting is returned by /options without needing user/warehouse permissions
+        \Illuminate\Support\Facades\DB::table('warehouses')->insert([
+            'tenant_id' => $this->storeA1->tenant_id,
+            'store_id' => null,
+            'name' => 'Unassigned Store Warehouse',
+            'status' => 1,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
         Setting::create(['tenant_id' => $this->storeA1->tenant_id, 'key' => 'timezone', 'value' => 'Europe/London']);
         $optionsRes = $this->getJson('/api/recurring-expenses/options')->assertOk();
         $this->assertSame('Europe/London', $optionsRes->json('data.default_timezone'));
         $this->assertCount(1, $optionsRes->json('data.stores'));
         $this->assertSame($this->storeA1->id, $optionsRes->json('data.stores.0.id'));
+        $this->assertStringNotContainsString('Unassigned Store Warehouse', $optionsRes->getContent());
     }
 
     private function seedTenantAdmin(string $prefix, string $currency): array

@@ -448,6 +448,15 @@ class StoreDashboardController extends AppBaseController
         }
 
         $newProdCatId = (int) $request->input('product_category_id');
+        $categoryBelongsToTenant = ProductCategory::withoutGlobalScopes()
+            ->where('id', $newProdCatId)
+            ->where('tenant_id', $store->tenant_id)
+            ->exists();
+
+        if (! $categoryBelongsToTenant) {
+            return $this->sendError('Selected product category does not exist for this store.', 422);
+        }
+
         if ($newProdCatId !== $cat->product_category_id) {
             $duplicate = StoreDashboardCategory::where('store_id', $store->id)
                 ->where('product_category_id', $newProdCatId)

@@ -95,6 +95,10 @@ class TransferRepository extends BaseRepository
             if ((string) $fromWarehouse->tenant_id !== (string) $toWarehouse->tenant_id) {
                 throw new UnprocessableEntityHttpException('Source and destination warehouses must belong to the same tenant.');
             }
+            if (($fromWarehouse->status !== null && ! (bool) $fromWarehouse->status)
+                || ($toWarehouse->status !== null && ! (bool) $toWarehouse->status)) {
+                throw new UnprocessableEntityHttpException('Source and destination warehouses must be active.');
+            }
 
             $status = $this->validateStatus($input['status'] ?? null);
             $transferItemsInput = $input['transfer_items'] ?? [];
@@ -315,6 +319,10 @@ class TransferRepository extends BaseRepository
             /** @var Transfer $transfer */
             $transfer = Transfer::with('transferItems')->whereKey($id)->lockForUpdate()->firstOrFail();
 
+            if (in_array((string) ($transfer->lifecycle_state ?? 'posted'), ['voided', 'reversed'], true)) {
+                throw new UnprocessableEntityHttpException('Cannot edit a voided or reversed transfer.');
+            }
+
             $fromWhId = (int) ($input['from_warehouse_id'] ?? $transfer->from_warehouse_id);
             $toWhId = (int) ($input['to_warehouse_id'] ?? $transfer->to_warehouse_id);
             if ($fromWhId === $toWhId) {
@@ -327,6 +335,10 @@ class TransferRepository extends BaseRepository
             }
             if ((string) $fromWarehouse->tenant_id !== (string) $toWarehouse->tenant_id) {
                 throw new UnprocessableEntityHttpException('Source and destination warehouses must belong to the same tenant.');
+            }
+            if (($fromWarehouse->status !== null && ! (bool) $fromWarehouse->status)
+                || ($toWarehouse->status !== null && ! (bool) $toWarehouse->status)) {
+                throw new UnprocessableEntityHttpException('Source and destination warehouses must be active.');
             }
             if ($fromWhId !== (int) $transfer->from_warehouse_id || $toWhId !== (int) $transfer->to_warehouse_id) {
                 throw new UnprocessableEntityHttpException('Changing transfer warehouses on update is not supported; reverse and create a new transfer instead.');
@@ -866,9 +878,15 @@ class TransferRepository extends BaseRepository
             }
             $seenProductIds[$pid] = true;
 
-            $productModel = Product::whereKey($pid)->first();
-            if (! $productModel || (string) $productModel->tenant_id !== $tenantId) {
+            $productModel = Product::withoutGlobalScope('tenant')
+                ->where('tenant_id', $tenantId)
+                ->whereKey($pid)
+                ->first();
+            if (! $productModel) {
                 throw new UnprocessableEntityHttpException('Selected transfer product does not belong to the active store.');
+            }
+            if ($productModel->is_active !== null && ! (bool) $productModel->is_active) {
+                throw new UnprocessableEntityHttpException("Product '{$productModel->name}' is archived and cannot be transferred.");
             }
 
             $submittedUnit = $transferItem['purchase_unit'] ?? ($transferItem['sale_unit'] ?? null);

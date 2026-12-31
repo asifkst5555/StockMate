@@ -24,7 +24,9 @@ class PaymentReportQueryService
     {
         $actor = Auth::user();
         $isSuperAdmin = $actor && $actor->hasRole(Role::SUPER_ADMIN);
-        $activeTenantId = (string) (getActiveStore()?->tenant_id ?? $actor?->tenant_id ?? '');
+        $activeTenantId = $isSuperAdmin
+            ? (string) ($actor?->tenant_id ?? '')
+            : (string) (getActiveStore()?->tenant_id ?? $actor?->tenant_id ?? '');
 
         $requestedStoreId = SalesReportQueryService::normalizeFilterValue($request->get('store_id'));
         $targetTenantId = $activeTenantId;
@@ -32,18 +34,37 @@ class PaymentReportQueryService
             $store = Store::whereKey((int) $requestedStoreId)->first();
             if (! $store) {
                 $targetTenantId = '__none__';
-            } elseif (! $isSuperAdmin && (string) $store->tenant_id !== (string) ($actor?->tenant_id ?? '')) {
-                throw new AccessDeniedHttpException('Cross-store payment report access is forbidden.');
-            } else {
+            } elseif (! $isSuperAdmin) {
+                if (
+                    (string) ($actor?->tenant_id ?? '') === ''
+                    || (string) $store->tenant_id !== (string) $actor->tenant_id
+                ) {
+                    throw new AccessDeniedHttpException('Cross-store payment report access is forbidden.');
+                }
+
+                $allowedStoreIds = SalesReportQueryService::resolveAccessibleStoreIds($actor);
+                if ($allowedStoreIds !== null && ! in_array((int) $store->id, $allowedStoreIds, true)) {
+                    throw new AccessDeniedHttpException('Cross-store payment report access is forbidden.');
+                }
+
                 $targetTenantId = (string) $store->tenant_id;
+            } else {
+                $targetTenantId = (string) ($store->tenant_id ?? '') !== '' ? (string) $store->tenant_id : '__none__';
             }
         }
 
         $query = SalesPayment::query()->with([
-            'sale.customer:id,name',
-            'sale.warehouse:id,name',
-            'sale.user:id,first_name,last_name',
-            'paymentMethod',
+            'sale' => function ($saleQuery) use ($isSuperAdmin) {
+                if ($isSuperAdmin) {
+                    $saleQuery->withoutGlobalScope('tenant');
+                }
+                $saleQuery->with([
+                    'customer' => fn ($q) => $isSuperAdmin ? $q->withoutGlobalScope('tenant')->select(['id', 'name']) : $q->select(['id', 'name']),
+                    'warehouse' => fn ($q) => $isSuperAdmin ? $q->withoutGlobalScope('tenant')->select(['id', 'name']) : $q->select(['id', 'name']),
+                    'user:id,first_name,last_name',
+                ]);
+            },
+            'paymentMethod' => fn ($q) => $isSuperAdmin ? $q->withoutGlobalScope('tenant') : $q,
             'shift.terminal:id,name,code',
         ]);
 
@@ -60,10 +81,14 @@ class PaymentReportQueryService
             });
         }
 
-        $query->whereHas('sale', function (Builder $saleQ) use ($request, $targetTenantId, $isSuperAdmin) {
+        $query->whereHas('sale', function (Builder $saleQ) use ($request, $targetTenantId, $isSuperAdmin, $actor) {
+            if ($isSuperAdmin) {
+                $saleQ->withoutGlobalScope('tenant');
+            }
+
             if ($targetTenantId !== '') {
                 $saleQ->where('sales.tenant_id', $targetTenantId);
-            } elseif (! $isSuperAdmin) {
+            } else {
                 $saleQ->whereRaw('1 = 0');
             }
 
@@ -75,8 +100,11 @@ class PaymentReportQueryService
             }
 
             if ($warehouseId = SalesReportQueryService::normalizeFilterValue($request->get('warehouse_id'))) {
+                SalesReportQueryService::assertWarehouseStoreAccess($actor, (int) $warehouseId);
                 $saleQ->where('sales.warehouse_id', (int) $warehouseId);
             }
+
+            SalesReportQueryService::scopeWarehouseQueryByStoreAccess($saleQ, $actor, 'warehouse');
 
             if ($cashierId = SalesReportQueryService::normalizeFilterValue($request->get('user_id'))) {
                 $saleQ->where('sales.user_id', (int) $cashierId);
@@ -137,11 +165,17 @@ class PaymentReportQueryService
             : ($request->input('search') ?? '');
         $search = trim((string) $rawSearch);
         if ($search !== '') {
-            $query->where(function (Builder $q) use ($search) {
+            $query->where(function (Builder $q) use ($search, $isSuperAdmin) {
                 $q->where('sales_payments.reference', 'LIKE', "%{$search}%")
-                    ->orWhereHas('sale', function (Builder $sq) use ($search) {
+                    ->orWhereHas('sale', function (Builder $sq) use ($search, $isSuperAdmin) {
+                        if ($isSuperAdmin) {
+                            $sq->withoutGlobalScope('tenant');
+                        }
                         $sq->where('reference_code', 'LIKE', "%{$search}%")
-                            ->orWhereHas('customer', function (Builder $cq) use ($search) {
+                            ->orWhereHas('customer', function (Builder $cq) use ($search, $isSuperAdmin) {
+                                if ($isSuperAdmin) {
+                                    $cq->withoutGlobalScope('tenant');
+                                }
                                 $cq->where('name', 'LIKE', "%{$search}%");
                             });
                     });

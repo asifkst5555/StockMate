@@ -235,6 +235,33 @@ a:hover {
     align-items: center;
 }
 
+.pro-sidebar .pro-menu .pro-menu-item > .pro-inner-item > .pro-icon-wrapper {
+    width: 24px !important;
+    min-width: 24px !important;
+    margin-right: 10px !important;
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.pro-sidebar .pro-menu .pro-menu-item > .pro-inner-item > .pro-icon-wrapper svg {
+    width: 15px !important;
+    height: 15px !important;
+}
+
+.pro-sidebar .pro-menu .pro-menu-item.pro-sub-menu .pro-inner-list-item {
+    padding-left: 14px !important;
+}
+
+.pro-sidebar .pro-menu .pro-menu-item.pro-sub-menu .pro-inner-list-item .pro-inner-item {
+    border-radius: 10px;
+    margin: 1px 8px 1px 4px;
+    padding: 6px 10px !important;
+    min-height: 36px !important;
+    transition: background-color 0.16s ease, color 0.16s ease;
+}
+
 .pro-sidebar:not(.collapsed) .pro-menu .pro-menu-item > .pro-inner-item > .pro-item-content {
     min-width: 0;
     white-space: normal !important;

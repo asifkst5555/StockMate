@@ -95,7 +95,10 @@ class DocumentDataService
 
         $record = $modelClass::with($with)->findOrFail($id);
 
-        if (! $user->hasRole('superadmin') && (string) ($record->tenant_id ?? '') !== (string) ($user->tenant_id ?? '')) {
+        if (! $user->hasRole('superadmin') && (
+            (string) ($user->tenant_id ?? '') === ''
+            || (string) ($record->tenant_id ?? '') !== (string) $user->tenant_id
+        )) {
             throw new AuthorizationException('Cross-tenant document access is forbidden.');
         }
 
@@ -104,21 +107,62 @@ class DocumentDataService
 
     /**
      * Resolve branding for report exports, honoring explicit store_id for Super Admin
-     * while enforcing tenant isolation for store users.
+     * while enforcing tenant isolation and store access for store users.
      *
      * @throws AuthorizationException
      */
-    private function resolveStoreMetaForReport(User $user, ?int $storeId): array
+    public function resolveStoreMetaForReport(User $user, ?int $storeId): array
     {
         if ($storeId) {
             $store = Store::findOrFail($storeId);
-            if (! $user->hasRole('superadmin') && (string) ($store->tenant_id ?? '') !== (string) ($user->tenant_id ?? '')) {
-                throw new AuthorizationException('Cross-tenant store branding access is forbidden.');
+            if (! $user->hasRole('superadmin')) {
+                if ((string) ($user->tenant_id ?? '') === '' || (string) ($store->tenant_id ?? '') !== (string) $user->tenant_id) {
+                    throw new AuthorizationException('Cross-tenant store branding access is forbidden.');
+                }
+
+                if (! $this->userCanAccessStore($user, $store)) {
+                    throw new AuthorizationException('Unauthorized store branding access.');
+                }
             }
+
             return $this->resolveStoreMeta((string) ($store->tenant_id ?? ''), $store->id);
         }
 
-        return $this->resolveStoreMeta((string) ($user->tenant_id ?? ''), null);
+        if ($user->hasRole('superadmin')) {
+            return $this->resolveStoreMeta((string) ($user->tenant_id ?? ''), null);
+        }
+
+        $fallbackStoreId = ! empty($user->store_id) ? (int) $user->store_id : null;
+
+        return $this->resolveStoreMeta((string) ($user->tenant_id ?? ''), $fallbackStoreId);
+    }
+
+    private function userCanAccessStore(User $user, Store $store): bool
+    {
+        if ((int) ($store->user_id ?? 0) === (int) $user->id) {
+            return true;
+        }
+
+        if (! Schema::hasTable('user_stores')) {
+            if (Schema::hasColumn('users', 'store_id') && ! empty($user->store_id)) {
+                return (int) $user->store_id === (int) $store->id;
+            }
+
+            return true;
+        }
+
+        $hasAnyMembership = \App\Models\UserStore::where('user_id', $user->id)->exists();
+        if (! $hasAnyMembership) {
+            if (Schema::hasColumn('users', 'store_id') && ! empty($user->store_id)) {
+                return (int) $user->store_id === (int) $store->id;
+            }
+
+            return true;
+        }
+
+        return \App\Models\UserStore::where('user_id', $user->id)
+            ->where('store_id', $store->id)
+            ->exists();
     }
 
     /**

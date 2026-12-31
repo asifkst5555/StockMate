@@ -85,6 +85,14 @@ class SubscriptionLifecycleEnforcementTest extends TestCase
                 $t->index(['model_id', 'model_type']);
             });
         }
+        if (!Schema::hasTable('model_has_permissions')) {
+            Schema::create('model_has_permissions', function ($t) {
+                $t->unsignedBigInteger('permission_id');
+                $t->string('model_type');
+                $t->unsignedBigInteger('model_id');
+                $t->index(['model_id', 'model_type']);
+            });
+        }
         if (!Schema::hasTable('users')) {
             Schema::create('users', function ($t) {
                 $t->id();

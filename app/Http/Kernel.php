@@ -75,5 +75,6 @@ class Kernel extends HttpKernel
         'plan_feature' => \App\Http\Middleware\CheckPlanFeature::class,
         'active_user' => \App\Http\Middleware\EnsureUserIsActive::class,
         'active_role' => \App\Http\Middleware\EnsureActiveRole::class,
+        'ai_access' => \App\Http\Middleware\EnforceAiAccess::class,
     ];
 }

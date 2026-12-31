@@ -10,9 +10,13 @@ export const todaySalePurchaseCount = (filter = {}) => async (dispatch) => {
     const cleaned = {};
     if (filter?.start_date) cleaned.start_date = filter.start_date;
     if (filter?.end_date) cleaned.end_date = filter.end_date;
-    if (filter?.warehouse_id && filter.warehouse_id !== 'all') cleaned.warehouse_id = filter.warehouse_id;
+    const allWarehouses = filter?.warehouse_id === 'all';
+    if (filter?.warehouse_id && !allWarehouses) cleaned.warehouse_id = filter.warehouse_id;
     if (Object.keys(cleaned).length > 0) {
         url += requestParam(cleaned, null, null, null, url);
+    }
+    if (allWarehouses) {
+        url += `${url.includes('?') ? '&' : '?'}warehouse_id=all`;
     }
 
     return apiConfig.get(url)

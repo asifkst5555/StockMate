@@ -22,7 +22,12 @@ class UpdatePaymentMethodRequest extends FormRequest
     public function rules(): array
     {
         $rules = PaymentMethod::rules();
-        $rules['name'] = 'required|string|max:255|unique:payment_methods,name,' . $this->route('payment_method') . ',id,tenant_id,' . Auth::user()->tenant_id;
+        $tenantId = getActiveStore()?->tenant_id ?? Auth::user()?->tenant_id;
+        $paymentMethodId = $this->route('payment_method');
+        if (is_object($paymentMethodId)) {
+            $paymentMethodId = $paymentMethodId->id;
+        }
+        $rules['name'] = 'required|string|max:255|unique:payment_methods,name,' . $paymentMethodId . ',id,tenant_id,' . $tenantId;
 
         return $rules;
     }

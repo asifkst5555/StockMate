@@ -53,7 +53,7 @@ class SaleReturnAPIController extends AppBaseController
         $search = $request->filter['search'] ?? '';
         $customer = (Customer::where('name', 'LIKE', "%$search%")->get()->count() != 0);
         $warehouse = (Warehouse::where('name', 'LIKE', "%$search%")->get()->count() != 0);
-        $salesReturn = $this->saleReturnRepository;
+        $salesReturn = SaleReturn::query();
         if ($customer || $warehouse) {
             $salesReturn->whereHas('customer', function (Builder $q) use ($search, $customer) {
                 if ($customer) {
@@ -86,6 +86,11 @@ class SaleReturnAPIController extends AppBaseController
             $salesReturn->where('payment_status', $request->get('payment_status'));
         }
 
+        \App\Services\Reporting\SalesReportQueryService::scopeWarehouseQueryByStoreAccess(
+            $salesReturn,
+            Auth::user(),
+            'warehouse'
+        );
         $this->applyTransactionLifecycleFilter($salesReturn, $request, 'sales_return');
 
         $salesReturn = $salesReturn->paginate($perPage);
@@ -95,9 +100,29 @@ class SaleReturnAPIController extends AppBaseController
         return new SaleReturnCollection($salesReturn);
     }
 
+    private const MUTABLE_SALE_RETURN_INPUT_FIELDS = [
+        'customer_id',
+        'warehouse_id',
+        'date',
+        'tax_rate',
+        'tax_amount',
+        'discount',
+        'shipping',
+        'grand_total',
+        'received_amount',
+        'paid_amount',
+        'payment_type',
+        'payment_status',
+        'note',
+        'notes',
+        'status',
+        'sale_id',
+        'sale_return_items',
+    ];
+
     public function store(CreateSaleReturnRequest $request): SaleReturnResource
     {
-        $input = $request->all();
+        $input = $request->only(self::MUTABLE_SALE_RETURN_INPUT_FIELDS);
         $saleReturn = $this->saleReturnRepository->storeSaleReturn($input);
 
         app(\App\Services\NotificationService::class)->notify([
@@ -119,12 +144,20 @@ class SaleReturnAPIController extends AppBaseController
     public function show($id): SaleReturnResource
     {
         $saleReturn = $this->saleReturnRepository->find($id);
+        \App\Services\Reporting\SalesReportQueryService::assertWarehouseStoreAccess(
+            Auth::user(),
+            (int) $saleReturn->warehouse_id
+        );
 
         return new SaleReturnResource($saleReturn);
     }
 
     public function edit(SaleReturn $salesReturn): SaleReturnResource
     {
+        \App\Services\Reporting\SalesReportQueryService::assertWarehouseStoreAccess(
+            Auth::user(),
+            (int) $salesReturn->warehouse_id
+        );
         $salesReturn = $salesReturn->load('saleReturnItems.product', 'warehouse');
 
         return new SaleReturnResource($salesReturn);
@@ -136,6 +169,10 @@ class SaleReturnAPIController extends AppBaseController
         if (empty($salesReturn)) {
             return $this->sendError('Sale Return is not created');
         }
+        \App\Services\Reporting\SalesReportQueryService::assertWarehouseStoreAccess(
+            Auth::user(),
+            (int) $salesReturn->warehouse_id
+        );
         $salesReturn = $salesReturn->load('saleReturnItems', 'saleReturnItems.product', 'warehouse');
 
         return new SaleReturnResource($salesReturn);
@@ -143,7 +180,7 @@ class SaleReturnAPIController extends AppBaseController
 
     public function update(UpdateSaleReturnRequest $request, $id): SaleReturnResource
     {
-        $input = $request->all();
+        $input = $request->only(self::MUTABLE_SALE_RETURN_INPUT_FIELDS);
         $saleReturn = $this->saleReturnRepository->updateSaleReturn($input, $id);
 
         return new SaleReturnResource($saleReturn);
@@ -166,6 +203,10 @@ class SaleReturnAPIController extends AppBaseController
 
     public function saleReturnInfo(SaleReturn $salesReturn): JsonResponse
     {
+        \App\Services\Reporting\SalesReportQueryService::assertWarehouseStoreAccess(
+            Auth::user(),
+            (int) $salesReturn->warehouse_id
+        );
         $salesReturn = $salesReturn->load(
             'saleReturnItems.product',
             'warehouse',
@@ -205,6 +246,10 @@ class SaleReturnAPIController extends AppBaseController
      */
     public function pdfDownload(SaleReturn $saleReturn): JsonResponse
     {
+        \App\Services\Reporting\SalesReportQueryService::assertWarehouseStoreAccess(
+            Auth::user(),
+            (int) $saleReturn->warehouse_id
+        );
         ini_set('memory_limit', '-1');
         $saleReturn = $saleReturn->load('customer', 'saleReturnItems.product', 'refundPaymentMethod', 'shift.terminal', 'sale.user');
         $data = [];
@@ -229,9 +274,14 @@ class SaleReturnAPIController extends AppBaseController
     {
         $perPage = getPageSize($request);
         $productId = $request->get('product_id');
-        $saleReturns = $this->saleReturnRepository->whereHas('saleReturnItems', function ($q) use ($productId) {
+        $saleReturns = SaleReturn::query()->whereHas('saleReturnItems', function ($q) use ($productId) {
             $q->where('product_id', '=', $productId);
         })->with(['saleReturnItems.product', 'customer']);
+        \App\Services\Reporting\SalesReportQueryService::scopeWarehouseQueryByStoreAccess(
+            $saleReturns,
+            Auth::user(),
+            'warehouse'
+        );
 
         $saleReturns = $saleReturns->paginate($perPage);
 
@@ -245,6 +295,19 @@ class SaleReturnAPIController extends AppBaseController
         try {
             DB::beginTransaction();
             $saleReturn = SaleReturn::whereKey($id)->lockForUpdate()->firstOrFail();
+
+            $actor = Auth::user();
+            $activeTenantId = (string) (getActiveStore()?->tenant_id ?? $actor?->tenant_id ?? '');
+            $returnTenantId = (string) ($saleReturn->tenant_id ?? '');
+            if ($returnTenantId === '' || ($activeTenantId !== '' && $returnTenantId !== $activeTenantId)) {
+                throw new \Illuminate\Database\Eloquent\ModelNotFoundException();
+            }
+            \App\Services\Reporting\SalesReportQueryService::assertWarehouseStoreAccess(
+                $actor,
+                (int) $saleReturn->warehouse_id
+            );
+            $tenantId = $returnTenantId;
+
             $grandTotal = (float) ($saleReturn->grand_total ?? 0);
             $previousPaid = (float) ($saleReturn->paid_amount ?? 0);
 
@@ -254,9 +317,21 @@ class SaleReturnAPIController extends AppBaseController
                 return $this->sendSuccess('Mark as paid successfully');
             }
 
+            $refundMethodId = ($saleReturn->refund_payment_method_id !== null && $saleReturn->refund_payment_method_id !== '')
+                ? $saleReturn->refund_payment_method_id
+                : $saleReturn->payment_type;
+            $methodModel = null;
+            if ($refundMethodId !== null && $refundMethodId !== '') {
+                $methodModel = PaymentMethod::withoutGlobalScope('tenant')
+                    ->where('tenant_id', $tenantId)
+                    ->whereKey((int) $refundMethodId)
+                    ->first();
+                if (! $methodModel) {
+                    throw new UnprocessableEntityHttpException('Selected refund payment method is invalid for this store.');
+                }
+            }
+
             $deltaPaid = max(0.0, $grandTotal - $previousPaid);
-            $actor = Auth::user();
-            $tenantId = (string) ($saleReturn->tenant_id ?? $actor?->tenant_id ?? '');
             $activeShift = ($tenantId !== '' && $actor && Schema::hasTable('pos_register_shifts'))
                 ? app(CashDrawerShiftService::class)->getCurrentOpenShift($tenantId, (int) $actor->id)
                 : null;
@@ -277,6 +352,12 @@ class SaleReturnAPIController extends AppBaseController
             if ($activeShift && empty($saleReturn->shift_id) && Schema::hasColumn('sales_return', 'shift_id')) {
                 $updates['shift_id'] = $activeShift->id;
             }
+            if (! empty($saleReturn->payment_type) && empty($saleReturn->refund_payment_method_id) && $methodModel && Schema::hasColumn('sales_return', 'refund_payment_method_id')) {
+                $updates['refund_payment_method_id'] = $methodModel->id;
+            }
+            if ($methodModel && ($saleReturn->payment_type === null || $saleReturn->payment_type === '')) {
+                $updates['payment_type'] = $methodModel->id;
+            }
             $saleReturn->update($updates);
 
             if (
@@ -286,20 +367,25 @@ class SaleReturnAPIController extends AppBaseController
                 && app(CashDrawerSettingsService::class)->isEnabled($tenantId)
                 && Schema::hasTable('cash_drawer_movements')
             ) {
-                $refundMethodId = $saleReturn->refund_payment_method_id ?? $saleReturn->payment_type;
                 $isCashRefund = false;
-                if ($refundMethodId) {
-                    $methodModel = PaymentMethod::withoutGlobalScope('tenant')->whereKey((int) $refundMethodId)->first();
+                if ($refundMethodId !== null && $refundMethodId !== '') {
                     $isCashRefund = (bool) ($methodModel && $methodModel->isCashMethod());
                 } elseif ($saleReturn->sale_id) {
-                    $salePaymentType = Sale::withoutGlobalScope('tenant')->whereKey($saleReturn->sale_id)->value('payment_type');
+                    $salePaymentType = Sale::withoutGlobalScope('tenant')
+                        ->where('tenant_id', $tenantId)
+                        ->whereKey($saleReturn->sale_id)
+                        ->value('payment_type');
                     if ($salePaymentType) {
-                        $saleMethodModel = PaymentMethod::withoutGlobalScope('tenant')->whereKey((int) $salePaymentType)->first();
+                        $saleMethodModel = PaymentMethod::withoutGlobalScope('tenant')
+                            ->where('tenant_id', $tenantId)
+                            ->whereKey((int) $salePaymentType)
+                            ->first();
                         $isCashRefund = (bool) ($saleMethodModel && $saleMethodModel->isCashMethod());
                     }
                 }
 
                 $alreadyLoggedMinor = (int) CashDrawerMovement::withoutGlobalScope('tenant')
+                    ->where('tenant_id', $tenantId)
                     ->where('movement_type', CashDrawerMovement::TYPE_REFUND_CASH)
                     ->where('reference_type', 'sale_return')
                     ->where('reference_id', $saleReturn->id)

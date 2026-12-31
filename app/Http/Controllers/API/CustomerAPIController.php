@@ -61,9 +61,18 @@ class CustomerAPIController extends AppBaseController
             );
         }
 
-        $input = $request->except(['tenant_id', 'id']);
-        if (auth()->user()?->tenant_id) {
-            $input['tenant_id'] = auth()->user()->tenant_id;
+        $input = $request->only([
+            'name',
+            'email',
+            'phone',
+            'country',
+            'city',
+            'address',
+            'dob',
+        ]);
+        $tenantId = getActiveStore()?->tenant_id ?? auth()->user()?->tenant_id;
+        if ($tenantId) {
+            $input['tenant_id'] = $tenantId;
         }
         if (! empty($input['dob'])) {
             $input['dob'] = $input['dob'] ?? date('Y/m/d');
@@ -83,9 +92,35 @@ class CustomerAPIController extends AppBaseController
     /**
      * @throws ValidatorException
      */
-    public function update(UpdateCustomerRequest $request, $id): CustomerResource
+    public function update(UpdateCustomerRequest $request, $id): CustomerResource|JsonResponse
     {
-        $input = $request->except(['tenant_id', 'id']);
+        $existingCustomer = Customer::findOrFail($id);
+
+        $storeId = null;
+        if ($request->filled('store_id')) {
+            $requestedStoreId = (int) $request->input('store_id');
+            $store = \App\Models\Store::whereKey($requestedStoreId)->first();
+            $actor = auth()->user();
+            if (
+                ! $store
+                || (! $actor?->hasRole(\App\Models\Role::SUPER_ADMIN)
+                    && (! \App\Services\DynamicForm\DynamicFormValidationService::userCanAccessStore($actor, $requestedStoreId)
+                        || ($existingCustomer->tenant_id && (string) $store->tenant_id !== (string) $existingCustomer->tenant_id)))
+            ) {
+                return $this->sendError('Unauthorized access to this store.', 403);
+            }
+            $storeId = $requestedStoreId;
+        }
+
+        $input = $request->only([
+            'name',
+            'email',
+            'phone',
+            'country',
+            'city',
+            'address',
+            'dob',
+        ]);
         if (! empty($input['dob'])) {
             $input['dob'] = $input['dob'] ?? date('Y/m/d');
         }
@@ -96,8 +131,8 @@ class CustomerAPIController extends AppBaseController
         $input = $configService->preserveHiddenFields(
             'customer',
             $input,
-            Customer::find($id),
-            $request->filled('store_id') ? (int) $request->input('store_id') : null
+            $existingCustomer,
+            $storeId
         );
 
         $customer = $this->customerRepository->update($input, $id);
@@ -129,6 +164,12 @@ class CustomerAPIController extends AppBaseController
 
         $topCustomers = Customer::withoutGlobalScope('tenant')
             ->leftJoin('sales', 'customers.id', '=', 'sales.customer_id')
+            ->when(\Illuminate\Support\Facades\Schema::hasColumn('sales', 'lifecycle_state'), function ($q) {
+                $q->where(function ($sub) {
+                    $sub->whereNotIn('sales.lifecycle_state', ['draft', 'pending_approval', 'voided', 'reversed'])
+                        ->orWhereNull('sales.lifecycle_state');
+                });
+            })
             ->whereMonth('sales.date', $month)
             ->where('customers.tenant_id', $tenantId)
             ->select('customers.*', DB::raw('sum(sales.grand_total) as grand_total'))
@@ -138,7 +179,7 @@ class CustomerAPIController extends AppBaseController
             ->take(5)
             ->withCount([
                 'sales' => function ($query) use ($tenantId) {
-                    $query->where('sales.tenant_id', $tenantId);
+                    $query->where('sales.tenant_id', $tenantId)->lifecycleActive();
                 }
             ])
             ->get();
@@ -239,7 +280,14 @@ class CustomerAPIController extends AppBaseController
     public function customerReturnsPdfDownload(Customer $customer): JsonResponse
     {
         ini_set('memory_limit', '-1');
-        $customer = $customer->load('salesReturns');
+        $customer = $customer->load([
+            'salesReturns' => function ($query) {
+                \App\Services\Reporting\SalesReportQueryService::scopeWarehouseQueryByStoreAccess(
+                    $query->getQuery(),
+                    auth()->user()
+                );
+            },
+        ]);
 
         $data = [];
 

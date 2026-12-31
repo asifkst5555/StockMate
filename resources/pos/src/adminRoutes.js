@@ -13,6 +13,7 @@ const EditPlan = lazy(() => import(/* webpackChunkName: "superadmin-plans" */ ".
 const PrivateOffers = lazy(() => import(/* webpackChunkName: "superadmin-offers" */ "./components/admin/private-offers"));
 const SubscriptionAuditLogs = lazy(() => import(/* webpackChunkName: "superadmin-audit" */ "./components/admin/audit-logs"));
 const ModuleRegistry = lazy(() => import(/* webpackChunkName: "superadmin-modules" */ "./components/admin/modules/ModuleRegistry"));
+const AiControlCenter = lazy(() => import(/* webpackChunkName: "superadmin-ai" */ "./components/admin/ai/AiControlCenter"));
 const FeaturesRegistry = lazy(() => import(/* webpackChunkName: "superadmin-modules" */ "./components/admin/modules/FeaturesRegistry"));
 const TenantEntitlements = lazy(() => import(/* webpackChunkName: "superadmin-modules" */ "./components/admin/modules/TenantEntitlements"));
 const PaymentSettings = lazy(() => import(/* webpackChunkName: "superadmin-settings" */ "./components/admin/AdminSettings/PaymentSettings"));
@@ -73,6 +74,8 @@ export const adminRoute = [
     { path: "payment-settings", ele: <PaymentSettings />, permission: "" },
     { path: "trial-settings", ele: <TrialSettings />, permission: "" },
     { path: "modules", ele: <ModuleRegistry />, permission: "" },
+    { path: "ai", ele: <AiControlCenter />, permission: "" },
+    { path: "ai/:tab", ele: <AiControlCenter />, permission: "" },
     { path: "features", ele: <FeaturesRegistry />, permission: "" },
     { path: "tenant-entitlements", ele: <TenantEntitlements />, permission: "" },
     { path: "profile/edit", ele: <UpdateProfile />, permission: "" },

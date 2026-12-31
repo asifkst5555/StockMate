@@ -108,6 +108,14 @@ class Handler extends ExceptionHandler
             ], ResponseAlias::HTTP_CONFLICT);
         }
 
+        if ($exception instanceof \Illuminate\Http\Exceptions\ThrottleRequestsException
+            && ($request->expectsJson() || $request->isXmlHttpRequest())) {
+            return Response::json([
+                'success' => false,
+                'message' => $message ?: 'Too many requests. Please slow down.',
+            ], ResponseAlias::HTTP_TOO_MANY_REQUESTS, $exception->getHeaders());
+        }
+
         if ($request->expectsJson() or $request->isXmlHttpRequest()) {
             return Response::json([
                 'success' => false,

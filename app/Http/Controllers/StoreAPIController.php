@@ -138,7 +138,12 @@ class StoreAPIController extends AppBaseController
             return $error;
         }
 
-        $input = $request->all();
+        $input = $request->only(array_merge(['name', 'remove_logo'], Store::PROFILE_FIELDS));
+        if ($request->hasFile('logo')) {
+            $input['logo'] = $request->file('logo');
+        } elseif ($request->hasFile('store_logo')) {
+            $input['store_logo'] = $request->file('store_logo');
+        }
 
         $store = $this->storeRepository->updateStore($input, $store->id);
 

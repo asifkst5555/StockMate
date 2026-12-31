@@ -54,6 +54,7 @@ class CreateTransferRequest extends FormRequest
         $rules['transfer_items.*.discount_type'] = 'required|integer|in:1,2';
         $rules['transfer_items.*.discount_value'] = 'nullable|numeric|min:0';
         $rules['transfer_items.*.quantity'] = 'required|numeric|gt:0';
+        $rules['transfer_items.*.purchase_unit'] = ['nullable', 'integer', new TenantExists('units')];
 
         return $rules;
     }

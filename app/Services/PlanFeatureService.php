@@ -76,6 +76,10 @@ class PlanFeatureService
             'delete_adjustments',
         ],
         'roles_permission' => ['manage_roles', 'view_roles', 'create_roles', 'edit_roles', 'delete_roles'],
+        'ai_copilot' => [],
+        'ai_actions' => [],
+        'ai_voice' => [],
+        'ai_custom_instructions' => [],
     ];
 
     /**

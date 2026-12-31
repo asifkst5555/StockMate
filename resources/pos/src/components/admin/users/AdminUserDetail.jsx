@@ -105,6 +105,49 @@ const UserDetail = (props) => {
                         </Card.Body>
                     </Card>
                 </div>
+                {user && (
+                    <div className='pt-5'>
+                        <Card>
+                            <Card.Header as='h5'>Customer Management Workspace</Card.Header>
+                            <Card.Body>
+                                <div className='row g-3'>
+                                    <div className='col-md-3'>
+                                        <div className='border rounded p-3 h-100'>
+                                            <div className='text-muted fs-7'>Current Plan</div>
+                                            <div className='fw-bold fs-5'>{user.attributes.subscription_summary?.plan_name || user.attributes.plan || 'No active plan'}</div>
+                                        </div>
+                                    </div>
+                                    <div className='col-md-3'>
+                                        <div className='border rounded p-3 h-100'>
+                                            <div className='text-muted fs-7'>Subscription Status</div>
+                                            <div className='fw-bold fs-5'>{user.attributes.subscription_summary?.effective_status || 'Unavailable'}</div>
+                                        </div>
+                                    </div>
+                                    <div className='col-md-3'>
+                                        <div className='border rounded p-3 h-100'>
+                                            <div className='text-muted fs-7'>Active Stores</div>
+                                            <div className='fw-bold fs-5'>
+                                                {(user.attributes.store_details || []).filter((store) => store.status).length}
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div className='col-md-3'>
+                                        <div className='border rounded p-3 h-100'>
+                                            <div className='text-muted fs-7'>Account Status</div>
+                                            <div className='fw-bold fs-5'>{user.attributes.status ? 'Active' : 'Inactive'}</div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div className='d-flex flex-wrap gap-2 mt-4'>
+                                    <a className='btn btn-outline-primary' href={`/admin/subscriptions?search=${encodeURIComponent(user.attributes.email || '')}`}>Subscription</a>
+                                    <a className='btn btn-outline-primary' href='/admin/tenant-entitlements'>Module Permissions</a>
+                                    <a className='btn btn-outline-primary' href='/admin/subscription-audit-logs'>Subscription History</a>
+                                    <a className='btn btn-outline-primary' href='/admin/users'>All Users</a>
+                                </div>
+                            </Card.Body>
+                        </Card>
+                    </div>
+                )}
                 <div className='pt-5'>
                     <Card>
                         <Card.Header as='h5'>{getFormattedMessage('user-details.table.title')}</Card.Header>
@@ -126,6 +169,14 @@ const UserDetail = (props) => {
                                     <tr>
                                         <td className='py-4'>{getFormattedMessage('globally.input.phone-number.label')}</td>
                                         <td className='py-4'>{user && user.attributes.phone}</td>
+                                    </tr>
+                                    <tr>
+                                        <td className='py-4'>Role</td>
+                                        <td className='py-4'>{user?.attributes?.role?.display_name || 'Unassigned'}</td>
+                                    </tr>
+                                    <tr>
+                                        <td className='py-4'>Subscription Expiry</td>
+                                        <td className='py-4'>{user?.attributes?.subscription_summary?.end_date || 'No active subscription'}</td>
                                     </tr>
                                     <tr>
                                         <td className='py-4'>{getFormattedMessage('globally.react-table.column.created-date.label')}</td>

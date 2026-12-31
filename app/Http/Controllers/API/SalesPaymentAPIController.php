@@ -35,6 +35,10 @@ class SalesPaymentAPIController extends AppBaseController
      */
     public function getAllPayments(Sale $sale)
     {
+        \App\Services\Reporting\SalesReportQueryService::assertWarehouseStoreAccess(
+            auth()->user(),
+            (int) $sale->warehouse_id
+        );
         $data = [
             'sale_id' => $sale->id,
             'data' => $sale->payments,
@@ -43,9 +47,26 @@ class SalesPaymentAPIController extends AppBaseController
         return $data;
     }
 
+    private const MUTABLE_PAYMENT_INPUT_FIELDS = [
+        'payment_date',
+        'payment_type',
+        'amount',
+        'received_amount',
+        'tendered_amount',
+        'reference',
+        'tendered_denominations',
+        'denomination_breakdown',
+        'change_denominations',
+        'idempotency_key',
+    ];
+
     public function createSalePayment(Sale $sale, CreateSalePaymentRequest $request): SalesPaymentResource
     {
-        $input = $request->all();
+        \App\Services\Reporting\SalesReportQueryService::assertWarehouseStoreAccess(
+            auth()->user(),
+            (int) $sale->warehouse_id
+        );
+        $input = $request->only(self::MUTABLE_PAYMENT_INPUT_FIELDS);
 
         $salePayment = $this->salesPaymentRepository->storeSalePayment($input, $sale);
 
@@ -59,9 +80,13 @@ class SalesPaymentAPIController extends AppBaseController
         if (! $sale) {
             return $this->sendError('Sales payment not found.', 404);
         }
+        \App\Services\Reporting\SalesReportQueryService::assertWarehouseStoreAccess(
+            auth()->user(),
+            (int) $sale->warehouse_id
+        );
 
-        // Prevent reassigning a payment to another sale_id via request payload
-        $input = Arr::except($request->all(), ['sale_id']);
+        // Prevent reassigning sale_id or injecting protected attributes via request payload
+        $input = $request->only(self::MUTABLE_PAYMENT_INPUT_FIELDS);
         if (! isset($input['idempotency_key']) && $request->header('Idempotency-Key') !== null) {
             $input['idempotency_key'] = $request->header('Idempotency-Key');
         }

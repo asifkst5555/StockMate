@@ -766,9 +766,7 @@ class RecurringExpenseService
                 if (empty($accessibleStoreIds)) {
                     $warehouseQuery->whereRaw('1 = 0');
                 } else {
-                    $warehouseQuery->where(function (Builder $q) use ($accessibleStoreIds) {
-                        $q->whereIn('store_id', $accessibleStoreIds)->orWhereNull('store_id');
-                    });
+                    $warehouseQuery->whereIn('store_id', $accessibleStoreIds);
                 }
             }
         }

@@ -11,6 +11,7 @@ use App\Models\Subscription;
 use App\Models\Supplier;
 use App\Models\User;
 use App\Models\Warehouse;
+use App\Services\Saas\EntitlementResolverService;
 use Carbon\Carbon;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Support\Facades\DB;
@@ -48,13 +49,16 @@ class SubscriptionQuotaService
 
     protected SubscriptionOwnershipResolver $ownershipResolver;
     protected SubscriptionLifecycleService  $lifecycleService;
+    protected EntitlementResolverService $entitlementResolver;
 
     public function __construct(
         ?SubscriptionOwnershipResolver $ownershipResolver = null,
-        ?SubscriptionLifecycleService  $lifecycleService = null
+        ?SubscriptionLifecycleService  $lifecycleService = null,
+        ?EntitlementResolverService $entitlementResolver = null
     ) {
         $this->ownershipResolver = $ownershipResolver ?? app(SubscriptionOwnershipResolver::class);
         $this->lifecycleService  = $lifecycleService ?? app(SubscriptionLifecycleService::class);
+        $this->entitlementResolver = $entitlementResolver ?? app(EntitlementResolverService::class);
     }
 
     /**
@@ -87,8 +91,23 @@ class SubscriptionQuotaService
         }
 
         $ownerUser = User::withoutGlobalScopes()->find($ownerId);
-        $limit     = $this->resolveEffectiveLimit($ownerId, $ownerUser, $resource);
-        $used      = $this->countUsage($ownerId, $ownerUser, $resource);
+        $tenantId = $actor->tenant_id ?: $ownerUser?->tenant_id;
+        $limit     = $this->resolveEffectiveLimit($ownerId, $ownerUser, $resource, $tenantId);
+        $tenantScope = null;
+        $featureKey = $this->resourceFeatureKey($resource);
+        if ($tenantId && $featureKey) {
+            $limitOverride = $this->entitlementResolver->findActiveLimitOverride(
+                $ownerId,
+                $tenantId,
+                $featureKey
+            );
+            if ($limitOverride) {
+                $tenantScope = $limitOverride->tenant_id
+                    ? (string) $limitOverride->tenant_id
+                    : null;
+            }
+        }
+        $used = $this->countUsage($ownerId, $ownerUser, $resource, $tenantScope);
 
         $isUnlimited = ($limit === null || $limit === PlanLimit::UNLIMITED);
         $allowed     = $isUnlimited || ($used < $limit);
@@ -137,7 +156,20 @@ class SubscriptionQuotaService
      * Resolve effective limit for an Account Owner and resource.
      * Returns null or -1 for Unlimited. Never treats null or -1 as 0.
      */
-    protected function resolveEffectiveLimit(int $ownerId, ?User $ownerUser, string $resource): ?int
+    private function resourceFeatureKey(string $resource): ?string
+    {
+        return match ($resource) {
+            self::RESOURCE_PRODUCTS,
+            self::RESOURCE_WAREHOUSES => 'inventory_management',
+            self::RESOURCE_CUSTOMERS,
+            self::RESOURCE_SUPPLIERS,
+            self::RESOURCE_MONTHLY_SALES => 'pos_management',
+            self::RESOURCE_USERS => 'roles_permission',
+            default => null,
+        };
+    }
+
+    protected function resolveEffectiveLimit(int $ownerId, ?User $ownerUser, string $resource, ?string $tenantId = null): ?int
     {
         $subscription = $this->lifecycleService->resolveGoverningSubscription($ownerId);
         $plan         = $subscription?->plan;
@@ -163,26 +195,40 @@ class SubscriptionQuotaService
 
         $column = self::RESOURCE_LIMIT_MAP[$resource];
         $value  = $limits->{$column};
+        $planLimit = $value === null ? PlanLimit::UNLIMITED : (int) $value;
 
-        return $value === null ? PlanLimit::UNLIMITED : (int) $value;
+        $featureKey = $this->resourceFeatureKey($resource);
+
+        if (! $featureKey) {
+            return $planLimit;
+        }
+
+        return $this->entitlementResolver->resolveEffectiveLimit(
+            $ownerId,
+            $tenantId,
+            $featureKey,
+            $planLimit
+        );
     }
 
     /**
      * Count current usage across all stores/tenants belonging to the Account Owner.
      */
-    protected function countUsage(int $ownerId, ?User $ownerUser, string $resource): int
+    protected function countUsage(int $ownerId, ?User $ownerUser, string $resource, ?string $tenantScope = null): int
     {
         if ($resource === self::RESOURCE_STORES) {
             return Store::withoutGlobalScopes()->where('user_id', $ownerId)->count();
         }
 
-        $tenantIds = Store::withoutGlobalScopes()
-            ->where('user_id', $ownerId)
-            ->pluck('tenant_id')
-            ->filter()
-            ->unique()
-            ->values()
-            ->all();
+        $tenantIds = $tenantScope
+            ? [$tenantScope]
+            : Store::withoutGlobalScopes()
+                ->where('user_id', $ownerId)
+                ->pluck('tenant_id')
+                ->filter()
+                ->unique()
+                ->values()
+                ->all();
 
         if (empty($tenantIds) && $ownerUser?->tenant_id) {
             $tenantIds = [$ownerUser->tenant_id];

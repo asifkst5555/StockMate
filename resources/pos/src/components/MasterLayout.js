@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { Suspense, lazy, useEffect, useState } from "react";
 import { connect } from "react-redux";
 import { useLocation } from "react-router-dom";
 import AsideDefault from "./sidebar/asideDefault";
@@ -19,6 +19,7 @@ import { environment } from "../config/environment";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faBars } from "@fortawesome/free-solid-svg-icons";
 import GlobalSubscriptionBanner from "./subscription-portal/GlobalSubscriptionBanner";
+const CopilotWidget = lazy(() => import(/* webpackChunkName: "ai-copilot-widget" */ "./AI/CopilotWidget"));
 import {
     fetchPortalSubscription,
     setQuotaExceededAlert,
@@ -213,6 +214,9 @@ const MasterLayout = (props) => {
                     />
                 </div>
             </div>
+            <Suspense fallback={null}>
+                <CopilotWidget />
+            </Suspense>
         </div>
     );
 };

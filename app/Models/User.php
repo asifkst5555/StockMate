@@ -76,6 +76,10 @@ class User extends Authenticatable implements HasMedia, JsonResourceful, CanRese
     use HasRoles {
         hasPermissionTo as protected spatieHasPermissionTo;
         getAllPermissions as protected spatieGetAllPermissions;
+        hasRole as protected spatieHasRole;
+        hasAnyRole as protected spatieHasAnyRole;
+        hasAllRoles as protected spatieHasAllRoles;
+        hasExactRoles as protected spatieHasExactRoles;
     }
 
     /**
@@ -175,6 +179,149 @@ class User extends Authenticatable implements HasMedia, JsonResourceful, CanRese
         $permissionModel = $this->filterPermission($permission, $guardName);
 
         return $effective['permissions']->contains('id', $permissionModel->getKey());
+    }
+
+    /**
+     * Determine whether the user holds the given role(s) strictly under their single
+     * resolved active role (preventing deactivated/archived roles or store-mismatched
+     * Role::ADMIN accounts from bypassing RBAC).
+     *
+     * @param  string|int|\BackedEnum|array|\Spatie\Permission\Contracts\Role|\Illuminate\Support\Collection  $roles
+     */
+    public function hasRole($roles, ?string $guard = null): bool
+    {
+        $effective = $this->resolveEffectiveRoleCached();
+        $effectiveRole = $effective['role'] ?? null;
+
+        if (! ($effective['has_role'] ?? false) || ! $effectiveRole instanceof \Spatie\Permission\Contracts\Role) {
+            return false;
+        }
+
+        if ($guard !== null && $effectiveRole->guard_name !== $guard) {
+            return false;
+        }
+
+        if ($roles instanceof \BackedEnum) {
+            $roles = $roles->value;
+        }
+
+        if (is_string($roles) && str_contains($roles, '|')) {
+            $roles = $this->convertPipeToArray($roles);
+        }
+
+        if (is_string($roles)) {
+            return $effectiveRole->name === $roles;
+        }
+
+        if (is_int($roles)) {
+            $roleKeyName = $effectiveRole->getKeyName();
+
+            return (int) $effectiveRole->getAttribute($roleKeyName) === $roles;
+        }
+
+        if ($roles instanceof \Spatie\Permission\Contracts\Role) {
+            $roleKeyName = $effectiveRole->getKeyName();
+
+            return (string) $effectiveRole->getAttribute($roleKeyName) === (string) $roles->getAttribute($roles->getKeyName())
+                && $effectiveRole->guard_name === $roles->guard_name;
+        }
+
+        if ($roles instanceof Collection || is_array($roles)) {
+            foreach ($roles as $role) {
+                if ($this->hasRole($role, $guard)) {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        return false;
+    }
+
+    /**
+     * Determine whether the user holds any of the given roles under their single resolved active role.
+     *
+     * @param  string|int|\BackedEnum|array|\Spatie\Permission\Contracts\Role|\Illuminate\Support\Collection  ...$roles
+     */
+    public function hasAnyRole(...$roles): bool
+    {
+        return $this->hasRole($roles);
+    }
+
+    /**
+     * Determine whether the user holds all of the given roles under their single resolved active role.
+     *
+     * @param  string|int|\BackedEnum|array|\Spatie\Permission\Contracts\Role|\Illuminate\Support\Collection  $roles
+     */
+    public function hasAllRoles($roles, ?string $guard = null): bool
+    {
+        $effective = $this->resolveEffectiveRoleCached();
+        if (! ($effective['has_role'] ?? false) || ! ($effective['role'] instanceof \Spatie\Permission\Contracts\Role)) {
+            return false;
+        }
+
+        if ($roles instanceof \BackedEnum) {
+            $roles = $roles->value;
+        }
+
+        if (is_string($roles) && str_contains($roles, '|')) {
+            $roles = $this->convertPipeToArray($roles);
+        }
+
+        if (is_string($roles) || is_int($roles) || $roles instanceof \Spatie\Permission\Contracts\Role) {
+            return $this->hasRole($roles, $guard);
+        }
+
+        if ($roles instanceof Collection || is_array($roles)) {
+            $items = $roles instanceof Collection ? $roles->all() : $roles;
+            if (empty($items)) {
+                return false;
+            }
+
+            foreach ($items as $role) {
+                if (! $this->hasRole($role, $guard)) {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        return false;
+    }
+
+    /**
+     * Determine whether the user's single resolved active role matches the given role set exactly.
+     *
+     * @param  string|int|\BackedEnum|array|\Spatie\Permission\Contracts\Role|\Illuminate\Support\Collection  $roles
+     */
+    public function hasExactRoles($roles, ?string $guard = null): bool
+    {
+        $effective = $this->resolveEffectiveRoleCached();
+        if (! ($effective['has_role'] ?? false) || ! ($effective['role'] instanceof \Spatie\Permission\Contracts\Role)) {
+            return false;
+        }
+
+        if ($roles instanceof \BackedEnum) {
+            $roles = $roles->value;
+        }
+
+        if (is_string($roles) && str_contains($roles, '|')) {
+            $roles = $this->convertPipeToArray($roles);
+        }
+
+        if (is_string($roles) || is_int($roles) || $roles instanceof \Spatie\Permission\Contracts\Role) {
+            return $this->hasRole($roles, $guard);
+        }
+
+        if ($roles instanceof Collection || is_array($roles)) {
+            $items = array_values($roles instanceof Collection ? $roles->all() : $roles);
+
+            return count($items) === 1 && $this->hasRole($items[0], $guard);
+        }
+
+        return false;
     }
 
     const JSON_API_TYPE = 'users';
@@ -291,6 +438,38 @@ class User extends Authenticatable implements HasMedia, JsonResourceful, CanRese
 
     public function prepareAttributes(): array
     {
+        $subscriptionSummary = null;
+        if ($this->relationLoaded('subscriptions')) {
+            $activeSubscription = $this->subscriptions
+                ->sortByDesc('id')
+                ->first(fn ($subscription) => (int) $subscription->status === Subscription::ACTIVE);
+            $subscriptionSummary = $activeSubscription ? [
+                'id' => $activeSubscription->id,
+                'plan_id' => $activeSubscription->plan_id,
+                'plan_name' => $activeSubscription->plan?->name,
+                'status' => $activeSubscription->status,
+                'effective_status' => app(\App\Services\Subscription\SubscriptionLifecycleService::class)
+                    ->evaluateLifecycleState($activeSubscription),
+                'start_date' => $activeSubscription->start_date,
+                'end_date' => $activeSubscription->end_date,
+                'grace_period_ends_at' => $activeSubscription->grace_period_ends_at,
+            ] : null;
+        }
+
+        $storeDetails = null;
+        if ($this->relationLoaded('stores')) {
+            $storeDetails = $this->stores
+                ->filter(fn ($pivot) => $pivot->store !== null)
+                ->map(fn ($pivot) => [
+                    'id' => $pivot->store->id,
+                    'name' => $pivot->store->name,
+                    'tenant_id' => $pivot->store->tenant_id,
+                    'status' => $pivot->store->status,
+                ])
+                ->values()
+                ->all();
+        }
+
         $fields = [
             'first_name' => $this->first_name,
             'last_name' => $this->last_name,
@@ -320,6 +499,8 @@ class User extends Authenticatable implements HasMedia, JsonResourceful, CanRese
             'language' => $this->language,
             'status' => $this->status ? true : false,
             'stores' => $this->stores ? $this->stores->pluck('store_id')->toArray() : null,
+            'store_details' => $storeDetails,
+            'subscription_summary' => $subscriptionSummary,
             'store_limit_override' => $this->store_limit_override,
             'store_limit_summary' => $this->hasRole(Role::ADMIN)
                 ? app(\App\Services\StoreLimitService::class)->getStoreLimitSummary($this)

@@ -45,7 +45,7 @@ class CreateMainProductRequest extends FormRequest
      */
     public function rules(): array
     {
-        $tenantId = Auth::user()?->tenant_id ?: request()->get('tenant_id');
+        $tenantId = getActiveStore()?->tenant_id ?? Auth::user()?->tenant_id;
         $productCodeRule = Rule::unique('products', 'product_code');
         $codeRule = Rule::unique('products', 'code');
         if ($tenantId) {

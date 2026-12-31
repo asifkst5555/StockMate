@@ -50,7 +50,21 @@ class CreateWarehouseRequest extends FormRequest
         $tenantId = Auth::user()?->tenant_id;
 
         $rules = $validationService->getRules('warehouse', $storeId, ['tenant_id' => $tenantId]);
-        $rules['store_id'] = 'nullable|integer|exists:stores,id';
+        $rules['store_id'] = [
+            'nullable',
+            'integer',
+            new \App\Rules\TenantExists('stores'),
+            function ($attribute, $value, $fail): void {
+                $storeId = filter_var($value, FILTER_VALIDATE_INT);
+                if (
+                    $storeId !== false
+                    && $storeId > 0
+                    && ! DynamicFormValidationService::userCanAccessStore(Auth::user(), $storeId)
+                ) {
+                    $fail('The selected store is not accessible.');
+                }
+            },
+        ];
         $rules['status'] = ['sometimes', 'boolean'];
         $rules['pos_enabled'] = ['sometimes', 'boolean'];
 

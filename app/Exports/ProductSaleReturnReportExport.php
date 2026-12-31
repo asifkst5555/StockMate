@@ -3,7 +3,9 @@
 namespace App\Exports;
 
 use App\Models\SaleReturn;
+use App\Services\Reporting\SalesReportQueryService;
 use Maatwebsite\Excel\Concerns\FromView;
+use Illuminate\Support\Facades\Auth;
 
 class ProductSaleReturnReportExport implements FromView
 {
@@ -13,9 +15,10 @@ class ProductSaleReturnReportExport implements FromView
 
         $saleReturns = SaleReturn::lifecycleActive()->whereHas('saleReturnItems', function ($q) use ($productId) {
             $q->where('product_id', '=', $productId);
-        })->with(['saleReturnItems.product', 'customer'])->get();
+        })->with(['saleReturnItems.product', 'customer']);
+        SalesReportQueryService::scopeWarehouseQueryByStoreAccess($saleReturns, Auth::user());
 
         return view('excel.product-sale-returns-report-excel',
-            ['saleReturns' => $saleReturns, 'productId' => $productId]);
+            ['saleReturns' => $saleReturns->get(), 'productId' => $productId]);
     }
 }

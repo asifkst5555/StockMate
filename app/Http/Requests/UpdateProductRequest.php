@@ -15,6 +15,19 @@ class UpdateProductRequest extends FormRequest
      */
     public function authorize(): bool
     {
+        $tenantId = getActiveStore()?->tenant_id ?? Auth::user()?->tenant_id;
+        $productId = $this->route('product');
+        if (is_object($productId)) {
+            $productId = $productId->id;
+        }
+
+        if ($productId && $tenantId !== null && $tenantId !== '') {
+            $recordTenantId = Product::withoutGlobalScope('tenant')->whereKey($productId)->value('tenant_id');
+            if ($recordTenantId !== null && (string) $recordTenantId !== (string) $tenantId) {
+                return false;
+            }
+        }
+
         return true;
     }
 
@@ -28,7 +41,10 @@ class UpdateProductRequest extends FormRequest
             $productId = $productId->id;
         }
 
-        $tenantId = Auth::user()?->tenant_id ?: request()->get('tenant_id');
+        $tenantId = getActiveStore()?->tenant_id ?? Auth::user()?->tenant_id;
+        if (empty($tenantId) && $productId) {
+            $tenantId = Product::withoutGlobalScope('tenant')->whereKey($productId)->value('tenant_id');
+        }
         $codeRule = Rule::unique('products', 'code')->ignore($productId);
         $productCodeRule = Rule::unique('products', 'product_code')->ignore($productId);
 

@@ -74,10 +74,10 @@ class SmsSettingAPIController extends AppBaseController
      */
     public function update(Request $request): JsonResponse
     {
-        $input = $request->all();
+        $input = $request->only(['sms_data']);
         $smsSettings = $this->smsSettingRepository->updateSmsSettings($input);
 
-        return $this->sendResponse($input['sms_data'], 'Sms Setting data updated successfully');
+        return $this->sendResponse($input['sms_data'] ?? [], 'Sms Setting data updated successfully');
     }
 
     /**

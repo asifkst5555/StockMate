@@ -4,7 +4,9 @@ namespace App\Services\DynamicForm;
 
 use App\Models\Store;
 use App\Models\UserStore;
+use App\Services\Reporting\SalesReportQueryService;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
 
 class DynamicFormValidationService
@@ -21,24 +23,50 @@ class DynamicFormValidationService
      */
     public static function resolveStoreId(?int $explicitStoreId = null): ?int
     {
-        if ($explicitStoreId) {
-            return $explicitStoreId;
-        }
-
-        if (request()->filled('store_id')) {
-            return (int) request('store_id');
-        }
-
-        if (request()->header('X-Store-Id')) {
-            return (int) request()->header('X-Store-Id');
-        }
-
-        if (session()->has('store_id')) {
-            return (int) session('store_id');
-        }
-
         $user = Auth::user();
+        $candidateStoreId = null;
+
+        if ($explicitStoreId) {
+            $candidateStoreId = $explicitStoreId;
+        } elseif (request()->filled('store_id')) {
+            $candidateStoreId = (int) request('store_id');
+        } elseif (request()->header('X-Store-Id')) {
+            $candidateStoreId = (int) request()->header('X-Store-Id');
+        } elseif (session()->has('store_id')) {
+            $candidateStoreId = (int) session('store_id');
+        }
+
+        if ($candidateStoreId !== null && $candidateStoreId > 0) {
+            if (! $user) {
+                return $candidateStoreId;
+            }
+
+            if (self::userCanAccessStore($user, $candidateStoreId)) {
+                return $candidateStoreId;
+            }
+        }
+
         if ($user) {
+            $accessibleStoreIds = SalesReportQueryService::resolveAccessibleStoreIds($user);
+            if ($accessibleStoreIds !== null) {
+                $preferredStoreId = (int) ($user->store_id ?? 0);
+
+                if ($preferredStoreId > 0 && in_array($preferredStoreId, $accessibleStoreIds, true)) {
+                    return $preferredStoreId;
+                }
+
+                return $accessibleStoreIds[0] ?? null;
+            }
+
+            if (
+                ! $user->hasRole(\App\Models\Role::SUPER_ADMIN)
+                && Schema::hasColumn('warehouses', 'store_id')
+                && Schema::hasTable('user_stores')
+                && Schema::hasTable('stores')
+            ) {
+                return null;
+            }
+
             if ($user->tenant_id) {
                 $storeId = Store::where('tenant_id', $user->tenant_id)->value('id');
                 if ($storeId) {
@@ -58,6 +86,36 @@ class DynamicFormValidationService
         }
 
         return null;
+    }
+
+    /**
+     * Determine whether the given user is authorized to reference the given store ID.
+     */
+    public static function userCanAccessStore(?\App\Models\User $user, int $storeId): bool
+    {
+        if (! $user || $storeId <= 0) {
+            return false;
+        }
+
+        if ($user->hasRole(\App\Models\Role::SUPER_ADMIN)) {
+            return true;
+        }
+
+        $store = Store::withoutGlobalScope('tenant')->find($storeId);
+        if (! $store || (string) ($store->tenant_id ?? '') !== (string) ($user->tenant_id ?? '')) {
+            return false;
+        }
+
+        $hasStoreAccessSchema = Schema::hasColumn('warehouses', 'store_id')
+            && Schema::hasTable('user_stores')
+            && Schema::hasTable('stores');
+        if (! $hasStoreAccessSchema) {
+            return true;
+        }
+
+        $accessibleStoreIds = SalesReportQueryService::resolveAccessibleStoreIds($user);
+
+        return $accessibleStoreIds !== null && in_array($storeId, $accessibleStoreIds, true);
     }
 
     /**

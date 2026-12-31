@@ -375,6 +375,7 @@ class LifecycleRbacAuditAndApprovalTest extends TestCase
     {
         $store1 = Store::where('tenant_id', $this->tenantA)->firstOrFail();
         $store2 = Store::create(['name' => 'Second Branch', 'tenant_id' => $this->tenantA, 'status' => 1]);
+        UserStore::create(['user_id' => $this->managerA->id, 'store_id' => $store2->id]);
         $whStore2 = Warehouse::create(['name' => 'Branch 2 WH', 'tenant_id' => $this->tenantA, 'store_id' => $store2->id, 'status' => 1]);
 
         // Modern closed shift without legacy pos_register row

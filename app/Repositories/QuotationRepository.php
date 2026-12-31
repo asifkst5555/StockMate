@@ -2,11 +2,16 @@
 
 namespace App\Repositories;
 
+use App\Models\Customer;
+use App\Models\Product;
 use App\Models\Quotation;
 use App\Models\QuotationItem;
 use App\Models\Sale;
+use App\Models\Warehouse;
+use App\Services\StockMovementService;
 use Exception;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
@@ -68,7 +73,58 @@ class QuotationRepository extends BaseRepository
         try {
             DB::beginTransaction();
 
+            $items = $input['quotation_items'] ?? [];
+            if (empty($items) || ! is_array($items)) {
+                throw new UnprocessableEntityHttpException('At least one quotation item is required.');
+            }
+
+            $activeTenantId = (string) (getActiveStore()?->tenant_id ?? Auth::user()?->tenant_id ?? '');
+            $whQuery = Warehouse::withoutGlobalScopes()->whereKey((int) ($input['warehouse_id'] ?? 0));
+            if ($activeTenantId !== '') {
+                $whQuery->where('tenant_id', $activeTenantId);
+            }
+            $warehouse = $whQuery->first();
+            if (! $warehouse) {
+                throw new UnprocessableEntityHttpException('Selected warehouse is invalid for this store.');
+            }
+            $tenantId = $activeTenantId !== '' ? $activeTenantId : (string) ($warehouse->tenant_id ?? '');
+            if ($tenantId === '') {
+                throw new UnprocessableEntityHttpException('Active store tenant context is required to create a quotation.');
+            }
+            if ($warehouse->status !== null && ! (bool) $warehouse->status) {
+                throw new UnprocessableEntityHttpException('The selected warehouse is archived/inactive.');
+            }
+
+            $customer = Customer::withoutGlobalScopes()
+                ->where('tenant_id', $tenantId)
+                ->whereKey((int) ($input['customer_id'] ?? 0))
+                ->first();
+            if (! $customer) {
+                throw new UnprocessableEntityHttpException('Selected customer is invalid for this store.');
+            }
+            if ($customer->is_active !== null && ! (bool) $customer->is_active) {
+                throw new UnprocessableEntityHttpException('Cannot create quotation for an archived customer.');
+            }
+
+            /** @var StockMovementService $stockService */
+            $stockService = app(StockMovementService::class);
+            foreach ($items as $quotationItem) {
+                $stockService->assertPositiveQuantity($quotationItem['quantity'] ?? null, 'Quantity must be greater than zero.');
+                $product = Product::withoutGlobalScope('tenant')
+                    ->where('tenant_id', $tenantId)
+                    ->whereKey((int) ($quotationItem['product_id'] ?? 0))
+                    ->first();
+                if (! $product) {
+                    throw new UnprocessableEntityHttpException('Selected product does not belong to the active store.');
+                }
+                if ($product->is_active !== null && ! (bool) $product->is_active) {
+                    throw new UnprocessableEntityHttpException("Product '{$product->name}' is archived and cannot be quoted.");
+                }
+                $stockService->assertSupportedUnitParity($product, $quotationItem['sale_unit'] ?? null, 'sale');
+            }
+
             $input['date'] = $input['date'] ?? date('Y/m/d');
+            $input['note'] = $input['note'] ?? ($input['notes'] ?? null);
             $quotationInputArray = Arr::only($input, [
                 'customer_id',
                 'warehouse_id',
@@ -111,27 +167,40 @@ class QuotationRepository extends BaseRepository
             $quotation->quotationItems()->save($quotationItem);
         }
 
-        $subTotalAmount = $quotation->quotationItems()->sum('sub_total');
+        $subTotalAmount = (float) $quotation->quotationItems()->sum('sub_total');
+        $discount = (float) ($input['discount'] ?? 0);
+        $taxRate = (float) ($input['tax_rate'] ?? 0);
+        $shipping = (float) ($input['shipping'] ?? 0);
 
-        if ($input['discount'] <= $subTotalAmount) {
-            $input['grand_total'] = $subTotalAmount - $input['discount'];
+        if ($discount >= 0 && $discount <= $subTotalAmount) {
+            $input['grand_total'] = $subTotalAmount - $discount;
         } else {
             throw new UnprocessableEntityHttpException('Discount amount should not be greater than total.');
         }
-        if ($input['tax_rate'] <= 100 && $input['tax_rate'] >= 0) {
-            $input['tax_amount'] = $input['grand_total'] * $input['tax_rate'] / 100;
+        if ($taxRate <= 100 && $taxRate >= 0) {
+            $input['tax_amount'] = $input['grand_total'] * $taxRate / 100;
         } else {
             throw new UnprocessableEntityHttpException('Please enter tax value between 0 to 100.');
         }
         $input['grand_total'] += $input['tax_amount'];
-        if ($input['shipping'] <= $input['grand_total'] && $input['shipping'] >= 0) {
-            $input['grand_total'] += $input['shipping'];
+        if ($shipping <= $input['grand_total'] && $shipping >= 0) {
+            $input['grand_total'] += $shipping;
         } else {
             throw new UnprocessableEntityHttpException(__('messages.error.shipping_amount_not_be_greater'));
         }
 
+        $input['discount'] = $discount;
+        $input['tax_rate'] = $taxRate;
+        $input['shipping'] = $shipping;
         $input['reference_code'] = 'QA_111' . $quotation->id;
-        $quotation->update($input);
+        $quotation->update(Arr::only($input, [
+            'tax_rate',
+            'tax_amount',
+            'discount',
+            'shipping',
+            'grand_total',
+            'reference_code',
+        ]));
 
         return $quotation;
     }
@@ -146,21 +215,39 @@ class QuotationRepository extends BaseRepository
             throw new UnprocessableEntityHttpException($validator->errors()->first());
         }
 
+        $qty = (float) ($quotationItem['quantity'] ?? 0);
+        if ($qty <= 0) {
+            throw new UnprocessableEntityHttpException('Quantity must be greater than zero.');
+        }
+
+        $productPrice = (float) ($quotationItem['product_price'] ?? 0);
+        $discountType = (int) ($quotationItem['discount_type'] ?? Sale::FIXED);
+        $discountValue = (float) ($quotationItem['discount_value'] ?? 0);
+        $rawTaxType = $quotationItem['tax_type'] ?? null;
+        $taxType = $rawTaxType !== null ? (int) $rawTaxType : null;
+        $taxValue = (float) ($quotationItem['tax_value'] ?? 0);
+
         //discount calculation
         $perItemDiscountAmount = 0;
-        $quotationItem['net_unit_price'] = $quotationItem['product_price'];
-        if ($quotationItem['discount_type'] == Sale::PERCENTAGE) {
-            if ($quotationItem['discount_value'] <= 100 && $quotationItem['discount_value'] >= 0) {
-                $quotationItem['discount_amount'] = ($quotationItem['discount_value'] * $quotationItem['product_price'] / 100) * $quotationItem['quantity'];
-                $perItemDiscountAmount = $quotationItem['discount_amount'] / $quotationItem['quantity'];
+        $quotationItem['product_price'] = $productPrice;
+        $quotationItem['net_unit_price'] = $productPrice;
+        $quotationItem['discount_type'] = $discountType;
+        $quotationItem['discount_value'] = $discountValue;
+        $quotationItem['tax_type'] = $taxType;
+        $quotationItem['tax_value'] = $taxValue;
+
+        if ($discountType == Sale::PERCENTAGE) {
+            if ($discountValue <= 100 && $discountValue >= 0) {
+                $quotationItem['discount_amount'] = ($discountValue * $productPrice / 100) * $qty;
+                $perItemDiscountAmount = $quotationItem['discount_amount'] / $qty;
                 $quotationItem['net_unit_price'] -= $perItemDiscountAmount;
             } else {
                 throw new UnprocessableEntityHttpException('Please enter discount value between 0 to 100.');
             }
-        } elseif ($quotationItem['discount_type'] == Sale::FIXED) {
-            if ($quotationItem['discount_value'] <= $quotationItem['product_price'] && $quotationItem['discount_value'] >= 0) {
-                $quotationItem['discount_amount'] = $quotationItem['discount_value'] * $quotationItem['quantity'];
-                $perItemDiscountAmount = $quotationItem['discount_amount'] / $quotationItem['quantity'];
+        } elseif ($discountType == Sale::FIXED) {
+            if ($discountValue <= $productPrice && $discountValue >= 0) {
+                $quotationItem['discount_amount'] = $discountValue * $qty;
+                $perItemDiscountAmount = $quotationItem['discount_amount'] / $qty;
                 $quotationItem['net_unit_price'] -= $perItemDiscountAmount;
             } else {
                 throw new UnprocessableEntityHttpException("Please enter  discount's value between product's price.");
@@ -169,19 +256,21 @@ class QuotationRepository extends BaseRepository
 
         //tax calculation
         $perItemTaxAmount = 0;
-        if ($quotationItem['tax_value'] <= 100 && $quotationItem['tax_value'] >= 0) {
-            if ($quotationItem['tax_type'] == Sale::EXCLUSIVE) {
-                $quotationItem['tax_amount'] = (($quotationItem['net_unit_price'] * $quotationItem['tax_value']) / 100) * $quotationItem['quantity'];
-                $perItemTaxAmount = $quotationItem['tax_amount'] / $quotationItem['quantity'];
-            } elseif ($quotationItem['tax_type'] == Sale::INCLUSIVE) {
-                $quotationItem['tax_amount'] = ($quotationItem['net_unit_price'] * $quotationItem['tax_value']) / (100 + $quotationItem['tax_value']) * $quotationItem['quantity'];
-                $perItemTaxAmount = $quotationItem['tax_amount'] / $quotationItem['quantity'];
+        if ($taxType === null) {
+            $quotationItem['tax_amount'] = 0;
+        } elseif ($taxValue <= 100 && $taxValue >= 0) {
+            if ($taxType == Sale::EXCLUSIVE) {
+                $quotationItem['tax_amount'] = (($quotationItem['net_unit_price'] * $taxValue) / 100) * $qty;
+                $perItemTaxAmount = $quotationItem['tax_amount'] / $qty;
+            } elseif ($taxType == Sale::INCLUSIVE) {
+                $quotationItem['tax_amount'] = ($quotationItem['net_unit_price'] * $taxValue) / (100 + $taxValue) * $qty;
+                $perItemTaxAmount = $quotationItem['tax_amount'] / $qty;
                 $quotationItem['net_unit_price'] -= $perItemTaxAmount;
             }
         } else {
             throw new UnprocessableEntityHttpException('Please enter tax value between 0 to 100 ');
         }
-        $quotationItem['sub_total'] = ($quotationItem['net_unit_price'] + $perItemTaxAmount) * $quotationItem['quantity'];
+        $quotationItem['sub_total'] = ($quotationItem['net_unit_price'] + $perItemTaxAmount) * $qty;
 
         return $quotationItem;
     }
@@ -193,12 +282,67 @@ class QuotationRepository extends BaseRepository
     {
         try {
             DB::beginTransaction();
-            $quotation = Quotation::findOrFail($id);
-            $quotationItemIds = QuotationItem::whereQuotationId($id)->pluck('id')->toArray();
+            $quotation = Quotation::whereKey($id)->lockForUpdate()->firstOrFail();
+
+            $activeTenantId = (string) (getActiveStore()?->tenant_id ?? Auth::user()?->tenant_id ?? '');
+            $quotationTenantId = (string) ($quotation->tenant_id ?? '');
+            if ($quotationTenantId === '' || ($activeTenantId !== '' && $quotationTenantId !== $activeTenantId)) {
+                throw new \Illuminate\Database\Eloquent\ModelNotFoundException();
+            }
+
+            if (in_array((string) ($quotation->lifecycle_state ?? 'posted'), ['voided', 'reversed'], true)) {
+                throw new UnprocessableEntityHttpException('Cannot edit a voided or reversed quotation.');
+            }
+            if ((bool) $quotation->is_sale_created) {
+                throw new UnprocessableEntityHttpException('Cannot edit a quotation that has already been converted to a sale.');
+            }
+
+            $items = $input['quotation_items'] ?? [];
+            if (empty($items) || ! is_array($items)) {
+                throw new UnprocessableEntityHttpException('At least one quotation item is required.');
+            }
+
+            $targetWarehouseId = (int) ($input['warehouse_id'] ?? $quotation->warehouse_id);
+            $warehouse = Warehouse::withoutGlobalScopes()
+                ->where('tenant_id', $quotationTenantId)
+                ->whereKey($targetWarehouseId)
+                ->first();
+            if (! $warehouse) {
+                throw new UnprocessableEntityHttpException('Selected warehouse is invalid for this store.');
+            }
+            if ($targetWarehouseId !== (int) $quotation->warehouse_id && $warehouse->status !== null && ! (bool) $warehouse->status) {
+                throw new UnprocessableEntityHttpException('The selected warehouse is archived/inactive.');
+            }
+
+            $targetCustomerId = (int) ($input['customer_id'] ?? $quotation->customer_id);
+            $customer = Customer::withoutGlobalScopes()
+                ->where('tenant_id', $quotationTenantId)
+                ->whereKey($targetCustomerId)
+                ->first();
+            if (! $customer) {
+                throw new UnprocessableEntityHttpException('Selected customer is invalid for this store.');
+            }
+            if ($targetCustomerId !== (int) $quotation->customer_id && $customer->is_active !== null && ! (bool) $customer->is_active) {
+                throw new UnprocessableEntityHttpException('Cannot assign quotation to an archived customer.');
+            }
+
+            /** @var StockMovementService $stockService */
+            $stockService = app(StockMovementService::class);
+            $quotationItemIds = QuotationItem::whereQuotationId($quotation->id)->pluck('id')->toArray();
             $quotationItmOldIds = [];
-            foreach ($input['quotation_items'] as $key => $quotationItem) {
-                //get different ids & update
-                $quotationItmOldIds[$key] = $quotationItem['quotation_item_id'];
+            foreach ($items as $key => $quotationItem) {
+                $stockService->assertPositiveQuantity($quotationItem['quantity'] ?? null, 'Quantity must be greater than zero.');
+                $product = Product::withoutGlobalScope('tenant')
+                    ->where('tenant_id', $quotationTenantId)
+                    ->whereKey((int) ($quotationItem['product_id'] ?? 0))
+                    ->first();
+                if (! $product) {
+                    throw new UnprocessableEntityHttpException('Selected product does not belong to the active store.');
+                }
+                $stockService->assertSupportedUnitParity($product, $quotationItem['sale_unit'] ?? null, 'sale');
+
+                $editItemId = $quotationItem['quotation_item_id'] ?? null;
+                $quotationItmOldIds[$key] = $editItemId;
                 $quotationItemArray = Arr::only($quotationItem, [
                     'quotation_item_id',
                     'product_id',
@@ -214,11 +358,12 @@ class QuotationRepository extends BaseRepository
                     'quantity',
                     'sub_total',
                 ]);
-                if (! is_null($quotationItem['quotation_item_id'])) {
-                    $this->updateItem($quotationItemArray, $input['warehouse_id'], $quotation);
-                }
-                //create new product items
-                if (is_null($quotationItem['quotation_item_id'])) {
+                if (! is_null($editItemId)) {
+                    $this->updateItem($quotationItemArray, $targetWarehouseId, $quotation);
+                } else {
+                    if ($product->is_active !== null && ! (bool) $product->is_active) {
+                        throw new UnprocessableEntityHttpException("Product '{$product->name}' is archived and cannot be quoted.");
+                    }
                     $quotationItem = $this->calculationQuotationItems($quotationItem);
                     $quotationItemArray = Arr::only($quotationItem, [
                         'product_id',
@@ -237,12 +382,13 @@ class QuotationRepository extends BaseRepository
                     $quotation->quotationItems()->create($quotationItemArray);
                 }
             }
-            $removeItemIds = array_diff($quotationItemIds, $quotationItmOldIds);
+            $removeItemIds = array_diff($quotationItemIds, array_filter($quotationItmOldIds, static fn ($v) => ! is_null($v)));
             //delete remove product
             if (! empty(array_values($removeItemIds))) {
-                QuotationItem::whereIn('id', array_values($removeItemIds))->delete();
+                $quotation->quotationItems()->whereIn('id', array_values($removeItemIds))->delete();
             }
-            $quotation = $this->updateQuotationCalculation($input, $id);
+            $input['note'] = $input['note'] ?? ($input['notes'] ?? $quotation->note);
+            $quotation = $this->updateQuotationCalculation($input, $quotation);
             DB::commit();
 
             return $quotation;
@@ -260,25 +406,31 @@ class QuotationRepository extends BaseRepository
      */
     public function updateQuotationCalculation($input, $id)
     {
-        $quotation = Quotation::findOrFail($id);
-        $subTotalAmount = $quotation->quotationItems()->sum('sub_total');
+        $quotation = $id instanceof Quotation ? $id : Quotation::findOrFail($id);
+        $subTotalAmount = (float) $quotation->quotationItems()->sum('sub_total');
+        $discount = (float) ($input['discount'] ?? 0);
+        $taxRate = (float) ($input['tax_rate'] ?? 0);
+        $shipping = (float) ($input['shipping'] ?? 0);
 
-        if ($input['discount'] > $subTotalAmount || $input['discount'] < 0) {
+        if ($discount > $subTotalAmount || $discount < 0) {
             throw new UnprocessableEntityHttpException('Discount amount should not be greater than total.');
         }
-        $input['grand_total'] = $subTotalAmount - $input['discount'];
-        if ($input['tax_rate'] > 100 || $input['tax_rate'] < 0) {
+        $input['grand_total'] = $subTotalAmount - $discount;
+        if ($taxRate > 100 || $taxRate < 0) {
             throw new UnprocessableEntityHttpException('Please enter tax value between 0 to 100.');
         }
-        $input['tax_amount'] = $input['grand_total'] * $input['tax_rate'] / 100;
+        $input['tax_amount'] = $input['grand_total'] * $taxRate / 100;
 
         $input['grand_total'] += $input['tax_amount'];
 
-        if ($input['shipping'] > $input['grand_total'] || $input['shipping'] < 0) {
+        if ($shipping > $input['grand_total'] || $shipping < 0) {
             throw new UnprocessableEntityHttpException(__('messages.error.shipping_amount_not_be_greater'));
         }
 
-        $input['grand_total'] += $input['shipping'];
+        $input['grand_total'] += $shipping;
+        $input['discount'] = $discount;
+        $input['tax_rate'] = $taxRate;
+        $input['shipping'] = $shipping;
 
         $quotationInputArray = Arr::only($input, [
             'customer_id',

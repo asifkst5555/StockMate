@@ -12,6 +12,7 @@ use App\Models\Setting;
 use App\Repositories\CurrencyRepository;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Prettus\Validator\Exceptions\ValidatorException;
 
 class CurrencyAPIController extends AppBaseController
@@ -41,8 +42,7 @@ class CurrencyAPIController extends AppBaseController
      */
     public function store(CreateCurrencyRequest $request): CurrencyResource
     {
-
-        $input = $request->all();
+        $input = Arr::only($request->validated(), ['name', 'code', 'symbol']);
         $currency = $this->currencyRepository->create($input);
 
         return new CurrencyResource($currency);
@@ -60,8 +60,7 @@ class CurrencyAPIController extends AppBaseController
      */
     public function update(UpdateCurrencyRequest $request, $id): CurrencyResource
     {
-
-        $input = $request->all();
+        $input = Arr::only($request->validated(), ['name', 'code', 'symbol']);
         $currency = $this->currencyRepository->update($input, $id);
 
         return new CurrencyResource($currency);

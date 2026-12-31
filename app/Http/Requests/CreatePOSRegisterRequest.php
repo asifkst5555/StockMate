@@ -23,6 +23,14 @@ class CreatePOSRegisterRequest extends FormRequest
      */
     public function rules(): array
     {
-        return POSRegister::$rules;
+        return array_merge(POSRegister::$rules, [
+            'opening_float' => 'nullable|numeric|min:0',
+            'warehouse_id' => 'nullable|integer',
+            'terminal_id' => 'nullable|integer',
+            'currency_id' => 'nullable|integer',
+            'notes' => 'nullable|string|max:1000',
+            'opening_notes' => 'nullable|string|max:1000',
+            'denominations' => 'nullable|array',
+        ]);
     }
 }

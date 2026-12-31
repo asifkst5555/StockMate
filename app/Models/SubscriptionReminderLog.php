@@ -33,6 +33,7 @@ class SubscriptionReminderLog extends Model
 
     const STAGE_TRIAL_ENDING_SOON = 'trial_ending_soon';
     const STAGE_7_DAYS_BEFORE = '7_days_before';
+    const STAGE_5_DAYS_BEFORE = '5_days_before';
     const STAGE_3_DAYS_BEFORE = '3_days_before';
     const STAGE_1_DAY_BEFORE = '1_day_before';
     const STAGE_ON_EXPIRY = 'on_expiry';

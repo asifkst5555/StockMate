@@ -38,6 +38,25 @@ class AppServiceProvider extends ServiceProvider
                 ]
             );
         });
+
+        $this->app->singleton(\App\Services\AI\Tools\ToolRegistry::class, function ($app) {
+            return new \App\Services\AI\Tools\ToolRegistry([
+                $app->make(\App\Services\AI\Tools\SalesSummaryTool::class),
+                $app->make(\App\Services\AI\Tools\TopProductsTool::class),
+                $app->make(\App\Services\AI\Tools\InventoryHealthTool::class),
+                $app->make(\App\Services\AI\Tools\StockMovementsTool::class),
+                $app->make(\App\Services\AI\Tools\WarehouseValuationTool::class),
+                $app->make(\App\Services\AI\Tools\ProductSearchAndMarginTool::class),
+                $app->make(\App\Services\AI\Tools\ProfitLossTool::class),
+                $app->make(\App\Services\AI\Tools\PurchaseAndSupplierTool::class),
+                $app->make(\App\Services\AI\Tools\ExpenseSummaryTool::class),
+                $app->make(\App\Services\AI\Tools\CustomerInsightsTool::class),
+                $app->make(\App\Services\AI\Tools\CashDrawerShiftTool::class),
+                $app->make(\App\Services\AI\Tools\BusinessOverviewTool::class),
+                $app->make(\App\Services\AI\Tools\ProposeProductDraftTool::class),
+                $app->make(\App\Services\AI\Tools\ProposePurchaseDraftTool::class),
+            ]);
+        });
     }
 
     /**

@@ -61,7 +61,7 @@ class AdjustmentAPIController extends AppBaseController
     {
         $this->authorizeModuleAction('adjustments', 'create');
 
-        $input = $request->all();
+        $input = $request->only(['warehouse_id', 'date', 'adjustment_items']);
         $adjustment = $this->adjustmentRepository->storeAdjustment($input);
 
         return new AdjustmentResource($adjustment);
@@ -89,7 +89,7 @@ class AdjustmentAPIController extends AppBaseController
     {
         $this->authorizeModuleAction('adjustments', 'edit');
 
-        $input = $request->all();
+        $input = $request->only(['warehouse_id', 'date', 'adjustment_items']);
         $adjustment = $this->adjustmentRepository->updateAdjustment($input, $id);
 
         return new AdjustmentResource($adjustment);

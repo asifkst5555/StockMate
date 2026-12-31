@@ -6,7 +6,7 @@ import { addToast } from "./toastAction";
 import { addInToTotalRecord, removeFromTotalRecord, setTotalRecord } from "./totalRecordAction";
 
 export const fetchTax =
-    (isLoading = true) =>
+    (isLoading = true, options = {}) =>
         async (dispatch) => {
             if (isLoading) {
                 dispatch(setLoading(true));
@@ -16,29 +16,39 @@ export const fetchTax =
             apiConfig
                 .get(url)
                 .then((response) => {
+                    const payload = Array.isArray(response?.data?.data) ? response.data.data : [];
                     dispatch({
                         type: taxActionType.FETCH_TAX,
-                        payload: response.data.data,
+                        payload,
                     });
                     if (isLoading) {
                         dispatch(setLoading(false));
                     }
-                    dispatch(
-                        setTotalRecord(
-                            response.data.meta.total !== undefined &&
-                                response.data.meta.total >= 0
-                                ? response.data.meta.total
-                                : response.data.data.total
-                        )
-                    );
+                    if (options?.updateTotalRecord !== false) {
+                        const metaTotal = response?.data?.meta?.total;
+                        dispatch(
+                            setTotalRecord(
+                                metaTotal !== undefined && metaTotal >= 0
+                                    ? metaTotal
+                                    : payload.length
+                            )
+                        );
+                    }
                 })
-                .catch(({ response }) => {
+                .catch((error) => {
+                    const message =
+                        error?.response?.data?.message ||
+                        error?.message ||
+                        "Failed to load taxes.";
                     dispatch(
                         addToast({
-                            text: response.data.message,
+                            text: message,
                             type: toastType.ERROR,
                         })
                     );
+                    if (isLoading) {
+                        dispatch(setLoading(false));
+                    }
                 });
         };
 

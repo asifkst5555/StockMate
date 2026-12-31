@@ -6,8 +6,11 @@ use App\Http\Controllers\AppBaseController;
 use App\Models\CashDrawerDevice;
 use App\Models\CashDrawerEvent;
 use App\Models\PosRegisterShift;
+use App\Models\PosRegisterTerminal;
 use App\Models\Role;
+use App\Models\Warehouse;
 use App\Rules\TenantExists;
+use App\Rules\TenantPosEnabledWarehouse;
 use App\Services\CashDrawer\CashDrawerReportService;
 use App\Services\CashDrawer\CashDrawerSettingsService;
 use App\Services\CashDrawer\CashDrawerShiftService;
@@ -216,6 +219,7 @@ class CashDrawerShiftAPIController extends AppBaseController
 
         $validated = $request->validate([
             'terminal_id' => ['nullable', 'integer', new TenantExists('pos_register_terminals')],
+            'warehouse_id' => ['nullable', 'integer', new TenantPosEnabledWarehouse()],
             'currency_id' => ['nullable', 'integer', 'exists:currencies,id'],
             'opening_float' => ['nullable', 'numeric', 'min:0'],
             'cash_in_hand' => ['nullable', 'numeric', 'min:0'],
@@ -223,6 +227,40 @@ class CashDrawerShiftAPIController extends AppBaseController
             'notes' => ['nullable', 'string', 'max:1000'],
             'denominations' => ['nullable', 'array'],
         ]);
+
+        $warehouseId = array_key_exists('warehouse_id', $validated) && $validated['warehouse_id'] !== null
+            ? (int) $validated['warehouse_id']
+            : null;
+        if ($warehouseId !== null) {
+            $warehouse = Warehouse::withoutGlobalScope('tenant')
+                ->where('tenant_id', $tenantId)
+                ->whereKey($warehouseId)
+                ->first();
+
+            if (! $warehouse) {
+                return $this->sendError('Selected warehouse is invalid for this store.', 422);
+            }
+            if ($warehouse->status !== null && ! (bool) $warehouse->status) {
+                return $this->sendError('The selected warehouse is archived/inactive.', 422);
+            }
+            if (! (bool) ($warehouse->pos_enabled ?? true)) {
+                return $this->sendError('The selected warehouse is disabled for POS operations.', 422);
+            }
+        }
+
+        if (array_key_exists('terminal_id', $validated) && $validated['terminal_id'] !== null) {
+            $terminal = PosRegisterTerminal::withoutGlobalScope('tenant')
+                ->where('tenant_id', $tenantId)
+                ->whereKey((int) $validated['terminal_id'])
+                ->where('is_active', true)
+                ->first();
+            if (! $terminal) {
+                return $this->sendError('Selected POS register terminal is invalid or inactive for this store.', 422);
+            }
+            if ($warehouseId !== null && $terminal->warehouse_id !== null && (int) $terminal->warehouse_id !== $warehouseId) {
+                return $this->sendError('Selected POS register terminal does not belong to the specified warehouse.', 422);
+            }
+        }
 
         try {
             $shift = $this->shiftService->openShift($actor, $tenantId, $validated);

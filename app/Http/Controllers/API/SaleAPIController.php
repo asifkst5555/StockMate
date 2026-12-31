@@ -35,6 +35,63 @@ use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
  */
 class SaleAPIController extends AppBaseController
 {
+    private const MUTABLE_SALE_UPDATE_FIELDS = [
+        'customer_id',
+        'warehouse_id',
+        'date',
+        'tax_rate',
+        'tax_amount',
+        'discount',
+        'discount_type',
+        'discount_value',
+        'shipping',
+        'grand_total',
+        'received_amount',
+        'paid_amount',
+        'payment_type',
+        'note',
+        'notes',
+        'status',
+        'payment_status',
+        'sale_items',
+        'payment_details',
+        'is_pos',
+        'tendered_denominations',
+        'denomination_breakdown',
+        'change_denominations',
+        'reason',
+    ];
+
+    private const MUTABLE_SALE_INPUT_FIELDS = [
+        'customer_id',
+        'warehouse_id',
+        'date',
+        'tax_rate',
+        'tax_amount',
+        'discount',
+        'discount_type',
+        'discount_value',
+        'shipping',
+        'grand_total',
+        'received_amount',
+        'paid_amount',
+        'payment_type',
+        'note',
+        'notes',
+        'status',
+        'payment_status',
+        'sale_items',
+        'payment_details',
+        'is_pos',
+        'hold_ref_no',
+        'quotation_id',
+        'is_sale_created',
+        'tendered_denominations',
+        'denomination_breakdown',
+        'change_denominations',
+        'reason',
+    ];
+
     /** @var saleRepository */
     private $saleRepository;
 
@@ -92,7 +149,7 @@ class SaleAPIController extends AppBaseController
             );
         }
 
-        $input = $request->all();
+        $input = $request->only(self::MUTABLE_SALE_INPUT_FIELDS);
         if (isset($input['payment_status']) && $input['payment_status'] != Sale::UNPAID) {
             $grand_total = floatval($input['grand_total'] ?? 0);
             $paymentDetails = $input['payment_details'] ?? [];
@@ -107,11 +164,20 @@ class SaleAPIController extends AppBaseController
         }
 
         $cleanupHold = function () use ($request): void {
-            if (isset($request->hold_ref_no)) {
-                $holdExist = Hold::whereHas('warehouse')->whereReferenceCode($request->hold_ref_no)->first();
-                if (!empty($holdExist)) {
-                    $holdExist->delete();
-                }
+            $holdRef = $request->input('hold_ref_no');
+            if (is_string($holdRef) && trim($holdRef) !== '') {
+                DB::transaction(function () use ($holdRef): void {
+                    $tenantId = getActiveStore()?->tenant_id ?? \Illuminate\Support\Facades\Auth::user()?->tenant_id;
+                    $query = Hold::whereHas('warehouse')->where('reference_code', trim($holdRef));
+                    if (! empty($tenantId)) {
+                        $query->withoutGlobalScopes()->where('tenant_id', $tenantId);
+                    }
+                    $holdExist = $query->lockForUpdate()->first();
+                    if (! empty($holdExist)) {
+                        $holdExist->holdItems()->delete();
+                        $holdExist->delete();
+                    }
+                });
             }
         };
 
@@ -167,13 +233,22 @@ class SaleAPIController extends AppBaseController
             $with[] = 'saleReturns.refundPaymentMethod';
         }
 
-        $sale = $this->saleRepository->with($with)->find($id);
+        $sale = Sale::findOrFail($id);
+        \App\Services\Reporting\SalesReportQueryService::assertWarehouseStoreAccess(
+            auth()->user(),
+            (int) $sale->warehouse_id
+        );
+        $sale->load($with);
 
         return new SaleResource($sale);
     }
 
     public function edit(Sale $sale): SaleResource
     {
+        \App\Services\Reporting\SalesReportQueryService::assertWarehouseStoreAccess(
+            auth()->user(),
+            (int) $sale->warehouse_id
+        );
         $sale = $sale->load('saleItems.product.stocks', 'warehouse');
 
         return new SaleResource($sale);
@@ -181,7 +256,7 @@ class SaleAPIController extends AppBaseController
 
     public function update(UpdateSaleRequest $request, $id): SaleResource
     {
-        $input = $request->all();
+        $input = $request->only(self::MUTABLE_SALE_UPDATE_FIELDS);
         if (isset($input['payment_status']) && $input['payment_status'] != Sale::UNPAID) {
             $grand_total = floatval($input['grand_total'] ?? 0);
             $paymentDetails = $input['payment_details'] ?? [];
@@ -225,6 +300,10 @@ class SaleAPIController extends AppBaseController
      */
     public function pdfDownload(Sale $sale): JsonResponse
     {
+        \App\Services\Reporting\SalesReportQueryService::assertWarehouseStoreAccess(
+            auth()->user(),
+            (int) $sale->warehouse_id
+        );
         ini_set('memory_limit', '-1');
         $with = [
             'user:id,first_name,last_name,email',
@@ -277,6 +356,10 @@ class SaleAPIController extends AppBaseController
 
     public function saleInfo(Sale $sale): JsonResponse
     {
+        \App\Services\Reporting\SalesReportQueryService::assertWarehouseStoreAccess(
+            auth()->user(),
+            (int) $sale->warehouse_id
+        );
         $with = [
             'user:id,first_name,last_name,email',
             'saleItems.product.variationProduct.variationType',

@@ -141,17 +141,6 @@ class CashDrawerShiftService
                 throw new ConflictHttpException('Selected POS register terminal already has an open shift.');
             }
 
-            $existingLegacy = POSRegister::withoutGlobalScope('tenant')
-                ->where('tenant_id', $tenantId)
-                ->where('user_id', $cashierId)
-                ->whereNull('closed_at')
-                ->lockForUpdate()
-                ->first();
-
-            if ($existingLegacy) {
-                throw new ConflictHttpException('Cashier already has an open legacy POS register entry.');
-            }
-
             $now = now();
             $settings = $this->settingsService->getResolvedConfig($tenantId);
 

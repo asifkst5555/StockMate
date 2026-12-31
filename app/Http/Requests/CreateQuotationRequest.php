@@ -20,10 +20,25 @@ class CreateQuotationRequest extends FormRequest
      */
     public function rules(): array
     {
-        return \App\Rules\TenantExists::scopeRules(
+        $rules = \App\Rules\TenantExists::scopeRules(
             Quotation::$rules,
             ['customer_id' => 'customers', 'warehouse_id' => 'warehouses'],
-            ['quotation_items.*.product_id' => 'products']
+            []
         );
+
+        $rules['tax_rate'] = 'nullable|numeric|min:0|max:100';
+        $rules['discount'] = 'nullable|numeric|min:0';
+        $rules['shipping'] = 'nullable|numeric|min:0';
+        $rules['quotation_items'] = 'required|array|min:1';
+        $rules['quotation_items.*.product_id'] = ['required', 'integer', new \App\Rules\TenantExists('products')];
+        $rules['quotation_items.*.quantity'] = 'required|numeric|gt:0';
+        $rules['quotation_items.*.product_price'] = 'nullable|numeric|min:0';
+        $rules['quotation_items.*.discount_value'] = 'nullable|numeric|min:0';
+        $rules['quotation_items.*.tax_value'] = 'nullable|numeric|min:0|max:100';
+        $rules['quotation_items.*.discount_type'] = 'nullable|integer|in:1,2';
+        $rules['quotation_items.*.tax_type'] = 'nullable|integer|in:1,2';
+        $rules['quotation_items.*.sale_unit'] = ['nullable', 'integer', new \App\Rules\TenantExists('units')];
+
+        return $rules;
     }
 }

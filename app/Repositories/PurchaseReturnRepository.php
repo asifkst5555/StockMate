@@ -2,18 +2,24 @@
 
 namespace App\Repositories;
 
+use App\Models\PaymentMethod;
 use App\Models\Product;
 use App\Models\Purchase;
 use App\Models\PurchaseItem;
 use App\Models\PurchaseReturn;
 use App\Models\PurchaseReturnItem;
+use App\Models\Supplier;
+use App\Models\Warehouse;
 use App\Services\StockMovementService;
 use Exception;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Validator;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 
@@ -86,10 +92,60 @@ class PurchaseReturnRepository extends BaseRepository
      *     order: array<string, float>
      * }
      */
+    private function parsePositivePaymentMethodId(mixed $rawPaymentType): int
+    {
+        if (is_int($rawPaymentType)) {
+            if ($rawPaymentType > 0) {
+                return $rawPaymentType;
+            }
+            throw new UnprocessableEntityHttpException('Selected payment method is invalid for this store.');
+        }
+
+        if (is_string($rawPaymentType) && preg_match('/^\d+$/', $rawPaymentType) === 1) {
+            $parsed = (int) $rawPaymentType;
+            if ($parsed > 0) {
+                return $parsed;
+            }
+        }
+
+        throw new UnprocessableEntityHttpException('Selected payment method is invalid for this store.');
+    }
+
+    private function resolveTenantScopedPaymentMethodId(mixed $rawPaymentType, string $tenantId): int
+    {
+        $paymentMethodId = $this->parsePositivePaymentMethodId($rawPaymentType);
+        $exists = PaymentMethod::withoutGlobalScope('tenant')
+            ->where('tenant_id', $tenantId)
+            ->whereKey($paymentMethodId)
+            ->exists();
+        if (! $exists) {
+            throw new UnprocessableEntityHttpException('Selected payment method is invalid for this store.');
+        }
+
+        return $paymentMethodId;
+    }
+
+    private function validateSubmittedReturnAmount(mixed $rawAmount, float $serverGrandTotal, string $fieldLabel): float
+    {
+        if (! is_numeric($rawAmount)) {
+            throw new UnprocessableEntityHttpException("Invalid {$fieldLabel}.");
+        }
+        $submitted = (float) $rawAmount;
+        if ($submitted < 0.0 || ! is_finite($submitted)) {
+            throw new UnprocessableEntityHttpException("{$fieldLabel} cannot be negative.");
+        }
+        if (round($submitted, 6) > round($serverGrandTotal, 6)) {
+            throw new UnprocessableEntityHttpException("{$fieldLabel} cannot exceed purchase return grand total.");
+        }
+
+        return $submitted;
+    }
+
     private function prepareAndValidatePurchaseReturn(
         array $input,
         ?PurchaseReturn $existingReturn,
-        StockMovementService $stockService
+        StockMovementService $stockService,
+        ?string $tenantId = null
     ): array {
         $items = $input['purchase_return_items'] ?? [];
         if (empty($items) || ! is_array($items)) {
@@ -101,7 +157,9 @@ class PurchaseReturnRepository extends BaseRepository
         $purchaseId = ! empty($input['purchase_id']) ? (int) $input['purchase_id'] : null;
 
         // Deterministic S1 lock on all active matching RECEIVED supplier+warehouse purchases (plus explicit purchase_id if given)
-        $lockQuery = Purchase::where('supplier_id', $supplierId)
+        $lockQuery = Purchase::withoutGlobalScope('tenant')
+            ->when($tenantId !== null && $tenantId !== '', static fn ($q) => $q->where('tenant_id', $tenantId))
+            ->where('supplier_id', $supplierId)
             ->where('warehouse_id', $warehouseId)
             ->where('status', Purchase::RECEIVED);
         if (Schema::hasColumn('purchases', 'lifecycle_state')) {
@@ -117,7 +175,13 @@ class PurchaseReturnRepository extends BaseRepository
         sort($lockIds);
 
         $lockedPurchases = ! empty($lockIds)
-            ? Purchase::whereIn('id', $lockIds)->orderBy('id')->lockForUpdate()->get()->keyBy('id')
+            ? Purchase::withoutGlobalScope('tenant')
+                ->when($tenantId !== null && $tenantId !== '', static fn ($q) => $q->where('tenant_id', $tenantId))
+                ->whereIn('id', $lockIds)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get()
+                ->keyBy('id')
             : collect();
 
         $linkedPurchase = null;
@@ -155,7 +219,9 @@ class PurchaseReturnRepository extends BaseRepository
         $eligiblePurchaseIds = $eligiblePurchases->keys()->all();
 
         // Lock all active PurchaseReturn rows for this supplier+warehouse (voided/reversed returns release quota)
-        $poolReturnsQuery = PurchaseReturn::where('supplier_id', $supplierId)
+        $poolReturnsQuery = PurchaseReturn::withoutGlobalScope('tenant')
+            ->when($tenantId !== null && $tenantId !== '', static fn ($q) => $q->where('tenant_id', $tenantId))
+            ->where('supplier_id', $supplierId)
             ->where('warehouse_id', $warehouseId);
         if (Schema::hasColumn('purchases_return', 'lifecycle_state')) {
             $poolReturnsQuery->where(static function ($q): void {
@@ -326,7 +392,10 @@ class PurchaseReturnRepository extends BaseRepository
             }
 
             // Tenant-scoped Product verification (S4)
-            $product = Product::whereKey($productId)->first();
+            $product = Product::withoutGlobalScope('tenant')
+                ->when($tenantId !== null && $tenantId !== '', static fn ($q) => $q->where('tenant_id', $tenantId))
+                ->whereKey($productId)
+                ->first();
             if (! $product) {
                 throw new UnprocessableEntityHttpException('Selected product does not belong to the active store.');
             }
@@ -601,6 +670,35 @@ class PurchaseReturnRepository extends BaseRepository
             /** @var StockMovementService $stockService */
             $stockService = app(StockMovementService::class);
 
+            $activeTenantId = (string) (getActiveStore()?->tenant_id ?? Auth::user()?->tenant_id ?? '');
+            $warehouseQuery = Warehouse::withoutGlobalScopes()
+                ->whereKey((int) ($input['warehouse_id'] ?? 0));
+            if ($activeTenantId !== '') {
+                $warehouseQuery->where('tenant_id', $activeTenantId);
+            }
+            $warehouse = $warehouseQuery->first();
+            if (! $warehouse) {
+                throw new UnprocessableEntityHttpException('Selected warehouse is invalid for this store.');
+            }
+            if ($warehouse->status !== null && ! (bool) $warehouse->status) {
+                throw new UnprocessableEntityHttpException('The selected warehouse is archived/inactive.');
+            }
+            $tenantId = $activeTenantId !== '' ? $activeTenantId : (string) ($warehouse->tenant_id ?? '');
+            if ($tenantId === '') {
+                throw new UnprocessableEntityHttpException('Active store tenant context is required to create a purchase return.');
+            }
+
+            $supplier = Supplier::withoutGlobalScopes()
+                ->where('tenant_id', $tenantId)
+                ->whereKey((int) ($input['supplier_id'] ?? 0))
+                ->first();
+            if (! $supplier) {
+                throw new UnprocessableEntityHttpException('Selected supplier is invalid for this store.');
+            }
+            if ($supplier->is_active !== null && ! (bool) $supplier->is_active) {
+                throw new UnprocessableEntityHttpException('Cannot create purchase return for an archived supplier.');
+            }
+
             $input['notes'] = $input['notes'] ?? ($input['note'] ?? null);
             $status = (int) ($input['status'] ?? PurchaseReturn::COMPLETED);
             if (! in_array($status, [PurchaseReturn::COMPLETED, PurchaseReturn::PENDING], true)) {
@@ -608,8 +706,9 @@ class PurchaseReturnRepository extends BaseRepository
             }
             $input['status'] = $status;
 
-            $prepared = $this->prepareAndValidatePurchaseReturn($input, null, $stockService);
+            $prepared = $this->prepareAndValidatePurchaseReturn($input, null, $stockService, $tenantId);
             $linkedPurchase = $prepared['linked_purchase'];
+            $grandTotal = (float) $prepared['order']['grand_total'];
 
             $purchaseReturnInputArray = Arr::only($input, [
                 'supplier_id',
@@ -629,15 +728,41 @@ class PurchaseReturnRepository extends BaseRepository
             $purchaseReturnInputArray['tax_amount'] = $prepared['order']['tax_amount'];
             $purchaseReturnInputArray['discount'] = $prepared['order']['discount'];
             $purchaseReturnInputArray['shipping'] = $prepared['order']['shipping'];
-            $purchaseReturnInputArray['grand_total'] = $prepared['order']['grand_total'];
+            $purchaseReturnInputArray['grand_total'] = $grandTotal;
 
-            if ((int) ($input['payment_status'] ?? PurchaseReturn::UNPAID) === PurchaseReturn::PAID) {
-                $purchaseReturnInputArray['received_amount'] = $prepared['order']['grand_total'];
-                $purchaseReturnInputArray['paid_amount'] = $prepared['order']['grand_total'];
+            $hasSubmittedPaymentType = array_key_exists('payment_type', $input)
+                && $input['payment_type'] !== null
+                && $input['payment_type'] !== '';
+            if ($hasSubmittedPaymentType) {
+                $purchaseReturnInputArray['payment_type'] = $this->resolveTenantScopedPaymentMethodId($input['payment_type'], $tenantId);
             } else {
-                $purchaseReturnInputArray['received_amount'] = isset($input['received_amount']) && is_numeric($input['received_amount'])
-                    ? (float) $input['received_amount']
-                    : 0.0;
+                $purchaseReturnInputArray['payment_type'] = null;
+            }
+
+            $hasSubmittedPaid = array_key_exists('paid_amount', $input)
+                && $input['paid_amount'] !== null
+                && $input['paid_amount'] !== '';
+            $submittedPaid = $hasSubmittedPaid
+                ? $this->validateSubmittedReturnAmount($input['paid_amount'], $grandTotal, 'Paid amount')
+                : null;
+
+            $hasSubmittedReceived = array_key_exists('received_amount', $input)
+                && $input['received_amount'] !== null
+                && $input['received_amount'] !== '';
+            $submittedReceived = $hasSubmittedReceived
+                ? $this->validateSubmittedReturnAmount($input['received_amount'], $grandTotal, 'Received amount')
+                : null;
+
+            $paymentStatus = (int) ($input['payment_status'] ?? PurchaseReturn::UNPAID);
+            if ($paymentStatus === PurchaseReturn::PAID) {
+                $purchaseReturnInputArray['received_amount'] = $grandTotal;
+                $purchaseReturnInputArray['paid_amount'] = $grandTotal;
+            } else {
+                if (($submittedPaid !== null && $submittedPaid > 0.0001) || ($submittedReceived !== null && $submittedReceived > 0.0001)) {
+                    throw new UnprocessableEntityHttpException('Unpaid purchase return cannot have a non-zero payment amount.');
+                }
+                $purchaseReturnInputArray['received_amount'] = 0.0;
+                $purchaseReturnInputArray['paid_amount'] = 0.0;
             }
 
             if ($linkedPurchase) {
@@ -724,31 +849,50 @@ class PurchaseReturnRepository extends BaseRepository
             $purchaseReturn->purchaseReturnItems()->save($purchaseReturnItem);
         }
 
-        $subTotalAmount = $purchaseReturn->purchaseReturnItems()->sum('sub_total');
-        if ($input['discount'] <= $subTotalAmount) {
-            $input['grand_total'] = $subTotalAmount - $input['discount'];
+        $subTotalAmount = (float) $purchaseReturn->purchaseReturnItems()->sum('sub_total');
+        $discount = (float) ($input['discount'] ?? 0);
+        $taxRate = (float) ($input['tax_rate'] ?? 0);
+        $shipping = (float) ($input['shipping'] ?? 0);
+
+        if ($discount >= 0 && $discount <= $subTotalAmount) {
+            $input['grand_total'] = $subTotalAmount - $discount;
         } else {
             throw new UnprocessableEntityHttpException('Discount amount should not be greater than total.');
         }
-        if ($input['tax_rate'] <= 100 && $input['tax_rate'] >= 0) {
-            $input['tax_amount'] = $input['grand_total'] * $input['tax_rate'] / 100;
+        if ($taxRate <= 100 && $taxRate >= 0) {
+            $input['tax_amount'] = $input['grand_total'] * $taxRate / 100;
         } else {
             throw new UnprocessableEntityHttpException('Please enter tax value between 0 to 100.');
         }
         $input['grand_total'] = $input['grand_total'] + $input['tax_amount'];
-        if ($input['shipping'] <= $input['grand_total'] && $input['shipping'] >= 0) {
-            $input['grand_total'] += $input['shipping'];
+        if ($shipping <= $input['grand_total'] && $shipping >= 0) {
+            $input['grand_total'] += $shipping;
         } else {
             throw new UnprocessableEntityHttpException(__('messages.error.shipping_amount_not_be_greater'));
         }
 
-        if ($input['payment_status'] == PurchaseReturn::PAID) {
+        $input['discount'] = $discount;
+        $input['tax_rate'] = $taxRate;
+        $input['shipping'] = $shipping;
+
+        if ((int) ($input['payment_status'] ?? PurchaseReturn::UNPAID) === PurchaseReturn::PAID) {
             $input['received_amount'] = $input['grand_total'];
             $input['paid_amount'] = $input['grand_total'];
         }
 
         $input['reference_code'] = getSettingValue('purchase_return_code').'_111'.$purchaseReturn->id;
-        $purchaseReturn->update($input);
+        $purchaseReturn->update(Arr::only($input, [
+            'tax_rate',
+            'tax_amount',
+            'discount',
+            'shipping',
+            'grand_total',
+            'received_amount',
+            'paid_amount',
+            'payment_type',
+            'payment_status',
+            'reference_code',
+        ]));
 
         return $purchaseReturn;
     }
@@ -858,6 +1002,17 @@ class PurchaseReturnRepository extends BaseRepository
 
             $purchaseReturn = PurchaseReturn::with('purchaseReturnItems')->whereKey($id)->lockForUpdate()->firstOrFail();
 
+            $actor = Auth::user();
+            $activeTenantId = (string) (getActiveStore()?->tenant_id ?? $actor?->tenant_id ?? '');
+            $returnTenantId = (string) ($purchaseReturn->tenant_id ?? '');
+            if ($returnTenantId === '' || ($activeTenantId !== '' && $returnTenantId !== $activeTenantId)) {
+                throw new ModelNotFoundException();
+            }
+
+            if (in_array((string) ($purchaseReturn->lifecycle_state ?? 'posted'), ['voided', 'reversed'], true)) {
+                throw new UnprocessableEntityHttpException('Cannot edit a voided or reversed purchase return.');
+            }
+
             if (! is_null($input['purchase_id'] ?? null) && (int) $input['purchase_id'] !== (int) $purchaseReturn->purchase_id) {
                 throw new UnprocessableEntityHttpException('Cannot reassign purchase_id on an existing purchase return.');
             }
@@ -866,6 +1021,21 @@ class PurchaseReturnRepository extends BaseRepository
             }
             if (isset($input['warehouse_id']) && (int) $input['warehouse_id'] !== (int) $purchaseReturn->warehouse_id) {
                 throw new UnprocessableEntityHttpException('Purchase return warehouse must match the original purchase.');
+            }
+
+            $warehouse = Warehouse::withoutGlobalScopes()
+                ->where('tenant_id', $returnTenantId)
+                ->whereKey((int) $purchaseReturn->warehouse_id)
+                ->first();
+            if (! $warehouse) {
+                throw new UnprocessableEntityHttpException('Selected warehouse is invalid for this store.');
+            }
+            $supplier = Supplier::withoutGlobalScopes()
+                ->where('tenant_id', $returnTenantId)
+                ->whereKey((int) $purchaseReturn->supplier_id)
+                ->first();
+            if (! $supplier) {
+                throw new UnprocessableEntityHttpException('Selected supplier is invalid for this store.');
             }
 
             if ($purchaseReturn->purchase_id) {
@@ -887,7 +1057,7 @@ class PurchaseReturnRepository extends BaseRepository
 
             /** @var StockMovementService $stockService */
             $stockService = app(StockMovementService::class);
-            $prepared = $this->prepareAndValidatePurchaseReturn($input, $purchaseReturn, $stockService);
+            $prepared = $this->prepareAndValidatePurchaseReturn($input, $purchaseReturn, $stockService, $returnTenantId);
 
             // Deterministically lock ALL affected stock rows BEFORE any mutation
             $allPairs = $prepared['pairs'];
@@ -1133,10 +1303,16 @@ class PurchaseReturnRepository extends BaseRepository
      */
     private function applyServerComputedPurchaseReturnUpdate(PurchaseReturn $purchaseReturn, array $input, array $orderTotals): PurchaseReturn
     {
+        $actor = Auth::user();
+        $activeTenantId = (string) (getActiveStore()?->tenant_id ?? $actor?->tenant_id ?? '');
+        $returnTenantId = (string) ($purchaseReturn->tenant_id ?? '');
+        if ($returnTenantId === '' || ($activeTenantId !== '' && $returnTenantId !== $activeTenantId)) {
+            throw new ModelNotFoundException();
+        }
+        $tenantId = $returnTenantId;
+
         $purchaseReturnInputArray = Arr::only($input, [
             'date',
-            'paid_amount',
-            'payment_type',
             'notes',
             'status',
             'payment_status',
@@ -1147,18 +1323,44 @@ class PurchaseReturnRepository extends BaseRepository
         $purchaseReturnInputArray['shipping'] = $orderTotals['shipping'];
         $purchaseReturnInputArray['grand_total'] = $orderTotals['grand_total'];
 
-        $effectivePaymentStatus = (int) ($input['payment_status'] ?? $purchaseReturn->payment_status);
-        if ($effectivePaymentStatus === PurchaseReturn::PAID) {
-            $purchaseReturnInputArray['received_amount'] = $orderTotals['grand_total'];
-            $purchaseReturnInputArray['paid_amount'] = $orderTotals['grand_total'];
-        } elseif (array_key_exists('received_amount', $input) && $input['received_amount'] !== null && $input['received_amount'] !== '') {
-            $purchaseReturnInputArray['received_amount'] = (float) $input['received_amount'];
-        } else {
-            $purchaseReturnInputArray['received_amount'] = $purchaseReturn->received_amount;
+        $hasSubmittedPaymentType = array_key_exists('payment_type', $input)
+            && $input['payment_type'] !== null
+            && $input['payment_type'] !== '';
+        if ($hasSubmittedPaymentType) {
+            $purchaseReturnInputArray['payment_type'] = $this->resolveTenantScopedPaymentMethodId($input['payment_type'], $tenantId);
         }
 
-        if (! array_key_exists('paid_amount', $input) || $input['paid_amount'] === null || $input['paid_amount'] === '') {
-            unset($purchaseReturnInputArray['paid_amount']);
+        $grandTotal = (float) $orderTotals['grand_total'];
+        $hasSubmittedPaid = array_key_exists('paid_amount', $input)
+            && $input['paid_amount'] !== null
+            && $input['paid_amount'] !== '';
+        $submittedPaid = $hasSubmittedPaid
+            ? $this->validateSubmittedReturnAmount($input['paid_amount'], $grandTotal, 'Paid amount')
+            : null;
+
+        $hasSubmittedReceived = array_key_exists('received_amount', $input)
+            && $input['received_amount'] !== null
+            && $input['received_amount'] !== '';
+        $submittedReceived = $hasSubmittedReceived
+            ? $this->validateSubmittedReturnAmount($input['received_amount'], $grandTotal, 'Received amount')
+            : null;
+
+        $effectivePaymentStatus = (int) ($input['payment_status'] ?? $purchaseReturn->payment_status);
+        if ($effectivePaymentStatus === PurchaseReturn::PAID) {
+            $purchaseReturnInputArray['received_amount'] = $grandTotal;
+            $purchaseReturnInputArray['paid_amount'] = $grandTotal;
+        } else {
+            if (($submittedPaid !== null && $submittedPaid > 0.0001) || ($submittedReceived !== null && $submittedReceived > 0.0001)) {
+                throw new UnprocessableEntityHttpException('Unpaid purchase return cannot have a non-zero payment amount.');
+            }
+            if ($hasSubmittedReceived) {
+                $purchaseReturnInputArray['received_amount'] = $submittedReceived;
+            } else {
+                $purchaseReturnInputArray['received_amount'] = $purchaseReturn->received_amount;
+            }
+            if ($hasSubmittedPaid) {
+                $purchaseReturnInputArray['paid_amount'] = $submittedPaid;
+            }
         }
 
         $purchaseReturn->update($purchaseReturnInputArray);
@@ -1171,34 +1373,84 @@ class PurchaseReturnRepository extends BaseRepository
      */
     public function updatePurchaseReturnCalculation($input, $id)
     {
-        $purchaseReturn = PurchaseReturn::findOrFail($id);
-        $subTotalAmount = (float) $purchaseReturn->purchaseReturnItems()->sum('sub_total');
-        $discount = (float) ($input['discount'] ?? 0);
-        $taxRate = (float) ($input['tax_rate'] ?? 0);
-        $shipping = (float) ($input['shipping'] ?? 0);
+        try {
+            DB::beginTransaction();
 
-        if ($discount > $subTotalAmount || $discount < 0) {
-            throw new UnprocessableEntityHttpException('Discount amount should not be greater than total.');
-        }
-        $grandTotal = $subTotalAmount - $discount;
-        if ($taxRate > 100 || $taxRate < 0) {
-            throw new UnprocessableEntityHttpException('Please enter tax value between 0 to 100.');
-        }
-        $taxAmount = $grandTotal * $taxRate / 100;
-        $grandTotal += $taxAmount;
+            // S1 lock order: Supplier -> eligible Purchases -> PurchaseReturn
+            $meta = PurchaseReturn::withoutGlobalScope('tenant')
+                ->whereKey($id)
+                ->first(['id', 'tenant_id', 'purchase_id', 'supplier_id', 'warehouse_id']);
+            if ($meta) {
+                if ($meta->supplier_id) {
+                    Supplier::withoutGlobalScopes()->whereKey($meta->supplier_id)->lockForUpdate()->first();
+                }
+                $preLockIds = Purchase::withoutGlobalScope('tenant')
+                    ->where('supplier_id', $meta->supplier_id)
+                    ->where('warehouse_id', $meta->warehouse_id)
+                    ->where('status', Purchase::RECEIVED)
+                    ->pluck('id')
+                    ->all();
+                if ($meta->purchase_id) {
+                    $preLockIds[] = (int) $meta->purchase_id;
+                }
+                $preLockIds = array_values(array_unique(array_map('intval', $preLockIds)));
+                sort($preLockIds);
+                if (! empty($preLockIds)) {
+                    Purchase::withoutGlobalScope('tenant')->whereIn('id', $preLockIds)->orderBy('id')->lockForUpdate()->get();
+                }
+            }
 
-        if ($shipping > $grandTotal || $shipping < 0) {
-            throw new UnprocessableEntityHttpException(__('messages.error.shipping_amount_not_be_greater'));
-        }
-        $grandTotal += $shipping;
+            $purchaseReturn = PurchaseReturn::withoutGlobalScope('tenant')->whereKey($id)->lockForUpdate()->firstOrFail();
 
-        return $this->applyServerComputedPurchaseReturnUpdate($purchaseReturn, $input, [
-            'discount' => $discount,
-            'tax_rate' => $taxRate,
-            'tax_amount' => $taxAmount,
-            'shipping' => $shipping,
-            'grand_total' => $grandTotal,
-        ]);
+            $actor = Auth::user();
+            $activeTenantId = (string) (getActiveStore()?->tenant_id ?? $actor?->tenant_id ?? '');
+            $returnTenantId = (string) ($purchaseReturn->tenant_id ?? '');
+            if ($returnTenantId === '' || ($activeTenantId !== '' && $returnTenantId !== $activeTenantId)) {
+                throw new ModelNotFoundException();
+            }
+
+            if (in_array((string) ($purchaseReturn->lifecycle_state ?? 'posted'), ['voided', 'reversed'], true)) {
+                throw new UnprocessableEntityHttpException('Cannot edit a voided or reversed purchase return.');
+            }
+
+            $subTotalAmount = (float) $purchaseReturn->purchaseReturnItems()->sum('sub_total');
+            $discount = (float) ($input['discount'] ?? 0);
+            $taxRate = (float) ($input['tax_rate'] ?? 0);
+            $shipping = (float) ($input['shipping'] ?? 0);
+
+            if ($discount > $subTotalAmount || $discount < 0) {
+                throw new UnprocessableEntityHttpException('Discount amount should not be greater than total.');
+            }
+            $grandTotal = $subTotalAmount - $discount;
+            if ($taxRate > 100 || $taxRate < 0) {
+                throw new UnprocessableEntityHttpException('Please enter tax value between 0 to 100.');
+            }
+            $taxAmount = $grandTotal * $taxRate / 100;
+            $grandTotal += $taxAmount;
+
+            if ($shipping > $grandTotal || $shipping < 0) {
+                throw new UnprocessableEntityHttpException(__('messages.error.shipping_amount_not_be_greater'));
+            }
+            $grandTotal += $shipping;
+
+            $updated = $this->applyServerComputedPurchaseReturnUpdate($purchaseReturn, $input, [
+                'discount' => $discount,
+                'tax_rate' => $taxRate,
+                'tax_amount' => $taxAmount,
+                'shipping' => $shipping,
+                'grand_total' => $grandTotal,
+            ]);
+
+            DB::commit();
+
+            return $updated;
+        } catch (ModelNotFoundException|HttpExceptionInterface $e) {
+            DB::rollBack();
+            throw $e;
+        } catch (Exception $e) {
+            DB::rollBack();
+            throw new UnprocessableEntityHttpException($e->getMessage());
+        }
     }
 
     /**

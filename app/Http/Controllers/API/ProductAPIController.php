@@ -208,25 +208,59 @@ class ProductAPIController extends AppBaseController
             );
         }
 
-        $input = $request->except(['tenant_id', 'id']);
-        if (auth()->user()?->tenant_id) {
-            $input['tenant_id'] = auth()->user()->tenant_id;
+        $input = $request->only([
+            'name',
+            'code',
+            'product_code',
+            'product_category_id',
+            'main_product_id',
+            'brand_id',
+            'product_cost',
+            'product_price',
+            'showroom_price',
+            'wholesale_price',
+            'product_unit',
+            'sale_unit',
+            'purchase_unit',
+            'pack_size',
+            'pack_size_unit',
+            'stock_alert',
+            'quantity_limit',
+            'order_tax',
+            'tax_type',
+            'notes',
+            'barcode_symbol',
+            'expiry_date',
+            'variation_id',
+            'variation_type',
+            'purchase_quantity',
+            'purchase_warehouse_id',
+            'purchase_supplier_id',
+            'purchase_status',
+            'purchase_date',
+        ]);
+        $tenantId = getActiveStore()?->tenant_id ?? auth()->user()?->tenant_id;
+        if ($tenantId) {
+            $input['tenant_id'] = $tenantId;
         }
         $input = app(\App\Services\Unit\HishnaPiecesUnitService::class)
-            ->enforcePiecesOnProductInput($input, auth()->user()?->tenant_id);
+            ->enforcePiecesOnProductInput($input, $tenantId);
 
-        if ($input['main_product_id']) {
+        if (! empty($input['main_product_id'])) {
             $mainProduct = MainProduct::find($input['main_product_id']);
+            if (! $mainProduct) {
+                return $this->sendError('Main product not found.', 404);
+            }
             if ($mainProduct->product_type == MainProduct::SINGLE_PRODUCT) {
                 return $this->sendError('You can add variations for single type product');
             }
         }
 
-        if ($input['barcode_symbol'] == Product::EAN8 && strlen($input['code']) != 7) {
+        if (($input['barcode_symbol'] ?? null) == Product::EAN8 && strlen((string) ($input['code'] ?? '')) != 7) {
             return $this->sendError('Please enter 7 digit code');
         }
 
-        if ($input['barcode_symbol'] == Product::UPC && strlen($input['code']) != 11) {
+        if (($input['barcode_symbol'] ?? null) == Product::UPC && strlen((string) ($input['code'] ?? '')) != 11) {
             return $this->sendError(' Please enter 11 digit code');
         }
 
@@ -234,9 +268,9 @@ class ProductAPIController extends AppBaseController
 
         VariationProduct::create([
             'product_id' => $product->id,
-            'variation_id' => $input['variation_id'],
-            'variation_type_id' => $input['variation_type'],
-            'main_product_id' => $input['main_product_id'],
+            'variation_id' => $input['variation_id'] ?? null,
+            'variation_type_id' => $input['variation_type'] ?? null,
+            'main_product_id' => $input['main_product_id'] ?? null,
         ]);
 
         return new ProductResource($product);
@@ -249,12 +283,52 @@ class ProductAPIController extends AppBaseController
         return new ProductResource($product);
     }
 
-    public function update(UpdateProductRequest $request, $id): ProductResource
+    public function update(UpdateProductRequest $request, $id): ProductResource|JsonResponse
     {
-        $input = $request->except(['tenant_id', 'id']);
-        $existingProduct = Product::find($id);
+        $existingProduct = Product::findOrFail($id);
+
+        $storeId = null;
+        if ($request->filled('store_id')) {
+            $requestedStoreId = (int) $request->input('store_id');
+            $store = \App\Models\Store::whereKey($requestedStoreId)->first();
+            $actor = auth()->user();
+            if (
+                ! $store
+                || (! $actor?->hasRole(\App\Models\Role::SUPER_ADMIN)
+                    && (! \App\Services\DynamicForm\DynamicFormValidationService::userCanAccessStore($actor, $requestedStoreId)
+                        || ($existingProduct->tenant_id && (string) $store->tenant_id !== (string) $existingProduct->tenant_id)))
+            ) {
+                return $this->sendError('Unauthorized access to this store.', 403);
+            }
+            $storeId = $requestedStoreId;
+        }
+
+        $input = $request->only([
+            'name',
+            'code',
+            'product_code',
+            'product_category_id',
+            'main_product_id',
+            'brand_id',
+            'product_cost',
+            'product_price',
+            'showroom_price',
+            'wholesale_price',
+            'product_unit',
+            'sale_unit',
+            'purchase_unit',
+            'pack_size',
+            'pack_size_unit',
+            'stock_alert',
+            'quantity_limit',
+            'order_tax',
+            'tax_type',
+            'notes',
+            'barcode_symbol',
+            'expiry_date',
+        ]);
         $input = app(\App\Services\Unit\HishnaPiecesUnitService::class)
-            ->enforcePiecesOnProductInput($input, $existingProduct?->tenant_id ?? auth()->user()?->tenant_id);
+            ->enforcePiecesOnProductInput($input, $existingProduct->tenant_id ?? auth()->user()?->tenant_id);
 
         // Preserve hidden field values when editing existing product
         /** @var \App\Services\DynamicForm\DynamicFormConfigurationService $configService */
@@ -262,8 +336,8 @@ class ProductAPIController extends AppBaseController
         $input = $configService->preserveHiddenFields(
             'product',
             $input,
-            Product::find($id),
-            $request->filled('store_id') ? (int) $request->input('store_id') : null
+            $existingProduct,
+            $storeId
         );
 
         $product = $this->productRepository->updateProduct($input, $id);
@@ -545,7 +619,7 @@ class ProductAPIController extends AppBaseController
     {
         $user = auth()->user();
         $product = Product::with('variationProduct', 'mainProduct')->whereKey($id)->firstOrFail();
-        $tenantId = $user?->tenant_id;
+        $tenantId = $product->tenant_id ?? $user?->tenant_id;
         $canEditCost = Product::canViewProductCost($user);
 
         if (! $canEditCost && $request->has('product_cost')) {

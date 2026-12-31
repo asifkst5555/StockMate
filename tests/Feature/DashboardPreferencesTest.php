@@ -1005,6 +1005,118 @@ class DashboardPreferencesTest extends TestCase
             $this->assertCount(7, $weekChart->json('data.dates'));
             $this->assertSame('2026-12-23', $weekChart->json('data.dates.6'));
             $this->assertEquals(300.0, (float) $weekChart->json('data.sales.6'));
+
+            DB::table('purchases')->insert([
+                [
+                    'tenant_id' => $this->tenantA,
+                    'date' => '2026-12-23',
+                    'warehouse_id' => $this->whA1Main->id,
+                    'grand_total' => 600,
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ],
+                [
+                    'tenant_id' => $this->tenantA,
+                    'date' => '2026-12-23',
+                    'warehouse_id' => $this->whA1Branch->id,
+                    'grand_total' => 400,
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ],
+            ]);
+            DB::table('purchases_return')->insert([
+                [
+                    'tenant_id' => $this->tenantA,
+                    'date' => '2026-12-23',
+                    'warehouse_id' => $this->whA1Main->id,
+                    'grand_total' => 50,
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ],
+                [
+                    'tenant_id' => $this->tenantA,
+                    'date' => '2026-12-23',
+                    'warehouse_id' => $this->whA1Branch->id,
+                    'grand_total' => 25,
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ],
+            ]);
+            DB::table('sales_return')->insert([
+                [
+                    'tenant_id' => $this->tenantA,
+                    'date' => '2026-12-23',
+                    'sale_id' => $saleTodayMainId,
+                    'customer_id' => $this->customerA->id,
+                    'warehouse_id' => $this->whA1Main->id,
+                    'grand_total' => 20,
+                    'status' => 1,
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ],
+                [
+                    'tenant_id' => $this->tenantA,
+                    'date' => '2026-12-23',
+                    'sale_id' => $saleTodayBranchId,
+                    'customer_id' => $this->customerA->id,
+                    'warehouse_id' => $this->whA1Branch->id,
+                    'grand_total' => 10,
+                    'status' => 1,
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ],
+            ]);
+            DB::table('expenses')->insert([
+                [
+                    'tenant_id' => $this->tenantA,
+                    'date' => '2026-12-23',
+                    'warehouse_id' => $this->whA1Main->id,
+                    'amount' => 10,
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ],
+                [
+                    'tenant_id' => $this->tenantA,
+                    'date' => '2026-12-23',
+                    'warehouse_id' => $this->whA1Branch->id,
+                    'amount' => 5,
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ],
+            ]);
+            \App\Services\ProfitCalculationService::invalidateCacheForTenant($this->tenantA);
+
+            // "All" is resolved server-side to both warehouses in the authorized store.
+            $dateFilter = 'start_date=2026-12-23&end_date=2026-12-23';
+            $allFilter = $dateFilter . '&warehouse_id=all';
+            $allKpi = $this->getJson("/api/all-sales-purchases-count?{$allFilter}")->assertOk();
+            $this->assertEquals(800.0, (float) $allKpi->json('data.all_sales_count'));
+            $this->assertEquals(925.0, (float) $allKpi->json('data.all_purchases_count'));
+            $this->assertEquals(30.0, (float) $allKpi->json('data.all_sale_return_count'));
+            $this->assertEquals(15.0, (float) $allKpi->json('data.all_expense_count'));
+            $todayKpi = $this->getJson("/api/today-sales-purchases-count?{$allFilter}")->assertOk();
+            $this->assertEquals(800.0, (float) $todayKpi->json('data.today_sales'));
+
+            $allProfitability = $this->getJson("/api/dashboard-profitability-chart?{$allFilter}&group_by=daily")->assertOk();
+            $this->assertEquals(800.0, (float) $allProfitability->json('data.totals.sales'));
+
+            $allRecent = $this->getJson("/api/recent-sales?{$allFilter}")->assertOk();
+            $allRecentRefs = collect($allRecent->json('data'))->pluck('attributes.reference_code')->all();
+            $this->assertEqualsCanonicalizing(['SL-TODAY-MAIN', 'SL-TODAY-BRANCH'], $allRecentRefs);
+
+            $allTopSelling = $this->getJson("/api/top-selling-products?{$allFilter}")->assertOk();
+            $this->assertEquals(8.0, (float) $allTopSelling->json('data.0.total_quantity'));
+
+            $allAlerts = $this->getJson('/api/stock-alerts?warehouse_id=all')->assertOk();
+            $this->assertCount(2, $allAlerts->json('data'));
+
+            $allWeekChart = $this->getJson("/api/week-selling-purchases?{$allFilter}")->assertOk();
+            $this->assertEquals(800.0, (float) $allWeekChart->json('data.sales.6'));
+
+            $unauthorizedWarehouse = $this->getJson(
+                "/api/all-sales-purchases-count?{$dateFilter}&warehouse_id={$this->whA2Main->id}"
+            );
+            $unauthorizedWarehouse->assertForbidden();
         } finally {
             Carbon::setTestNow();
         }

@@ -9,6 +9,7 @@ use App\Models\State;
 use App\Repositories\SadminSettingRepository;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Artisan;
 
 /**
@@ -61,7 +62,28 @@ class SadminSettingAPIController extends AppBaseController
 
     public function update(Request $request): JsonResponse
     {
-        $input = $request->all();
+        $input = $request->only([
+            'app_logo',
+            'app_favicon',
+            'app_name',
+            'app_email',
+            'company_name',
+            'phone',
+            'footer',
+            'country',
+            'state',
+            'city',
+            'postcode',
+            'address',
+            'show_version_on_footer',
+            'show_app_name_in_sidebar',
+            'admin_default_currency_symbol',
+            'admin_default_currency',
+            'send_registration_mail',
+            'show_landing_page',
+            'default_country_code',
+            'email_verification',
+        ]);
         $settings = $this->sadminSettingRepository->updateSettings($input);
 
         return $this->sendResponse(
@@ -193,16 +215,24 @@ class SadminSettingAPIController extends AppBaseController
 
     public function updateMailSettings(Request $request): JsonResponse
     {
-        $request->validate([
-            'mail_mailer' => 'required',
-            'mail_host' => 'required',
+        $validated = $request->validate([
+            'mail_mailer' => 'required|string',
+            'mail_host' => 'required|string',
             'mail_port' => 'required',
-            'mail_username' => 'required',
-            'mail_password' => 'required',
-            'mail_from_address' => 'required',
-            'mail_encryption' => 'required',
+            'mail_username' => 'required|string',
+            'mail_password' => 'required|string',
+            'mail_from_address' => 'required|string',
+            'mail_encryption' => 'required|string',
         ]);
-        $this->sadminSettingRepository->updateMailEnvSetting($request->all());
+        $this->sadminSettingRepository->updateMailEnvSetting(Arr::only($validated, [
+            'mail_mailer',
+            'mail_host',
+            'mail_port',
+            'mail_username',
+            'mail_password',
+            'mail_from_address',
+            'mail_encryption',
+        ]));
 
         Artisan::call('optimize:clear');
         Artisan::call('config:cache');

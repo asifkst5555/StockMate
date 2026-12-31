@@ -68,7 +68,7 @@ class MailTemplateAPIController extends AppBaseController
 
     public function update(MailTemplateUpdateRequest $request, $id): MailResource
     {
-        $input = $request->all();
+        $input = $request->only(['content']);
 
         $mailTemplate = $this->mailRepository->updateMailTemplate($input, $id);
 

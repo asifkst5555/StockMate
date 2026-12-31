@@ -83,8 +83,10 @@ class SaleRepository extends BaseRepository
             DB::beginTransaction();
 
             $input['date'] = $input['date'] ?? date('Y/m/d');
-            $input['is_sale_created'] = $input['is_sale_created'] ?? false;
-            $QuotationId = $input['quotation_id'] ?? false;
+            $QuotationId = $input['quotation_id'] ?? null;
+            if (empty($input['sale_items']) || ! is_array($input['sale_items'])) {
+                throw new UnprocessableEntityHttpException('At least one sale item is required.');
+            }
             $saleInputArray = Arr::only($input, [
                 'customer_id',
                 'tax_rate',
@@ -109,36 +111,64 @@ class SaleRepository extends BaseRepository
                 || ! empty($input['hold_ref_no'])
                 || array_key_exists('payment_details', $input);
 
-            $warehouse = \App\Models\Warehouse::whereKey((int) $saleInputArray['warehouse_id'])
-                ->lockForUpdate()
-                ->first();
+            $saleTenantId = (string) (getActiveStore()?->tenant_id ?? Auth::user()?->tenant_id ?? '');
+            $warehouseQuery = \App\Models\Warehouse::withoutGlobalScopes()
+                ->whereKey((int) ($saleInputArray['warehouse_id'] ?? 0));
+            if ($saleTenantId !== '') {
+                $warehouseQuery->where('tenant_id', $saleTenantId);
+            }
+            $warehouse = $warehouseQuery->lockForUpdate()->first();
+            if (! $warehouse) {
+                throw new UnprocessableEntityHttpException('Selected warehouse is invalid for this store.');
+            }
+            \App\Services\Reporting\SalesReportQueryService::assertWarehouseStoreAccess(
+                Auth::user(),
+                (int) $warehouse->id
+            );
+            if ($saleTenantId === '') {
+                $saleTenantId = (string) ($warehouse->tenant_id ?? '');
+            }
+            if ($saleTenantId === '') {
+                throw new UnprocessableEntityHttpException('Active store tenant context is required to create a sale.');
+            }
 
-            if ($warehouse && $warehouse->status !== null && ! (bool) $warehouse->status) {
+            if ($warehouse->status !== null && ! (bool) $warehouse->status) {
                 throw new UnprocessableEntityHttpException('The selected warehouse is archived/inactive.');
             }
 
-            if ($isPosSale) {
-                if (! $warehouse || ! (bool) ($warehouse->pos_enabled ?? true)) {
-                    throw new UnprocessableEntityHttpException('The selected warehouse is disabled for POS operations.');
-                }
+            if ($isPosSale && ! (bool) ($warehouse->pos_enabled ?? true)) {
+                throw new UnprocessableEntityHttpException('The selected warehouse is disabled for POS operations.');
             }
 
-            if (! empty($saleInputArray['customer_id'])) {
-                $customerCheck = Customer::whereKey((int) $saleInputArray['customer_id'])->first();
-                if ($customerCheck && $customerCheck->is_active !== null && ! (bool) $customerCheck->is_active) {
-                    throw new UnprocessableEntityHttpException('Cannot create sale for an archived customer.');
-                }
+            $customerCheck = Customer::withoutGlobalScopes()
+                ->where('tenant_id', $saleTenantId)
+                ->whereKey((int) ($saleInputArray['customer_id'] ?? 0))
+                ->first();
+            if (! $customerCheck) {
+                throw new UnprocessableEntityHttpException('Selected customer is invalid for this store.');
+            }
+            if ($customerCheck->is_active !== null && ! (bool) $customerCheck->is_active) {
+                throw new UnprocessableEntityHttpException('Cannot create sale for an archived customer.');
             }
 
-            /** @var Sale $sale */
-            $sale = Sale::create($saleInputArray);
-
-            if ($input['is_sale_created'] && $QuotationId) {
-                $quotation = Quotation::find($QuotationId);
-                if ($quotation) {
-                    $quotation->update([
-                        'is_sale_created' => true,
-                    ]);
+            $quotation = null;
+            if ($QuotationId !== null && $QuotationId !== '' && $QuotationId !== false) {
+                if (! is_numeric($QuotationId) || (int) $QuotationId <= 0) {
+                    throw new UnprocessableEntityHttpException('Selected quotation is invalid for this store.');
+                }
+                $quotation = Quotation::withoutGlobalScopes()
+                    ->where('tenant_id', $saleTenantId)
+                    ->whereKey((int) $QuotationId)
+                    ->lockForUpdate()
+                    ->first();
+                if (! $quotation) {
+                    throw new UnprocessableEntityHttpException('Selected quotation is invalid for this store.');
+                }
+                if (in_array((string) ($quotation->lifecycle_state ?? 'posted'), ['voided', 'reversed'], true)) {
+                    throw new UnprocessableEntityHttpException('Cannot convert a voided or reversed quotation into a sale.');
+                }
+                if ((bool) $quotation->is_sale_created) {
+                    throw new UnprocessableEntityHttpException('This quotation has already been converted into a sale.');
                 }
             }
 
@@ -150,10 +180,24 @@ class SaleRepository extends BaseRepository
             $pairs = [];
             foreach ($input['sale_items'] as $saleItem) {
                 $stockService->assertPositiveQuantity($saleItem['quantity'] ?? null, 'Quantity must be greater than zero.');
-                $warehouseId = (int) ($saleItem['warehouse_id'] ?? $saleInputArray['warehouse_id']);
-                $pairs[] = ['warehouse_id' => $warehouseId, 'product_id' => (int) $saleItem['product_id']];
+                if (array_key_exists('warehouse_id', $saleItem) && $saleItem['warehouse_id'] !== null && $saleItem['warehouse_id'] !== '') {
+                    if (! is_numeric($saleItem['warehouse_id']) || (int) $saleItem['warehouse_id'] !== (int) $saleInputArray['warehouse_id']) {
+                        throw new UnprocessableEntityHttpException('Sale item warehouse_id must match the sale warehouse_id.');
+                    }
+                }
+                $warehouseId = (int) $saleInputArray['warehouse_id'];
+                $pairs[] = ['warehouse_id' => $warehouseId, 'product_id' => (int) ($saleItem['product_id'] ?? 0)];
             }
             $stockService->lockStockRows($pairs);
+
+            /** @var Sale $sale */
+            $sale = Sale::create($saleInputArray);
+
+            if ($quotation) {
+                $quotation->update([
+                    'is_sale_created' => true,
+                ]);
+            }
 
             $sale = $this->storeSaleItems($sale, $input);
             $reference_code = $sale->reference_code ?? (getSettingValue('sale_code') . '_111' . $sale->id);
@@ -163,14 +207,12 @@ class SaleRepository extends BaseRepository
 
             foreach ($input['sale_items'] as $idx => $saleItem) {
                 $qty = $stockService->assertPositiveQuantity($saleItem['quantity'] ?? null, 'Quantity must be greater than zero.');
-                $warehouseId = (int) ($saleItem['warehouse_id'] ?? $saleInputArray['warehouse_id']);
-                $productModel = Product::whereKey($saleItem['product_id'])->first();
-                if ($productModel) {
-                    if ($productModel->is_active !== null && ! (bool) $productModel->is_active) {
-                        throw new UnprocessableEntityHttpException("Product '{$productModel->name}' is archived and cannot be sold.");
-                    }
-                    $stockService->assertSupportedUnitParity($productModel, $saleItem['sale_unit'] ?? null, 'sale');
+                $warehouseId = (int) $saleInputArray['warehouse_id'];
+                $productModel = $this->resolveTenantScopedProduct((int) ($saleItem['product_id'] ?? 0), null, $saleTenantId);
+                if ($productModel->is_active !== null && ! (bool) $productModel->is_active) {
+                    throw new UnprocessableEntityHttpException("Product '{$productModel->name}' is archived and cannot be sold.");
                 }
+                $stockService->assertSupportedUnitParity($productModel, $saleItem['sale_unit'] ?? null, 'sale');
 
                 $costResult = $costingService->consumeFifo($warehouseId, (int) $saleItem['product_id'], $qty);
                 $savedItem = $saleItemsByIndex->get($idx);
@@ -269,6 +311,9 @@ class SaleRepository extends BaseRepository
             }
 
             return $sale;
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {
+            DB::rollBack();
+            throw $e;
         } catch (Exception $e) {
             DB::rollBack();
             throw new UnprocessableEntityHttpException($e->getMessage());
@@ -298,27 +343,29 @@ class SaleRepository extends BaseRepository
     /**
      * Resolve a product strictly within the active tenant scope (fail-closed if tenant context is missing).
      */
-    private function resolveTenantScopedProduct(int $productId, ?Product $product = null): Product
+    private function resolveTenantScopedProduct(int $productId, ?Product $product = null, ?string $expectedTenantId = null): Product
     {
         $user = Auth::user();
         $isSuperAdmin = $user && $user->hasRole(\App\Models\Role::SUPER_ADMIN);
-        $activeTenantId = $user?->tenant_id;
+        $activeTenantId = $expectedTenantId !== null && $expectedTenantId !== ''
+            ? $expectedTenantId
+            : (string) (getActiveStore()?->tenant_id ?? $user?->tenant_id ?? '');
 
-        if (! $isSuperAdmin && empty($activeTenantId)) {
+        if ((! $isSuperAdmin || ($expectedTenantId !== null && $expectedTenantId !== '')) && $activeTenantId === '') {
             throw new UnprocessableEntityHttpException('Active tenant context is required to resolve product pricing.');
         }
 
         if ($product) {
             if ((int) $product->id !== $productId) {
                 $product = null;
-            } elseif (! $isSuperAdmin && (string) $product->tenant_id !== (string) $activeTenantId) {
+            } elseif ($activeTenantId !== '' && (string) $product->tenant_id !== $activeTenantId) {
                 throw new UnprocessableEntityHttpException('Product not found or does not belong to the active store.');
             }
         }
 
         if (! $product) {
-            $query = Product::whereKey($productId);
-            if (! $isSuperAdmin) {
+            $query = Product::withoutGlobalScope('tenant')->whereKey($productId);
+            if ($activeTenantId !== '') {
                 $query->where('tenant_id', $activeTenantId);
             }
             $product = $query->first();
@@ -445,7 +492,7 @@ class SaleRepository extends BaseRepository
     public function storeSaleItems($sale, $input)
     {
         foreach ($input['sale_items'] as $saleItem) {
-            $product = $this->resolveTenantScopedProduct((int) $saleItem['product_id']);
+            $product = $this->resolveTenantScopedProduct((int) ($saleItem['product_id'] ?? 0), null, $sale->tenant_id ? (string) $sale->tenant_id : null);
 
             if (isset($product->quantity_limit) && $saleItem['quantity'] > $product->quantity_limit) {
                 throw new UnprocessableEntityHttpException('Please enter less than ' . $product->quantity_limit . ' quantity of ' . $product->name . ' product.');
@@ -466,17 +513,22 @@ class SaleRepository extends BaseRepository
         } else {
             throw new UnprocessableEntityHttpException('Discount amount should not be greater than total.');
         }
-        if ($input['tax_rate'] <= 100 && $input['tax_rate'] >= 0) {
-            $input['tax_amount'] = $input['grand_total'] * $input['tax_rate'] / 100;
+        $taxRate = (float) ($input['tax_rate'] ?? 0);
+        if ($taxRate <= 100 && $taxRate >= 0) {
+            $input['tax_amount'] = $input['grand_total'] * $taxRate / 100;
         } else {
             throw new UnprocessableEntityHttpException('Please enter tax value between 0 to 100.');
         }
         $input['grand_total'] += $input['tax_amount'];
-        if ($input['shipping'] <= $input['grand_total'] && $input['shipping'] >= 0) {
-            $input['grand_total'] += $input['shipping'];
+        $shipping = (float) ($input['shipping'] ?? 0);
+        if ($shipping <= $input['grand_total'] && $shipping >= 0) {
+            $input['grand_total'] += $shipping;
         } else {
             throw new UnprocessableEntityHttpException(__('messages.error.shipping_amount_not_be_greater'));
         }
+        $input['discount'] = $orderDiscount;
+        $input['tax_rate'] = $taxRate;
+        $input['shipping'] = $shipping;
 
         if ($input['payment_status'] == Sale::UNPAID) {
             $existingActiveQuery = SalesPayment::whereSaleId($sale->id)->lockForUpdate();
@@ -522,7 +574,20 @@ class SaleRepository extends BaseRepository
         }
 
         $input['reference_code'] = getSettingValue('sale_code') . '_111' . $sale->id;
-        $sale->update($input);
+        $sale->update(Arr::only($input, [
+            'tax_rate',
+            'tax_amount',
+            'discount',
+            'discount_type',
+            'discount_value',
+            'shipping',
+            'grand_total',
+            'received_amount',
+            'paid_amount',
+            'payment_type',
+            'payment_status',
+            'reference_code',
+        ]));
 
         return $sale;
     }
@@ -1155,6 +1220,15 @@ class SaleRepository extends BaseRepository
         try {
             DB::beginTransaction();
             $sale = Sale::whereKey($id)->lockForUpdate()->firstOrFail();
+            $activeTenantId = (string) (getActiveStore()?->tenant_id ?? Auth::user()?->tenant_id ?? '');
+            $saleTenantId = (string) ($sale->tenant_id ?? '');
+            if ($saleTenantId === '' || ($activeTenantId !== '' && $saleTenantId !== $activeTenantId)) {
+                throw new \Illuminate\Database\Eloquent\ModelNotFoundException();
+            }
+            \App\Services\Reporting\SalesReportQueryService::assertWarehouseStoreAccess(
+                Auth::user(),
+                (int) $sale->warehouse_id
+            );
             if (in_array((string) ($sale->lifecycle_state ?? 'posted'), ['voided', 'reversed'], true)) {
                 throw new UnprocessableEntityHttpException('Cannot edit a voided or reversed sale.');
             }
@@ -1165,6 +1239,22 @@ class SaleRepository extends BaseRepository
             ) {
                 throw new UnprocessableEntityHttpException('Changing warehouse on a posted sale is not supported; reverse and create a new sale instead.');
             }
+            if (empty($input['sale_items']) || ! is_array($input['sale_items'])) {
+                throw new UnprocessableEntityHttpException('At least one sale item is required.');
+            }
+
+            $targetCustomerId = (int) ($input['customer_id'] ?? $sale->customer_id);
+            $customerCheck = Customer::withoutGlobalScopes()
+                ->where('tenant_id', $saleTenantId)
+                ->whereKey($targetCustomerId)
+                ->first();
+            if (! $customerCheck) {
+                throw new UnprocessableEntityHttpException('Selected customer is invalid for this store.');
+            }
+            if ($targetCustomerId !== (int) $sale->customer_id && $customerCheck->is_active !== null && ! (bool) $customerCheck->is_active) {
+                throw new UnprocessableEntityHttpException('Cannot assign sale to an archived customer.');
+            }
+
             $beforeSnapshot = $sale->only(['customer_id', 'warehouse_id', 'grand_total', 'paid_amount', 'payment_status', 'status']);
             /** @var \App\Services\StockMovementService $stockService */
             $stockService = app(\App\Services\StockMovementService::class);
@@ -1172,12 +1262,15 @@ class SaleRepository extends BaseRepository
             $saleItmOldIds = [];
             foreach ($input['sale_items'] as $key => $saleItem) {
                 $stockService->assertPositiveQuantity($saleItem['quantity'] ?? null, 'Quantity must be greater than zero.');
-                $product = Product::whereId($saleItem['product_id'])->first();
-                if ($product) {
-                    $stockService->assertSupportedUnitParity($product, $saleItem['sale_unit'] ?? null, 'sale');
+                if (array_key_exists('warehouse_id', $saleItem) && $saleItem['warehouse_id'] !== null && $saleItem['warehouse_id'] !== '') {
+                    if (! is_numeric($saleItem['warehouse_id']) || (int) $saleItem['warehouse_id'] !== (int) $sale->warehouse_id) {
+                        throw new UnprocessableEntityHttpException('Sale item warehouse_id must match the sale warehouse_id.');
+                    }
                 }
+                $product = $this->resolveTenantScopedProduct((int) ($saleItem['product_id'] ?? 0), null, $saleTenantId);
+                $stockService->assertSupportedUnitParity($product, $saleItem['sale_unit'] ?? null, 'sale');
 
-                if (! empty($product) && isset($product->quantity_limit) && $saleItem['quantity'] > $product->quantity_limit) {
+                if (isset($product->quantity_limit) && $saleItem['quantity'] > $product->quantity_limit) {
                     throw new UnprocessableEntityHttpException('Please enter less than ' . $product->quantity_limit . ' quantity of ' . $product->name . ' product.');
                 }
 
@@ -1199,11 +1292,14 @@ class SaleRepository extends BaseRepository
                     'sub_total',
                 ]);
                 if (! is_null($saleItemArray['sale_item_id'] ?? null)) {
-                    $this->updateItem($saleItemArray, $input['warehouse_id'], $sale);
+                    $this->updateItem($saleItemArray, $sale->warehouse_id, $sale);
                 }
                 //create new product items
                 if (is_null($saleItemArray['sale_item_id'] ?? null)) {
-                    $saleItem = $this->calculationSaleItems($saleItem);
+                    if ($product->is_active !== null && ! (bool) $product->is_active) {
+                        throw new UnprocessableEntityHttpException("Product '{$product->name}' is archived and cannot be sold.");
+                    }
+                    $saleItem = $this->calculationSaleItems($saleItem, $product);
                     $costResult = app(\App\Services\InventoryCostingService::class)->consumeFifo(
                         (int) $input['warehouse_id'],
                         (int) $saleItem['product_id'],
@@ -1274,20 +1370,22 @@ class SaleRepository extends BaseRepository
             }
             $sale = $this->updateSaleCalculation($input, $id);
             if (\Illuminate\Support\Facades\Schema::hasTable('lifecycle_audit_logs') && \Illuminate\Support\Facades\Auth::check()) {
-                try {
-                    app(\App\Services\Lifecycle\LifecycleAuditService::class)->record(
-                        entityType: 'sale',
-                        entityId: $sale->id,
-                        action: \App\Services\Lifecycle\LifecycleAction::CORRECT,
-                        actor: \Illuminate\Support\Facades\Auth::user(),
-                        tenantId: $sale->tenant_id,
-                        entityReference: $sale->reference_code ?? ('#' . $sale->id),
-                        reason: $input['reason'] ?? 'Sale controlled correction',
-                        beforeValues: $beforeSnapshot,
-                        afterValues: $sale->only(['customer_id', 'warehouse_id', 'grand_total', 'paid_amount', 'payment_status', 'status'])
-                    );
-                } catch (\Throwable) {
-                }
+                $rawReason = $input['reason'] ?? null;
+                $normalizedReason = is_string($rawReason) ? trim($rawReason) : '';
+                $auditReason = $normalizedReason !== '' ? $normalizedReason : 'Sale controlled correction';
+
+                app(\App\Services\Lifecycle\LifecycleAuditService::class)->record(
+                    entityType: 'sale',
+                    entityId: $sale->id,
+                    action: \App\Services\Lifecycle\LifecycleAction::CORRECT,
+                    actor: \Illuminate\Support\Facades\Auth::user(),
+                    tenantId: $sale->tenant_id,
+                    entityReference: $sale->reference_code ?? ('#' . $sale->id),
+                    reason: $auditReason,
+                    beforeValues: $beforeSnapshot,
+                    afterValues: $sale->only(['customer_id', 'warehouse_id', 'grand_total', 'paid_amount', 'payment_status', 'status']),
+                    record: $sale
+                );
             }
             \App\Services\ProfitCalculationService::invalidateCacheForTenant($sale->tenant_id ? (string) $sale->tenant_id : null);
             DB::commit();
@@ -1307,7 +1405,8 @@ class SaleRepository extends BaseRepository
     public function updateItem($saleItem, $warehouseId, ?Sale $sale = null): bool
     {
         try {
-            $saleItem = $this->calculationSaleItems($saleItem);
+            $saleProduct = $this->resolveTenantScopedProduct((int) ($saleItem['product_id'] ?? 0), null, $sale?->tenant_id ? (string) $sale->tenant_id : null);
+            $saleItem = $this->calculationSaleItems($saleItem, $saleProduct);
             // SEC-A2: Resolve SaleItem strictly through the authorized parent Sale
             $oldItem = $sale
                 ? $sale->saleItems()->whereKey($saleItem['sale_item_id'])->first()
@@ -1386,18 +1485,23 @@ class SaleRepository extends BaseRepository
             throw new UnprocessableEntityHttpException('Discount amount should not be greater than total.');
         }
         $input['grand_total'] = $subTotalAmount - $orderDiscount;
-        if ($input['tax_rate'] > 100 || $input['tax_rate'] < 0) {
+        $taxRate = (float) ($input['tax_rate'] ?? 0);
+        if ($taxRate > 100 || $taxRate < 0) {
             throw new UnprocessableEntityHttpException('Please enter tax value between 0 to 100.');
         }
-        $input['tax_amount'] = $input['grand_total'] * $input['tax_rate'] / 100;
+        $input['tax_amount'] = $input['grand_total'] * $taxRate / 100;
 
         $input['grand_total'] += $input['tax_amount'];
 
-        if ($input['shipping'] > $input['grand_total'] || $input['shipping'] < 0) {
+        $shipping = (float) ($input['shipping'] ?? 0);
+        if ($shipping > $input['grand_total'] || $shipping < 0) {
             throw new UnprocessableEntityHttpException(__('messages.error.shipping_amount_not_be_greater'));
         }
 
-        $input['grand_total'] += $input['shipping'];
+        $input['grand_total'] += $shipping;
+        $input['discount'] = $orderDiscount;
+        $input['tax_rate'] = $taxRate;
+        $input['shipping'] = $shipping;
 
         $sale->first();
         $saleExistGrandTotal = $sale->grand_total;

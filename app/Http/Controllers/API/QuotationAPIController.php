@@ -22,6 +22,23 @@ use Intervention\Image\Facades\Image;
 
 class QuotationAPIController extends AppBaseController
 {
+    private const MUTABLE_QUOTATION_INPUT_FIELDS = [
+        'customer_id',
+        'warehouse_id',
+        'date',
+        'tax_rate',
+        'tax_amount',
+        'discount',
+        'shipping',
+        'grand_total',
+        'received_amount',
+        'paid_amount',
+        'note',
+        'notes',
+        'status',
+        'quotation_items',
+    ];
+
     /** @var quotationRepository */
     private $quotationRepository;
 
@@ -87,7 +104,7 @@ class QuotationAPIController extends AppBaseController
 
     public function store(CreateQuotationRequest $request): QuotationResource
     {
-        $input = $request->all();
+        $input = $request->only(self::MUTABLE_QUOTATION_INPUT_FIELDS);
         $quotation = $this->quotationRepository->storeQuotation($input);
 
         return new QuotationResource($quotation);
@@ -127,7 +144,7 @@ class QuotationAPIController extends AppBaseController
 
     public function update(UpdateQuotationRequest $request, $id): QuotationResource
     {
-        $input = $request->all();
+        $input = $request->only(self::MUTABLE_QUOTATION_INPUT_FIELDS);
         $quotation = $this->quotationRepository->updateQuotation($input, $id);
 
         return new QuotationResource($quotation);

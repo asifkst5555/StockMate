@@ -49,12 +49,29 @@ class UpdateWarehouseRequest extends FormRequest
         if (is_object($warehouseId)) {
             $warehouseId = $warehouseId->id;
         }
+        if (empty($tenantId) && $warehouseId) {
+            $tenantId = \App\Models\Warehouse::withoutGlobalScope('tenant')->whereKey($warehouseId)->value('tenant_id');
+        }
 
         $rules = $validationService->getRules('warehouse', $storeId, [
             'tenant_id' => $tenantId,
             'warehouse_id' => $warehouseId,
         ]);
-        $rules['store_id'] = 'nullable|integer|exists:stores,id';
+        $rules['store_id'] = [
+            'nullable',
+            'integer',
+            new \App\Rules\TenantExists('stores'),
+            function ($attribute, $value, $fail): void {
+                $storeId = filter_var($value, FILTER_VALIDATE_INT);
+                if (
+                    $storeId !== false
+                    && $storeId > 0
+                    && ! DynamicFormValidationService::userCanAccessStore(Auth::user(), $storeId)
+                ) {
+                    $fail('The selected store is not accessible.');
+                }
+            },
+        ];
         $rules['pos_enabled'] = ['sometimes', 'boolean'];
         $rules['status'] = ['sometimes', 'boolean'];
 

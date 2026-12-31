@@ -97,7 +97,12 @@ class AdminAPIController extends AppBaseController
 
     public function show($adminUser): UserResource
     {
-        $user = User::withoutGlobalScope('tenant')->findOrFail($adminUser);
+        $user = User::withoutGlobalScope('tenant')
+            ->with([
+                'subscriptions.plan',
+                'stores.store',
+            ])
+            ->findOrFail($adminUser);
         return new UserResource($user);
     }
 

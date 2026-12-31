@@ -3,12 +3,19 @@
 namespace App\Repositories;
 
 use App\Models\ManageStock;
+use App\Models\PaymentMethod;
+use App\Models\Product;
 use App\Models\Purchase;
 use App\Models\PurchaseItem;
+use App\Models\Supplier;
+use App\Models\Warehouse;
 use Exception;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 
 /**
@@ -64,16 +71,53 @@ class PurchaseRepository extends BaseRepository
         return Purchase::class;
     }
 
+    private function parsePositivePaymentMethodId(mixed $rawPaymentType): int
+    {
+        if (is_int($rawPaymentType)) {
+            if ($rawPaymentType > 0) {
+                return $rawPaymentType;
+            }
+            throw new UnprocessableEntityHttpException('Selected payment method is invalid for this store.');
+        }
+
+        if (is_string($rawPaymentType) && preg_match('/^\d+$/', $rawPaymentType) === 1) {
+            $parsed = (int) $rawPaymentType;
+            if ($parsed > 0) {
+                return $parsed;
+            }
+        }
+
+        throw new UnprocessableEntityHttpException('Selected payment method is invalid for this store.');
+    }
+
+    private function resolveTenantScopedPaymentMethodId(mixed $rawPaymentType, string $tenantId): int
+    {
+        $paymentMethodId = $this->parsePositivePaymentMethodId($rawPaymentType);
+        $exists = PaymentMethod::withoutGlobalScope('tenant')
+            ->where('tenant_id', $tenantId)
+            ->whereKey($paymentMethodId)
+            ->exists();
+        if (! $exists) {
+            throw new UnprocessableEntityHttpException('Selected payment method is invalid for this store.');
+        }
+
+        return $paymentMethodId;
+    }
+
     public function storePurchase($input)
     {
         try {
             DB::beginTransaction();
+            if (empty($input['purchase_items']) || ! is_array($input['purchase_items'])) {
+                throw new UnprocessableEntityHttpException('At least one purchase item is required.');
+            }
             foreach ($input['purchase_items'] as $purchase_items) {
                 if (($purchase_items['quantity'] ?? 0) <= 0) {
                     throw new UnprocessableEntityHttpException('Please enter a quantity greater than zero.');
                 }
             }
 
+            $input['notes'] = $input['notes'] ?? ($input['note'] ?? null);
             $purchaseInputArray = Arr::only($input, [
                 'supplier_id',
                 'warehouse_id',
@@ -92,31 +136,63 @@ class PurchaseRepository extends BaseRepository
                 'status',
             ]);
 
-            if (! empty($purchaseInputArray['warehouse_id'])) {
-                $warehouseCheck = \App\Models\Warehouse::whereKey((int) $purchaseInputArray['warehouse_id'])->first();
-                if ($warehouseCheck && $warehouseCheck->status !== null && ! (bool) $warehouseCheck->status) {
-                    throw new UnprocessableEntityHttpException('The selected warehouse is archived/inactive.');
-                }
+            $activeTenantId = (string) (getActiveStore()?->tenant_id ?? Auth::user()?->tenant_id ?? '');
+            $whQuery = Warehouse::withoutGlobalScopes()
+                ->whereKey((int) ($purchaseInputArray['warehouse_id'] ?? 0));
+            if ($activeTenantId !== '') {
+                $whQuery->where('tenant_id', $activeTenantId);
+            }
+            $warehouseCheck = $whQuery->first();
+            if (! $warehouseCheck) {
+                throw new UnprocessableEntityHttpException('Selected warehouse is invalid for this store.');
+            }
+            if ($warehouseCheck->status !== null && ! (bool) $warehouseCheck->status) {
+                throw new UnprocessableEntityHttpException('The selected warehouse is archived/inactive.');
             }
 
-            if (! empty($purchaseInputArray['supplier_id'])) {
-                $supplierCheck = \App\Models\Supplier::whereKey((int) $purchaseInputArray['supplier_id'])->first();
-                if ($supplierCheck && $supplierCheck->is_active !== null && ! (bool) $supplierCheck->is_active) {
-                    throw new UnprocessableEntityHttpException('Cannot create purchase for an archived supplier.');
-                }
+            $tenantId = $activeTenantId !== '' ? $activeTenantId : (string) ($warehouseCheck->tenant_id ?? '');
+            if ($tenantId === '') {
+                throw new UnprocessableEntityHttpException('Active store tenant context is required to create a purchase.');
+            }
+
+            $supplierCheck = Supplier::withoutGlobalScopes()
+                ->where('tenant_id', $tenantId)
+                ->whereKey((int) ($purchaseInputArray['supplier_id'] ?? 0))
+                ->first();
+            if (! $supplierCheck) {
+                throw new UnprocessableEntityHttpException('Selected supplier is invalid for this store.');
+            }
+            if ($supplierCheck->is_active !== null && ! (bool) $supplierCheck->is_active) {
+                throw new UnprocessableEntityHttpException('Cannot create purchase for an archived supplier.');
+            }
+
+            $hasSubmittedPaymentType = array_key_exists('payment_type', $input)
+                && $input['payment_type'] !== null
+                && $input['payment_type'] !== '';
+            if ($hasSubmittedPaymentType) {
+                $resolvedMethodId = $this->resolveTenantScopedPaymentMethodId($input['payment_type'], $tenantId);
+                $purchaseInputArray['payment_type'] = $resolvedMethodId;
+                $input['payment_type'] = $resolvedMethodId;
+            } else {
+                $purchaseInputArray['payment_type'] = null;
+                $input['payment_type'] = null;
             }
 
             /** @var \App\Services\StockMovementService $stockService */
             $stockService = app(\App\Services\StockMovementService::class);
             foreach ($input['purchase_items'] as $purchaseItem) {
                 $stockService->assertPositiveQuantity($purchaseItem['quantity'] ?? null, 'Please enter a quantity greater than zero.');
-                $productModel = \App\Models\Product::whereKey($purchaseItem['product_id'] ?? null)->first();
-                if ($productModel) {
-                    if ($productModel->is_active !== null && ! (bool) $productModel->is_active) {
-                        throw new UnprocessableEntityHttpException("Product '{$productModel->name}' is archived and cannot be purchased.");
-                    }
-                    $stockService->assertSupportedUnitParity($productModel, $purchaseItem['purchase_unit'] ?? null, 'purchase');
+                $productModel = Product::withoutGlobalScope('tenant')
+                    ->where('tenant_id', $tenantId)
+                    ->whereKey((int) ($purchaseItem['product_id'] ?? 0))
+                    ->first();
+                if (! $productModel) {
+                    throw new UnprocessableEntityHttpException('Selected product does not belong to the active store.');
                 }
+                if ($productModel->is_active !== null && ! (bool) $productModel->is_active) {
+                    throw new UnprocessableEntityHttpException("Product '{$productModel->name}' is archived and cannot be purchased.");
+                }
+                $stockService->assertSupportedUnitParity($productModel, $purchaseItem['purchase_unit'] ?? null, 'purchase');
             }
 
             /** @var Purchase $purchase */
@@ -179,6 +255,9 @@ class PurchaseRepository extends BaseRepository
             DB::commit();
 
             return $purchase;
+        } catch (ModelNotFoundException|HttpExceptionInterface $e) {
+            DB::rollBack();
+            throw $e;
         } catch (Exception $e) {
             DB::rollBack();
             throw new UnprocessableEntityHttpException($e->getMessage());
@@ -245,28 +324,47 @@ class PurchaseRepository extends BaseRepository
             $purchase->purchaseItems()->save($purchaseItem);
         }
 
-        $subTotalAmount = $purchase->purchaseItems()->sum('sub_total');
-        if ($input['discount'] <= $subTotalAmount) {
-            $input['grand_total'] = $subTotalAmount - $input['discount'];
+        $subTotalAmount = (float) $purchase->purchaseItems()->sum('sub_total');
+        $discount = (float) ($input['discount'] ?? 0);
+        $taxRate = (float) ($input['tax_rate'] ?? 0);
+        $shipping = (float) ($input['shipping'] ?? 0);
+
+        if ($discount >= 0 && $discount <= $subTotalAmount) {
+            $input['grand_total'] = $subTotalAmount - $discount;
         } else {
             throw new UnprocessableEntityHttpException('Discount amount should not be greater than total.');
         }
-        if ($input['tax_rate'] <= 100 && $input['tax_rate'] >= 0) {
-            $input['tax_amount'] = $input['grand_total'] * $input['tax_rate'] / 100;
+        if ($taxRate <= 100 && $taxRate >= 0) {
+            $input['tax_amount'] = $input['grand_total'] * $taxRate / 100;
         } else {
             throw new UnprocessableEntityHttpException('Please enter tax value between 0 to 100.');
         }
         $input['grand_total'] = $input['grand_total'] + $input['tax_amount'];
-        if ($input['shipping'] <= $input['grand_total'] && $input['shipping'] >= 0) {
-            $input['grand_total'] += $input['shipping'];
+        if ($shipping <= $input['grand_total'] && $shipping >= 0) {
+            $input['grand_total'] += $shipping;
         } else {
             throw new UnprocessableEntityHttpException(__('messages.error.shipping_amount_not_be_greater'));
         }
 
+        $input['discount'] = $discount;
+        $input['tax_rate'] = $taxRate;
+        $input['shipping'] = $shipping;
         $input = $this->validateAndNormalizePurchasePayment($input, (float) $input['grand_total']);
 
         $input['reference_code'] = getSettingValue('purchase_code') . '_111' . $purchase->id;
-        $purchase->update($input);
+        $purchase->update(Arr::only($input, [
+            'tax_rate',
+            'tax_amount',
+            'discount',
+            'shipping',
+            'grand_total',
+            'received_amount',
+            'paid_amount',
+            'partial_amount',
+            'payment_type',
+            'payment_status',
+            'reference_code',
+        ]));
 
         return $purchase;
     }
@@ -279,21 +377,22 @@ class PurchaseRepository extends BaseRepository
         try {
             DB::beginTransaction();
 
-            /** @var \App\Services\StockMovementService $stockService */
-            $stockService = app(\App\Services\StockMovementService::class);
+            $purchase = Purchase::with('purchaseItems')->whereKey($id)->lockForUpdate()->firstOrFail();
 
-            foreach ($input['purchase_items'] as $purchase_items) {
-                $stockService->assertPositiveQuantity($purchase_items['quantity'] ?? null, 'Please enter a quantity greater than zero.');
-                $productModel = \App\Models\Product::whereKey($purchase_items['product_id'] ?? null)->first();
-                if ($productModel) {
-                    $stockService->assertSupportedUnitParity($productModel, $purchase_items['purchase_unit'] ?? null, 'purchase');
-                }
+            $actor = Auth::user();
+            $activeTenantId = (string) (getActiveStore()?->tenant_id ?? $actor?->tenant_id ?? '');
+            $purchaseTenantId = (string) ($purchase->tenant_id ?? '');
+            if ($purchaseTenantId === '' || ($activeTenantId !== '' && $purchaseTenantId !== $activeTenantId)) {
+                throw new ModelNotFoundException();
             }
 
-            $purchase = Purchase::with('purchaseItems')->whereKey($id)->lockForUpdate()->firstOrFail();
             if (in_array((string) ($purchase->lifecycle_state ?? 'posted'), ['voided', 'reversed'], true)) {
                 throw new UnprocessableEntityHttpException('Cannot edit a voided or reversed purchase.');
             }
+            if (empty($input['purchase_items']) || ! is_array($input['purchase_items'])) {
+                throw new UnprocessableEntityHttpException('At least one purchase item is required.');
+            }
+
             $wasReceived = ((int) $purchase->status === Purchase::RECEIVED);
             $newStatus = isset($input['status']) ? (int) $input['status'] : (int) $purchase->status;
             $willBeReceived = ($newStatus === Purchase::RECEIVED);
@@ -303,6 +402,46 @@ class PurchaseRepository extends BaseRepository
             }
 
             $effectiveWarehouseId = (int) ($input['warehouse_id'] ?? $purchase->warehouse_id);
+            $warehouseCheck = Warehouse::withoutGlobalScopes()
+                ->where('tenant_id', $purchaseTenantId)
+                ->whereKey($effectiveWarehouseId)
+                ->first();
+            if (! $warehouseCheck) {
+                throw new UnprocessableEntityHttpException('Selected warehouse is invalid for this store.');
+            }
+            if ($effectiveWarehouseId !== (int) $purchase->warehouse_id && $warehouseCheck->status !== null && ! (bool) $warehouseCheck->status) {
+                throw new UnprocessableEntityHttpException('The selected warehouse is archived/inactive.');
+            }
+
+            $targetSupplierId = (int) ($input['supplier_id'] ?? $purchase->supplier_id);
+            $supplierCheck = Supplier::withoutGlobalScopes()
+                ->where('tenant_id', $purchaseTenantId)
+                ->whereKey($targetSupplierId)
+                ->first();
+            if (! $supplierCheck) {
+                throw new UnprocessableEntityHttpException('Selected supplier is invalid for this store.');
+            }
+            if ($targetSupplierId !== (int) $purchase->supplier_id && $supplierCheck->is_active !== null && ! (bool) $supplierCheck->is_active) {
+                throw new UnprocessableEntityHttpException('Cannot assign purchase to an archived supplier.');
+            }
+
+            /** @var \App\Services\StockMovementService $stockService */
+            $stockService = app(\App\Services\StockMovementService::class);
+
+            foreach ($input['purchase_items'] as $purchase_items) {
+                $stockService->assertPositiveQuantity($purchase_items['quantity'] ?? null, 'Please enter a quantity greater than zero.');
+                $productModel = Product::withoutGlobalScope('tenant')
+                    ->where('tenant_id', $purchaseTenantId)
+                    ->whereKey((int) ($purchase_items['product_id'] ?? 0))
+                    ->first();
+                if (! $productModel) {
+                    throw new UnprocessableEntityHttpException('Selected product does not belong to the active store.');
+                }
+                if (is_null($purchase_items['purchase_item_id'] ?? null) && $productModel->is_active !== null && ! (bool) $productModel->is_active) {
+                    throw new UnprocessableEntityHttpException("Product '{$productModel->name}' is archived and cannot be purchased.");
+                }
+                $stockService->assertSupportedUnitParity($productModel, $purchase_items['purchase_unit'] ?? null, 'purchase');
+            }
 
             // If transitioning RECEIVED -> non-RECEIVED, reverse all previously received items first
             if ($wasReceived && ! $willBeReceived) {
@@ -552,29 +691,46 @@ class PurchaseRepository extends BaseRepository
      */
     public function updatePurchaseCalculation($input, $id)
     {
-        $purchase = Purchase::findOrFail($id);
-        $subTotalAmount = $purchase->purchaseItems()->sum('sub_total');
+        $purchase = $id instanceof Purchase ? $id : Purchase::findOrFail($id);
+        $tenantId = (string) ($purchase->tenant_id ?? '');
+        $subTotalAmount = (float) $purchase->purchaseItems()->sum('sub_total');
+        $discount = (float) ($input['discount'] ?? 0);
+        $taxRate = (float) ($input['tax_rate'] ?? 0);
+        $shipping = (float) ($input['shipping'] ?? 0);
 
-        if ($input['discount'] > $subTotalAmount || $input['discount'] < 0) {
+        if ($discount > $subTotalAmount || $discount < 0) {
             throw new UnprocessableEntityHttpException('Discount amount should not be greater than total.');
         }
-        $input['grand_total'] = $subTotalAmount - $input['discount'];
-        if ($input['tax_rate'] > 100 || $input['tax_rate'] < 0) {
+        $input['grand_total'] = $subTotalAmount - $discount;
+        if ($taxRate > 100 || $taxRate < 0) {
             throw new UnprocessableEntityHttpException('Please enter tax value between 0 to 100.');
         }
-        $input['tax_amount'] = $input['grand_total'] * $input['tax_rate'] / 100;
+        $input['tax_amount'] = $input['grand_total'] * $taxRate / 100;
 
         $input['grand_total'] += $input['tax_amount'];
 
-        if ($input['shipping'] > $input['grand_total'] || $input['shipping'] < 0) {
+        if ($shipping > $input['grand_total'] || $shipping < 0) {
             throw new UnprocessableEntityHttpException(__('messages.error.shipping_amount_not_be_greater'));
         }
 
-        $input['grand_total'] += $input['shipping'];
+        $input['grand_total'] += $shipping;
+        $input['discount'] = $discount;
+        $input['tax_rate'] = $taxRate;
+        $input['shipping'] = $shipping;
+        $input['notes'] = $input['notes'] ?? ($input['note'] ?? $purchase->notes);
+
+        $hasSubmittedPaymentType = array_key_exists('payment_type', $input)
+            && $input['payment_type'] !== null
+            && $input['payment_type'] !== '';
+        if ($hasSubmittedPaymentType) {
+            $input['payment_type'] = $this->resolveTenantScopedPaymentMethodId($input['payment_type'], $tenantId);
+        } else {
+            unset($input['payment_type']);
+        }
 
         $input = $this->validateAndNormalizePurchasePayment($input, (float) $input['grand_total'], $purchase);
 
-        $purchaseInputArray = Arr::only($input, [
+        $allowedHeaderFields = [
             'supplier_id',
             'warehouse_id',
             'date',
@@ -586,11 +742,15 @@ class PurchaseRepository extends BaseRepository
             'received_amount',
             'paid_amount',
             'partial_amount',
-            'payment_type',
             'notes',
             'status',
             'payment_status',
-        ]);
+        ];
+        if ($hasSubmittedPaymentType) {
+            $allowedHeaderFields[] = 'payment_type';
+        }
+
+        $purchaseInputArray = Arr::only($input, $allowedHeaderFields);
         $purchase->update($purchaseInputArray);
 
         return $purchase;

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\API;
 
 use App\Http\Controllers\AppBaseController;
+use App\Models\Role;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -11,6 +12,42 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class SecureFileController extends AppBaseController
 {
+    private const DOWNLOAD_PERMISSIONS = [
+        'manage_reports',
+        'export_custom_reports',
+        'view_operational_reports',
+        'view_sales_reports',
+        'view_profit_loss_reports',
+        'view_cost_margin_reports',
+        'view_stock_valuation_reports',
+        'view_warehouse_valuation_reports',
+        'view_customer_supplier_reports',
+        'view_sale',
+        'manage_sale',
+        'view_pos_screen',
+        'manage_pos_screen',
+        'view_purchase',
+        'manage_purchase',
+        'view_quotations',
+        'manage_quotations',
+        'view_sale_return',
+        'manage_sale_return',
+        'view_purchase_return',
+        'manage_purchase_return',
+        'view_transfers',
+        'manage_transfers',
+        'view_expenses',
+        'manage_expenses',
+        'view_products',
+        'manage_products',
+        'view_customers',
+        'manage_customers',
+        'view_suppliers',
+        'manage_suppliers',
+        'manage_setting',
+        'manage_store_backups',
+    ];
+
     private const ALLOWED_EXTENSIONS = [
         'pdf',
         'xlsx',
@@ -57,16 +94,26 @@ class SecureFileController extends AppBaseController
         }
 
         $user = Auth::user();
-        $isSuperAdmin = $user && $user->hasRole(\App\Models\Role::SUPER_ADMIN);
-        $tenantId = $user?->tenant_id;
+        if (! $user) {
+            return response()->json(['success' => false, 'message' => 'Unauthenticated.'], 401);
+        }
+
+        $isSuperAdmin = $user->hasRole(Role::SUPER_ADMIN);
+        $tenantId = $user->tenant_id;
 
         if ($isSuperAdmin) {
             // Super Admins may access global/ exports or their active tenant prefix
             if (! str_starts_with($normalizedPath, 'global/') && (! $tenantId || ! str_starts_with($normalizedPath, $tenantId . '/'))) {
                 return response()->json(['success' => false, 'message' => 'Unauthorized file access.'], 403);
             }
-        } elseif (! $tenantId || ! str_starts_with($normalizedPath, $tenantId . '/')) {
-            return response()->json(['success' => false, 'message' => 'Unauthorized file access.'], 403);
+        } else {
+            if (! $user->hasAnyPermission(self::DOWNLOAD_PERMISSIONS)) {
+                return response()->json(['success' => false, 'message' => 'Unauthorized file access.'], 403);
+            }
+
+            if (! $tenantId || ! str_starts_with($normalizedPath, $tenantId . '/')) {
+                return response()->json(['success' => false, 'message' => 'Unauthorized file access.'], 403);
+            }
         }
 
         $extension = strtolower(pathinfo($normalizedPath, PATHINFO_EXTENSION));

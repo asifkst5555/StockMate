@@ -1,6 +1,5 @@
 import apiConfig from "../../config/apiConfig";
-import { apiBaseURL, dashboardActionType, toastType } from "../../constants";
-import { addToast } from "./toastAction";
+import { apiBaseURL, dashboardActionType } from "../../constants";
 import { setLoading } from "./loadingAction";
 import { buildDashboardFilterUrl } from "./dashboardFilterHelper";
 
@@ -25,12 +24,6 @@ export const fetchAllSalePurchaseCount = (filter = {}) => async (dispatch) => {
                     __error: error?.response?.data?.message || "Failed to load dashboard summary metrics.",
                 },
             });
-            dispatch(
-                addToast({
-                    text: error?.response?.data?.message || "Failed to load dashboard summary metrics.",
-                    type: toastType.ERROR,
-                })
-            );
             dispatch(setLoading(false));
         });
 };

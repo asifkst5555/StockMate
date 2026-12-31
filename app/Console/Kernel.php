@@ -101,6 +101,17 @@ class Kernel extends ConsoleKernel
             ->everyFiveMinutes()
             ->withoutOverlapping(5)
             ->when(fn () => !app(\App\Services\RestoreOperationalGuard::class)->isQuiescingOrQuiesced());
+
+        $this->scheduleInProcess(
+            $schedule,
+            'ai-purge-expired',
+            'ai:purge-expired',
+            [],
+            storage_path('logs/ai-retention-cron.log')
+        )
+            ->dailyAt('03:15')
+            ->withoutOverlapping(10)
+            ->when(fn () => !app(\App\Services\RestoreOperationalGuard::class)->isQuiescingOrQuiesced());
     }
 
     /**

@@ -10,6 +10,7 @@ use App\Http\Resources\PaymentMethodResource;
 use App\Repositories\PaymentMethodRepository;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Exception;
 use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
@@ -48,7 +49,7 @@ class PaymentMethodAPIController extends AppBaseController
     {
         try {
             DB::beginTransaction();
-            $input = $request->all();
+            $input = Arr::only($request->validated(), ['name', 'status', 'drawer_impact_type']);
             $paymentMethod = $this->paymentMethodRepository->create($input);
             DB::commit();
             return new PaymentMethodResource($paymentMethod);
@@ -68,7 +69,7 @@ class PaymentMethodAPIController extends AppBaseController
     {
         try {
             DB::beginTransaction();
-            $input = $request->validated();
+            $input = Arr::only($request->validated(), ['name', 'status', 'drawer_impact_type']);
             $paymentMethod = $this->paymentMethodRepository->find($id);
             $updatedPaymentMethod = $this->paymentMethodRepository->update($input, $paymentMethod->id);
             DB::commit();

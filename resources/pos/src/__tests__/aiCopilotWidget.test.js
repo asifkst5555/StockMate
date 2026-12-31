@@ -161,37 +161,17 @@ describe("StockMate AI Copilot Widget — Surma Agro Robot Mascot", () => {
         expect(staticImg).toHaveAttribute("src", "/images/ai/stockmate-robot-static.png");
     });
 
-    test("switches between Auto, EN, and বাংলা via standardized header language dropdown", async () => {
+    test("displays non-interactive language status indicator in header synced to store preference (no duplicate dropdown)", async () => {
         render(<CopilotWidget />);
         await act(async () => {
             fireEvent.click(screen.getByRole("button", { name: "Open StockMate AI Assistant" }));
         });
 
-        const langBtn = screen.getByRole("button", { name: "Language preference" });
-        expect(langBtn).toHaveTextContent("Auto");
-        expect(langBtn).toHaveAttribute("aria-expanded", "false");
-
-        // Open dropdown and select বাংলা
-        fireEvent.click(langBtn);
-        expect(langBtn).toHaveAttribute("aria-expanded", "true");
-        const listbox = screen.getByRole("listbox", { name: "Language options" });
-        expect(listbox).toBeInTheDocument();
-
-        fireEvent.click(screen.getByRole("option", { name: "বাংলা" }));
-        expect(langBtn).toHaveTextContent("বাংলা");
-        expect(langBtn).toHaveAttribute("aria-expanded", "false");
-        expect(screen.getByPlaceholderText("আপনার স্টোর সম্পর্কে জিজ্ঞাসা করুন...")).toBeInTheDocument();
-
-        // Re-open and select EN
-        fireEvent.click(langBtn);
-        fireEvent.click(screen.getByRole("option", { name: "EN" }));
-        expect(langBtn).toHaveTextContent("EN");
-        expect(screen.getByPlaceholderText("Ask about sales, stock, profit...")).toBeInTheDocument();
-
-        // Re-open and select Auto
-        fireEvent.click(langBtn);
-        fireEvent.click(screen.getByRole("option", { name: "Auto" }));
-        expect(langBtn).toHaveTextContent("Auto");
+        const langBadge = screen.getByRole("status", { name: /Active store language:/i });
+        expect(langBadge).toHaveTextContent("Auto");
+        expect(langBadge.tagName).toBe("SPAN");
+        expect(screen.queryByRole("button", { name: "Language preference" })).not.toBeInTheDocument();
+        expect(screen.queryByRole("listbox", { name: "Language options" })).not.toBeInTheDocument();
     });
 
     test("transitions launcher through thinking and speaking states during SSE streaming and returns to idle", async () => {
@@ -388,6 +368,96 @@ describe("StockMate AI Copilot Widget — Surma Agro Robot Mascot", () => {
             fireEvent.click(screen.getByRole("button", { name: "Open StockMate AI Assistant" }));
         });
         expect(screen.queryByRole("button", { name: "Store AI settings" })).not.toBeInTheDocument();
+    });
+
+    test("Store AI Preferences offers Auto, English, and বাংলা options and synchronizes header indicator on save", async () => {
+        mockApiGet.mockImplementation((url) => {
+            if (url === "ai/store-settings") {
+                return Promise.resolve({
+                    data: {
+                        data: {
+                            preferred_language: "auto",
+                            tone: "professional",
+                            voice_auto_play: false,
+                            custom_instructions: "",
+                            can_edit_store_settings: true,
+                            can_use_custom_instructions: true,
+                            can_manage_user_access: false,
+                        },
+                    },
+                });
+            }
+            return Promise.resolve({ data: { data: [] } });
+        });
+        mockApiPut.mockResolvedValue({
+            data: {
+                message: "Store AI settings saved successfully.",
+                data: {
+                    preferred_language: "bn",
+                    tone: "professional",
+                    voice_auto_play: true,
+                    custom_instructions: "",
+                },
+            },
+        });
+
+        mockReduxState = {
+            allConfigData: {
+                entitlements: { ai_copilot: true, ai_voice: true, ai_custom_instructions: true },
+                is_account_owner: true,
+            },
+            loginUser: { roles: ROLES.ADMIN },
+        };
+
+        render(<CopilotWidget />);
+        await act(async () => {
+            fireEvent.click(screen.getByRole("button", { name: "Open StockMate AI Assistant" }));
+        });
+        await act(async () => {
+            fireEvent.click(screen.getByRole("button", { name: "Store AI settings" }));
+        });
+
+        // Header badge initially reflects saved Auto setting
+        const headerBadge = screen.getByRole("status", { name: /Active store language:/i });
+        expect(headerBadge).toHaveTextContent("Auto");
+
+        const langSelectBtn = screen.getByRole("button", { name: "Default Language" });
+        expect(langSelectBtn).toHaveTextContent("Auto");
+
+        // Open Default Language menu and confirm Auto, English, বাংলা (Bangla)
+        fireEvent.click(langSelectBtn);
+        const options = screen.getAllByRole("option");
+        expect(options).toHaveLength(3);
+        expect(options[0]).toHaveTextContent("Auto");
+        expect(options[1]).toHaveTextContent("English");
+        expect(options[2]).toHaveTextContent("বাংলা (Bangla)");
+        fireEvent.click(options[2]); // Select বাংলা (Bangla)
+
+        // Toggle modern Auto-Play Voice Replies switch (role=switch)
+        const autoPlaySwitch = screen.getByRole("switch", { name: "Auto-Play Voice Replies" });
+        expect(autoPlaySwitch).toHaveAttribute("aria-checked", "false");
+        fireEvent.click(autoPlaySwitch);
+        expect(autoPlaySwitch).toHaveAttribute("aria-checked", "true");
+
+        await act(async () => {
+            fireEvent.click(screen.getByRole("button", { name: "Save Preferences" }));
+        });
+
+        expect(mockApiPut).toHaveBeenCalledWith("ai/store-settings", {
+            preferred_language: "bn",
+            tone: "professional",
+            voice_auto_play: true,
+            custom_instructions: "",
+        });
+        expect(await screen.findByText("Store AI settings saved successfully.")).toBeInTheDocument();
+
+        // Header badge automatically synchronized to বাংলা
+        expect(screen.getByRole("status", { name: /Active store language:/i })).toHaveTextContent("বাংলা");
+
+        // Back to Chat returns cleanly with updated language placeholder
+        fireEvent.click(screen.getByRole("button", { name: "Back to Chat" }));
+        expect(screen.queryByText("Store AI Preferences")).not.toBeInTheDocument();
+        expect(screen.getByPlaceholderText("আপনার স্টোর সম্পর্কে জিজ্ঞাসা করুন...")).toBeInTheDocument();
     });
 
     test("hides Copilot widget and voice controls when user-wise ai_access restricts them", async () => {

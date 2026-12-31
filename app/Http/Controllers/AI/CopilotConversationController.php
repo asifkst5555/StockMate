@@ -227,11 +227,16 @@ class CopilotConversationController extends AppBaseController
             ]
         );
 
+        $resolvedPreferredLanguage = in_array($setting->preferred_language, ['auto', 'en', 'bn'], true)
+            ? (string) $setting->preferred_language
+            : $defaultLanguage;
+
         $userAccess = app(\App\Services\AI\Security\AiUserAccessService::class)->resolveEffectiveAccess($context->user);
         $canUseVoice = $context->isSuperAdmin || ($planFeatureService->hasFeature($context->user, 'ai_voice') && $userAccess['voice_enabled']);
         $canUseCustomInstructions = $context->isSuperAdmin || ($planFeatureService->hasFeature($context->user, 'ai_custom_instructions') && $userAccess['custom_instructions_enabled']);
 
         $payload = array_merge($setting->toArray(), [
+            'preferred_language' => $resolvedPreferredLanguage,
             'can_edit_store_settings' => $this->canManageStoreSettings($context),
             'can_manage_user_access' => $userAccess['can_manage_user_access'],
             'can_use_voice' => $canUseVoice,
@@ -278,6 +283,10 @@ class CopilotConversationController extends AppBaseController
             return $this->sendError('Your current subscription plan or user policy does not include Voice AI (ai_voice).', 403);
         }
 
+        $preferredLanguage = in_array($validated['preferred_language'] ?? '', ['auto', 'en', 'bn'], true)
+            ? (string) $validated['preferred_language']
+            : 'auto';
+
         $setting = AiStoreSetting::updateOrCreate(
             ['tenant_id' => $context->tenantId],
             [
@@ -285,7 +294,7 @@ class CopilotConversationController extends AppBaseController
                 'custom_instructions' => isset($validated['custom_instructions'])
                     ? (trim((string) $validated['custom_instructions']) !== '' ? trim((string) $validated['custom_instructions']) : null)
                     : null,
-                'preferred_language' => $validated['preferred_language'] ?? 'auto',
+                'preferred_language' => $preferredLanguage,
                 'voice_auto_play' => (bool) ($validated['voice_auto_play'] ?? false),
                 'tone' => $validated['tone'] ?? 'professional',
                 'updated_by' => $context->user->id,

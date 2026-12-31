@@ -269,9 +269,21 @@ class AICopilotOrchestrator
             : '';
 
         $defaultLanguage = $this->configService->string('ai_default_language', 'ai.defaults.language', 'auto');
-        $effectiveLanguage = ($context->language !== 'auto')
+        if (! in_array($defaultLanguage, ['auto', 'en', 'bn'], true)) {
+            $defaultLanguage = 'auto';
+        }
+        $storeLanguage = in_array($storeSetting?->preferred_language, ['auto', 'en', 'bn'], true)
+            ? (string) $storeSetting->preferred_language
+            : $defaultLanguage;
+        $effectiveLanguage = ($context->language !== 'auto' && in_array($context->language, ['en', 'bn'], true))
             ? $context->language
-            : ($storeSetting?->preferred_language ?: $defaultLanguage);
+            : $storeLanguage;
+
+        $languagePolicy = match ($effectiveLanguage) {
+            'bn' => 'Reply in Bangla (বাংলা) by default, while understanding both Bangla and English seamlessly; if the user clearly writes in English, naturally match English unless mixed Bangla-English fits best.',
+            'en' => 'Reply in English by default, while understanding both English and Bangla (বাংলা) seamlessly; if the user clearly writes in Bangla (বাংলা), naturally reply in Bangla.',
+            default => 'Automatically detect the user\'s message language (English or বাংলা) and reply clearly in that same language.',
+        };
 
         $defaultTone = $this->configService->string('ai_default_tone', 'ai.defaults.tone', 'professional');
         $effectiveTone = $storeSetting?->tone ?: $defaultTone;
@@ -293,6 +305,7 @@ class AICopilotOrchestrator
             "Active Store: {$context->storeName} (Currency: {$context->currencySymbol})",
             'Current Page: ' . ((string) ($pageContext['current_path'] ?? 'unknown')),
             'Preferred Language: ' . $effectiveLanguage,
+            'Language Policy: ' . $languagePolicy,
             'Response Tone: ' . $toneGuidance,
         ]);
 

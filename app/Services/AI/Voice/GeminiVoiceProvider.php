@@ -59,8 +59,8 @@ class GeminiVoiceProvider implements STTProviderInterface, TTSProviderInterface
         }
 
         $langInstruction = match ($language) {
-            'bn' => 'Bangla/mixed Bangla-English speech. Transcribe Bangla in Bengali script, English words in English.',
-            'en' => 'English speech. Transcribe in standard English.',
+            'bn' => 'Default store language is Bangla (বাংলা). Understand both Bangla and English speech naturally: transcribe Bangla in Bengali script and English in Latin script without forcing translation.',
+            'en' => 'Default store language is English. Understand both English and Bangla (বাংলা) speech naturally: transcribe English in Latin script and Bangla in Bengali script without forcing translation.',
             default => 'Bangla or English speech. Keep Bangla in Bengali script and English in Latin script.',
         };
 

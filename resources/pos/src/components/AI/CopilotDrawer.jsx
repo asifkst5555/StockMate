@@ -1,10 +1,13 @@
 import React, { useEffect, useRef, useState } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
+    faArrowLeft,
     faCheck,
+    faCheckCircle,
     faChevronDown,
     faCog,
     faCopy,
+    faExclamationCircle,
     faGlobe,
     faHand,
     faHeadset,
@@ -21,6 +24,7 @@ import {
     faThumbsDown,
     faThumbsUp,
     faTimes,
+    faUsers,
     faVolumeUp,
 } from "@fortawesome/free-solid-svg-icons";
 import apiConfig from "../../config/apiConfig";
@@ -77,17 +81,19 @@ const getContextSuggestions = (pathname, allowedCapabilities = null) => {
 
 const MASCOT_STATIC_URL = "/images/ai/stockmate-robot-static.png";
 
-const LANGUAGE_OPTIONS = [
-    { value: "auto", label: "Auto" },
-    { value: "en", label: "EN" },
-    { value: "bn", label: "বাংলা" },
-];
+const HEADER_LANGUAGE_LABELS = {
+    auto: "Auto",
+    en: "EN",
+    bn: "বাংলা",
+};
 
 const STORE_LANGUAGE_OPTIONS = [
-    { value: "auto", label: "Auto-Detect (EN / বাংলা)" },
-    { value: "en", label: "English (EN)" },
-    { value: "bn", label: "Bangla (বাংলা)" },
+    { value: "auto", label: "Auto", sublabel: "Automatically detect English or বাংলা per message" },
+    { value: "en", label: "English", sublabel: "Prefer English responses" },
+    { value: "bn", label: "বাংলা (Bangla)", sublabel: "Prefer Bangla responses" },
 ];
+
+const normalizePreferredLanguage = (val) => (["auto", "en", "bn"].includes(val) ? val : "auto");
 
 const STORE_TONE_OPTIONS = [
     { value: "professional", label: "Professional & Clear" },
@@ -119,7 +125,6 @@ const CopilotDrawer = ({
     const [historySearch, setHistorySearch] = useState("");
     const [copiedId, setCopiedId] = useState(null);
     const [language, setLanguage] = useState("auto");
-    const [langMenuOpen, setLangMenuOpen] = useState(false);
     const [isRecording, setIsRecording] = useState(false);
     const [micStatus, setMicStatus] = useState("idle"); // idle | requesting | recording | processing | ready | error
     const [micStatusText, setMicStatusText] = useState("");
@@ -168,7 +173,6 @@ const CopilotDrawer = ({
 
     const logRef = useRef(null);
     const inputRef = useRef(null);
-    const langMenuRef = useRef(null);
     const abortRef = useRef(null);
     const mediaRecorderRef = useRef(null);
     const mediaStreamRef = useRef(null);
@@ -196,7 +200,6 @@ const CopilotDrawer = ({
 
     useEffect(() => {
         if (!isOpen) {
-            setLangMenuOpen(false);
             return undefined;
         }
 
@@ -218,26 +221,6 @@ const CopilotDrawer = ({
             window.visualViewport?.removeEventListener("scroll", updateViewport);
         };
     }, [isOpen]);
-
-    useEffect(() => {
-        if (!langMenuOpen) return undefined;
-        const onPointerDown = (e) => {
-            if (langMenuRef.current && !langMenuRef.current.contains(e.target)) {
-                setLangMenuOpen(false);
-            }
-        };
-        const onKeyDown = (e) => {
-            if (e.key === "Escape") {
-                setLangMenuOpen(false);
-            }
-        };
-        document.addEventListener("mousedown", onPointerDown);
-        document.addEventListener("keydown", onKeyDown);
-        return () => {
-            document.removeEventListener("mousedown", onPointerDown);
-            document.removeEventListener("keydown", onKeyDown);
-        };
-    }, [langMenuOpen]);
 
     useEffect(() => {
         mountedRef.current = true;
@@ -320,9 +303,7 @@ const CopilotDrawer = ({
             const res = await apiConfig.get("ai/store-settings");
             const data = res?.data?.data;
             if (mountedRef.current && data && !Array.isArray(data)) {
-                const prefLang = ["auto", "en", "bn"].includes(data.preferred_language)
-                    ? data.preferred_language
-                    : "auto";
+                const prefLang = normalizePreferredLanguage(data.preferred_language);
                 const prefTone = ["professional", "friendly", "concise"].includes(data.tone)
                     ? data.tone
                     : "professional";
@@ -430,7 +411,7 @@ const CopilotDrawer = ({
             const saved = res?.data?.data;
             if (mountedRef.current) {
                 if (saved && !Array.isArray(saved)) {
-                    const nextLang = saved.preferred_language || storeSettingsForm.preferred_language;
+                    const nextLang = normalizePreferredLanguage(saved.preferred_language || storeSettingsForm.preferred_language);
                     const nextAutoPlay = Boolean(saved.voice_auto_play);
                     setLanguage(nextLang);
                     if (canUseVoice) {
@@ -579,6 +560,9 @@ const CopilotDrawer = ({
 
     const fetchTtsAudioSegment = async (text, signal) => {
         const token = Cookies.get("authToken") || localStorage.getItem(Tokens.ADMIN);
+        const ttsLanguage = language === "auto"
+            ? (/[\u0980-\u09FF]/.test(text) ? "bn" : "en")
+            : (/[\u0980-\u09FF]/.test(text) ? "bn" : normalizePreferredLanguage(language));
         const resp = await fetch(`${environment.URL}/api/ai/voice/synthesize`, {
             method: "POST",
             signal,
@@ -587,7 +571,7 @@ const CopilotDrawer = ({
                 Accept: "audio/wav, audio/mpeg, audio/*",
                 Authorization: `Bearer ${token}`,
             },
-            body: JSON.stringify({ text: text.slice(0, 1500), language }),
+            body: JSON.stringify({ text: text.slice(0, 1500), language: ttsLanguage }),
         });
         if (!resp.ok) {
             const errJson = await resp.json().catch(() => null);
@@ -1206,8 +1190,7 @@ const CopilotDrawer = ({
     };
 
     const lastUserMessage = [...messages].reverse().find((m) => m.role === "user")?.content || "";
-    const activeLanguageLabel =
-        LANGUAGE_OPTIONS.find((opt) => opt.value === language)?.label || "Auto";
+    const activeLanguageLabel = HEADER_LANGUAGE_LABELS[normalizePreferredLanguage(language)] || "Auto";
 
     return (
         <div
@@ -1245,58 +1228,15 @@ const CopilotDrawer = ({
                     </div>
                 </div>
                 <div className="sm-copilot-head-toolbar">
-                    <div ref={langMenuRef} className="sm-copilot-lang-wrap">
-                        <button
-                            type="button"
-                            className={`sm-copilot-lang-btn ${langMenuOpen ? "is-open" : ""}`}
-                            aria-label="Language preference"
-                            aria-haspopup="listbox"
-                            aria-expanded={langMenuOpen}
-                            title={`Language: ${activeLanguageLabel}`}
-                            onClick={() => setLangMenuOpen((prev) => !prev)}
-                        >
-                            <FontAwesomeIcon icon={faGlobe} className="sm-copilot-lang-globe" aria-hidden="true" />
-                            <span>{activeLanguageLabel}</span>
-                            <FontAwesomeIcon
-                                icon={faChevronDown}
-                                className={`sm-copilot-lang-caret ${langMenuOpen ? "is-rotated" : ""}`}
-                                aria-hidden="true"
-                            />
-                        </button>
-                        {langMenuOpen && (
-                            <div
-                                className="sm-copilot-lang-menu"
-                                role="listbox"
-                                aria-label="Language options"
-                            >
-                                {LANGUAGE_OPTIONS.map((opt) => {
-                                    const selected = language === opt.value;
-                                    return (
-                                        <button
-                                            key={opt.value}
-                                            type="button"
-                                            role="option"
-                                            aria-selected={selected}
-                                            className={`sm-copilot-lang-option ${selected ? "is-selected" : ""}`}
-                                            onClick={() => {
-                                                setLanguage(opt.value);
-                                                setLangMenuOpen(false);
-                                            }}
-                                        >
-                                            <span>{opt.label}</span>
-                                            {selected && (
-                                                <FontAwesomeIcon
-                                                    icon={faCheck}
-                                                    className="sm-copilot-lang-check"
-                                                    aria-hidden="true"
-                                                />
-                                            )}
-                                        </button>
-                                    );
-                                })}
-                            </div>
-                        )}
-                    </div>
+                    <span
+                        className="sm-copilot-lang-badge"
+                        role="status"
+                        aria-label={`Active store language: ${activeLanguageLabel}`}
+                        title="Language mode is managed in Store AI Preferences"
+                    >
+                        <FontAwesomeIcon icon={faGlobe} className="sm-copilot-lang-globe" aria-hidden="true" />
+                        <span>{activeLanguageLabel}</span>
+                    </span>
                     {canUseVoice && (
                         <button
                             type="button"
@@ -1360,86 +1300,120 @@ const CopilotDrawer = ({
             {showSettings && effectiveCanEditStoreSettings ? (
                 <form className="sm-copilot-log sm-copilot-settings-pane" onSubmit={saveStoreSettings}>
                     <div className="sm-copilot-settings-card">
-                        <div className="d-flex justify-content-between align-items-center mb-2">
-                            <div>
-                                <div className="fw-bold" style={{ color: "#092B48", fontSize: "0.92rem" }}>
+                        <div className="sm-copilot-settings-head">
+                            <div className="sm-copilot-settings-icon" aria-hidden="true">
+                                <FontAwesomeIcon icon={faCog} />
+                            </div>
+                            <div className="sm-copilot-settings-head-text">
+                                <div className="sm-copilot-settings-title">
                                     Store AI Preferences
                                 </div>
-                                <div className="text-muted" style={{ fontSize: "0.75rem" }}>
-                                    Configure defaults for your active store&apos;s Copilot experience.
+                                <div className="sm-copilot-settings-sub">
+                                    Configure language, tone, and voice defaults for this store.
                                 </div>
                             </div>
                         </div>
 
                         {storeSettingsLoading ? (
-                            <div className="text-muted fs-8 py-3 text-center">Loading store AI settings...</div>
+                            <div className="sm-copilot-settings-loading">
+                                Loading store AI settings...
+                            </div>
                         ) : (
-                            <div className="d-flex flex-column gap-3 mt-2">
-                                <div>
+                            <div className="sm-copilot-settings-body">
+                                <div className="sm-copilot-field">
                                     <label className="sm-copilot-setting-label" htmlFor="sm-store-ai-lang">
                                         Default Language
                                     </label>
                                     <AiSelect
                                         id="sm-store-ai-lang"
-                                        size="sm"
-                                        value={storeSettingsForm.preferred_language}
+                                        ariaLabel="Default Language"
+                                        size="md"
+                                        prefixIcon={faGlobe}
+                                        value={normalizePreferredLanguage(storeSettingsForm.preferred_language)}
                                         options={STORE_LANGUAGE_OPTIONS}
                                         onChange={(val) =>
-                                            setStoreSettingsForm({ ...storeSettingsForm, preferred_language: val })
+                                            setStoreSettingsForm({
+                                                ...storeSettingsForm,
+                                                preferred_language: normalizePreferredLanguage(val),
+                                            })
                                         }
                                     />
                                     <div className="sm-copilot-setting-help">
-                                        Auto detects English or Bangla (বাংলা) per message.
+                                        Auto detects English or বাংলা per message. English/বাংলা sets default reply language while still understanding both.
                                     </div>
                                 </div>
 
-                                <div>
+                                <div className="sm-copilot-field">
                                     <label className="sm-copilot-setting-label" htmlFor="sm-store-ai-tone">
                                         Response Preference (Tone)
                                     </label>
                                     <AiSelect
                                         id="sm-store-ai-tone"
-                                        size="sm"
+                                        ariaLabel="Response Preference (Tone)"
+                                        size="md"
                                         value={storeSettingsForm.tone}
                                         options={STORE_TONE_OPTIONS}
                                         onChange={(val) =>
                                             setStoreSettingsForm({ ...storeSettingsForm, tone: val })
                                         }
                                     />
+                                    <div className="sm-copilot-setting-help">
+                                        Shapes how Copilot structures sales, stock, and financial explanations.
+                                    </div>
                                 </div>
 
                                 {canUseVoice && (
                                     <div className="sm-copilot-setting-switch">
-                                        <div>
-                                            <div className="sm-copilot-setting-label mb-0">
-                                                Auto-Play Voice Replies
+                                        <div className="sm-copilot-switch-copy">
+                                            <div className="sm-copilot-switch-title-row">
+                                                <span className="sm-copilot-setting-label mb-0">
+                                                    Auto-Play Voice Replies
+                                                </span>
+                                                <span
+                                                    className={`sm-copilot-state-pill ${
+                                                        storeSettingsForm.voice_auto_play ? "is-on" : "is-off"
+                                                    }`}
+                                                >
+                                                    {storeSettingsForm.voice_auto_play ? "Enabled" : "Off"}
+                                                </span>
                                             </div>
                                             <div className="sm-copilot-setting-help m-0">
                                                 Automatically read Copilot replies aloud in this store.
                                             </div>
                                         </div>
-                                        <input
-                                            type="checkbox"
-                                            className="form-check-input"
+                                        <button
+                                            type="button"
+                                            role="switch"
                                             aria-label="Auto-Play Voice Replies"
-                                            checked={Boolean(storeSettingsForm.voice_auto_play)}
-                                            onChange={(e) =>
+                                            aria-checked={Boolean(storeSettingsForm.voice_auto_play)}
+                                            className={`sm-copilot-toggle-btn ${
+                                                storeSettingsForm.voice_auto_play ? "is-checked" : ""
+                                            }`}
+                                            onClick={() =>
                                                 setStoreSettingsForm({
                                                     ...storeSettingsForm,
-                                                    voice_auto_play: e.target.checked,
+                                                    voice_auto_play: !storeSettingsForm.voice_auto_play,
                                                 })
                                             }
-                                        />
+                                        >
+                                            <span className="sm-copilot-toggle-thumb" />
+                                        </button>
                                     </div>
                                 )}
 
                                 {effectiveCanUseCustomInstructions ? (
-                                    <div>
-                                        <div className="d-flex justify-content-between align-items-center">
-                                            <label className="sm-copilot-setting-label" htmlFor="sm-store-ai-instructions">
+                                    <div className="sm-copilot-field">
+                                        <div className="sm-copilot-field-head">
+                                            <label className="sm-copilot-setting-label mb-0" htmlFor="sm-store-ai-instructions">
                                                 Store Custom Instructions
                                             </label>
-                                            <span className="sm-copilot-setting-help m-0">
+                                            <span
+                                                className={`sm-copilot-char-badge ${
+                                                    (storeSettingsForm.custom_instructions || "").length >= 1800
+                                                        ? "is-near-limit"
+                                                        : ""
+                                                }`}
+                                            >
                                                 {(storeSettingsForm.custom_instructions || "").length} / 2,000
                                             </span>
                                         </div>
@@ -1447,8 +1421,8 @@ const CopilotDrawer = ({
                                             id="sm-store-ai-instructions"
                                             rows={3}
                                             maxLength={2000}
-                                            className="form-control form-control-sm"
-                                            placeholder="e.g., Always mention BDT currency and highlight items below 7 days of stock."
+                                            className="sm-copilot-settings-textarea"
+                                            placeholder="e.g., Always quote prices in BDT and highlight items below 7 days of stock."
                                             value={storeSettingsForm.custom_instructions}
                                             onChange={(e) =>
                                                 setStoreSettingsForm({
@@ -1471,121 +1445,191 @@ const CopilotDrawer = ({
                                             storeSettingsStatus.type === "error" ? "is-error" : "is-success"
                                         }`}
                                     >
-                                        {storeSettingsStatus.text}
+                                        <FontAwesomeIcon
+                                            icon={storeSettingsStatus.type === "error" ? faExclamationCircle : faCheckCircle}
+                                            className="sm-copilot-alert-icon"
+                                            aria-hidden="true"
+                                        />
+                                        <span>{storeSettingsStatus.text}</span>
                                     </div>
                                 )}
 
-                                <div className="d-flex justify-content-end gap-2 pt-1">
+                                <div className="sm-copilot-settings-actions">
                                     <button
                                         type="button"
-                                        className="btn btn-sm btn-outline-secondary"
+                                        className="sm-copilot-btn sm-copilot-btn-secondary"
                                         disabled={storeSettingsSaving}
                                         onClick={() => setShowSettings(false)}
                                     >
-                                        Back to Chat
+                                        <FontAwesomeIcon icon={faArrowLeft} aria-hidden="true" />
+                                        <span>Back to Chat</span>
                                     </button>
                                     <button
                                         type="submit"
-                                        className="btn btn-sm btn-primary"
+                                        className="sm-copilot-btn sm-copilot-btn-primary"
                                         disabled={storeSettingsSaving}
                                     >
-                                        {storeSettingsSaving ? "Saving..." : "Save Preferences"}
+                                        {storeSettingsSaving ? (
+                                            <span>Saving...</span>
+                                        ) : (
+                                            <>
+                                                <FontAwesomeIcon icon={faCheck} aria-hidden="true" />
+                                                <span>Save Preferences</span>
+                                            </>
+                                        )}
                                     </button>
                                 </div>
-
-                                {effectiveCanManageUserAccess && (
-                                    <div className="pt-3 mt-2 border-top">
-                                        <div className="fw-bold" style={{ color: "#092B48", fontSize: "0.86rem" }}>
-                                            Team User AI Access
-                                        </div>
-                                        <div className="sm-copilot-setting-help mb-2">
-                                            Restrict Copilot, Voice AI, or custom instructions per store staff member within plan limits.
-                                        </div>
-                                        {teamLoading ? (
-                                            <div className="text-muted fs-8">Loading store users...</div>
-                                        ) : teamUsers.length > 0 ? (
-                                            <div className="d-flex flex-column gap-2">
-                                                <AiSelect
-                                                    id="sm-store-team-user"
-                                                    size="sm"
-                                                    value={selectedTeamUserId}
-                                                    options={teamUsers.map((u) => ({
-                                                        value: String(u.id),
-                                                        label: `${u.name} (${u.role_name || "no_role"})`,
-                                                    }))}
-                                                    onChange={(uid) => {
-                                                        setSelectedTeamUserId(uid);
-                                                        setTeamStatus(null);
-                                                        const found = teamUsers.find((u) => String(u.id) === String(uid));
-                                                        if (found) {
-                                                            setTeamPolicy({
-                                                                copilot_enabled: found.policy?.copilot_enabled ?? null,
-                                                                voice_enabled: found.policy?.voice_enabled ?? null,
-                                                                custom_instructions_enabled:
-                                                                    found.policy?.custom_instructions_enabled ?? null,
-                                                            });
-                                                        }
-                                                    }}
-                                                />
-                                                <div className="sm-copilot-setting-switch">
-                                                    <span className="sm-copilot-setting-label mb-0">Allow AI Copilot</span>
-                                                    <input
-                                                        type="checkbox"
-                                                        className="form-check-input"
-                                                        checked={teamPolicy.copilot_enabled !== false}
-                                                        onChange={(e) =>
-                                                            setTeamPolicy({
-                                                                ...teamPolicy,
-                                                                copilot_enabled: e.target.checked ? true : false,
-                                                            })
-                                                        }
-                                                    />
-                                                </div>
-                                                {teamPlanCaps?.ai_voice !== false && (
-                                                    <div className="sm-copilot-setting-switch">
-                                                        <span className="sm-copilot-setting-label mb-0">Allow Voice AI</span>
-                                                        <input
-                                                            type="checkbox"
-                                                            className="form-check-input"
-                                                            checked={teamPolicy.voice_enabled !== false}
-                                                            onChange={(e) =>
-                                                                setTeamPolicy({
-                                                                    ...teamPolicy,
-                                                                    voice_enabled: e.target.checked ? true : false,
-                                                                })
-                                                            }
-                                                        />
-                                                    </div>
-                                                )}
-                                                {teamStatus?.text && (
-                                                    <div
-                                                        role="status"
-                                                        className={`sm-copilot-setting-alert ${
-                                                            teamStatus.type === "error" ? "is-error" : "is-success"
-                                                        }`}
-                                                    >
-                                                        {teamStatus.text}
-                                                    </div>
-                                                )}
-                                                <div className="d-flex justify-content-end">
-                                                    <button
-                                                        type="button"
-                                                        className="btn btn-sm btn-outline-primary"
-                                                        disabled={teamSaving}
-                                                        onClick={saveTeamPolicy}
-                                                    >
-                                                        {teamSaving ? "Updating..." : "Update User AI Access"}
-                                                    </button>
-                                                </div>
-                                            </div>
-                                        ) : (
-                                            <div className="text-muted fs-8">No team members found in this store.</div>
-                                        )}
-                                    </div>
-                                )}
                             </div>
                         )}
                     </div>
+
+                    {effectiveCanManageUserAccess && (
+                        <div className="sm-copilot-settings-card">
+                            <div className="sm-copilot-settings-head">
+                                <div className="sm-copilot-settings-icon is-navy" aria-hidden="true">
+                                    <FontAwesomeIcon icon={faUsers} />
+                                </div>
+                                <div className="sm-copilot-settings-head-text">
+                                    <div className="sm-copilot-settings-title">
+                                        Team User AI Access
+                                    </div>
+                                    <div className="sm-copilot-settings-sub">
+                                        Restrict Copilot, Voice AI, or custom instructions per staff member within plan limits.
+                                    </div>
+                                </div>
+                            </div>
+
+                            {teamLoading ? (
+                                <div className="sm-copilot-settings-loading">Loading store users...</div>
+                            ) : teamUsers.length > 0 ? (
+                                <div className="sm-copilot-settings-body">
+                                    <div className="sm-copilot-field">
+                                        <label className="sm-copilot-setting-label" htmlFor="sm-store-team-user">
+                                            Select Staff Member
+                                        </label>
+                                        <AiSelect
+                                            id="sm-store-team-user"
+                                            ariaLabel="Select Staff Member"
+                                            size="md"
+                                            value={selectedTeamUserId}
+                                            options={teamUsers.map((u) => ({
+                                                value: String(u.id),
+                                                label: `${u.name} (${u.role_name || "no_role"})`,
+                                            }))}
+                                            onChange={(uid) => {
+                                                setSelectedTeamUserId(uid);
+                                                setTeamStatus(null);
+                                                const found = teamUsers.find((u) => String(u.id) === String(uid));
+                                                if (found) {
+                                                    setTeamPolicy({
+                                                        copilot_enabled: found.policy?.copilot_enabled ?? null,
+                                                        voice_enabled: found.policy?.voice_enabled ?? null,
+                                                        custom_instructions_enabled:
+                                                            found.policy?.custom_instructions_enabled ?? null,
+                                                    });
+                                                }
+                                            }}
+                                        />
+                                    </div>
+
+                                    <div className="sm-copilot-setting-switch">
+                                        <div className="sm-copilot-switch-copy">
+                                            <div className="sm-copilot-switch-title-row">
+                                                <span className="sm-copilot-setting-label mb-0">Allow AI Copilot</span>
+                                                <span
+                                                    className={`sm-copilot-state-pill ${
+                                                        teamPolicy.copilot_enabled !== false ? "is-on" : "is-off"
+                                                    }`}
+                                                >
+                                                    {teamPolicy.copilot_enabled !== false ? "Allowed" : "Restricted"}
+                                                </span>
+                                            </div>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            role="switch"
+                                            aria-label="Allow AI Copilot"
+                                            aria-checked={teamPolicy.copilot_enabled !== false}
+                                            className={`sm-copilot-toggle-btn ${
+                                                teamPolicy.copilot_enabled !== false ? "is-checked" : ""
+                                            }`}
+                                            onClick={() =>
+                                                setTeamPolicy({
+                                                    ...teamPolicy,
+                                                    copilot_enabled: teamPolicy.copilot_enabled === false,
+                                                })
+                                            }
+                                        >
+                                            <span className="sm-copilot-toggle-thumb" />
+                                        </button>
+                                    </div>
+
+                                    {teamPlanCaps?.ai_voice !== false && (
+                                        <div className="sm-copilot-setting-switch">
+                                            <div className="sm-copilot-switch-copy">
+                                                <div className="sm-copilot-switch-title-row">
+                                                    <span className="sm-copilot-setting-label mb-0">Allow Voice AI</span>
+                                                    <span
+                                                        className={`sm-copilot-state-pill ${
+                                                            teamPolicy.voice_enabled !== false ? "is-on" : "is-off"
+                                                        }`}
+                                                    >
+                                                        {teamPolicy.voice_enabled !== false ? "Allowed" : "Restricted"}
+                                                    </span>
+                                                </div>
+                                            </div>
+                                            <button
+                                                type="button"
+                                                role="switch"
+                                                aria-label="Allow Voice AI"
+                                                aria-checked={teamPolicy.voice_enabled !== false}
+                                                className={`sm-copilot-toggle-btn ${
+                                                    teamPolicy.voice_enabled !== false ? "is-checked" : ""
+                                                }`}
+                                                onClick={() =>
+                                                    setTeamPolicy({
+                                                        ...teamPolicy,
+                                                        voice_enabled: teamPolicy.voice_enabled === false,
+                                                    })
+                                                }
+                                            >
+                                                <span className="sm-copilot-toggle-thumb" />
+                                            </button>
+                                        </div>
+                                    )}
+
+                                    {teamStatus?.text && (
+                                        <div
+                                            role="status"
+                                            className={`sm-copilot-setting-alert ${
+                                                teamStatus.type === "error" ? "is-error" : "is-success"
+                                            }`}
+                                        >
+                                            <FontAwesomeIcon
+                                                icon={teamStatus.type === "error" ? faExclamationCircle : faCheckCircle}
+                                                className="sm-copilot-alert-icon"
+                                                aria-hidden="true"
+                                            />
+                                            <span>{teamStatus.text}</span>
+                                        </div>
+                                    )}
+
+                                    <div className="sm-copilot-settings-actions is-single">
+                                        <button
+                                            type="button"
+                                            className="sm-copilot-btn sm-copilot-btn-navy-outline"
+                                            disabled={teamSaving}
+                                            onClick={saveTeamPolicy}
+                                        >
+                                            {teamSaving ? "Updating..." : "Update User AI Access"}
+                                        </button>
+                                    </div>
+                                </div>
+                            ) : (
+                                <div className="sm-copilot-settings-loading">No team members found in this store.</div>
+                            )}
+                        </div>
+                    )}
                 </form>
             ) : showHistory ? (
                 <div className="sm-copilot-log">

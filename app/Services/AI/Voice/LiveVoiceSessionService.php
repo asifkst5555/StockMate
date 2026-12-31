@@ -69,11 +69,21 @@ class LiveVoiceSessionService
                 ? (string) $options['voice']
                 : $defaultVoice;
 
-            $lang = in_array($options['language'] ?? '', ['auto', 'en', 'bn'], true)
-                ? (string) $options['language']
-                : $this->configService->string('ai_voice_default_language', 'ai.voice.default_language', 'auto');
-
             $storeSetting = AiStoreSetting::where('tenant_id', $context->tenantId)->first();
+            $requestedLang = in_array($options['language'] ?? '', ['auto', 'en', 'bn'], true)
+                ? (string) $options['language']
+                : null;
+            $storeLang = in_array($storeSetting?->preferred_language, ['auto', 'en', 'bn'], true)
+                ? (string) $storeSetting->preferred_language
+                : null;
+            $defaultVoiceLang = $this->configService->string('ai_voice_default_language', 'ai.voice.default_language', 'auto');
+            if (! in_array($defaultVoiceLang, ['auto', 'en', 'bn'], true)) {
+                $defaultVoiceLang = 'auto';
+            }
+            $lang = ($requestedLang !== null && $requestedLang !== 'auto')
+                ? $requestedLang
+                : ($storeLang ?? ($requestedLang ?? $defaultVoiceLang));
+
             $systemInstruction = $this->buildLiveSystemInstruction($context, $lang, $storeSetting);
 
             $setup = [
@@ -438,9 +448,9 @@ class LiveVoiceSessionService
     private function buildLiveSystemInstruction(AICopilotContext $context, string $language, ?AiStoreSetting $storeSetting): string
     {
         $langRule = match ($language) {
-            'bn' => 'Respond naturally and concisely in conversational Bangla (বাংলা), using Bengali script for numbers/explanations when natural.',
-            'en' => 'Respond naturally and concisely in spoken English.',
-            default => 'Respond in the same language the user speaks (Bangla / বাংলা or English).',
+            'bn' => 'Respond naturally and concisely in conversational Bangla (বাংলা) by default, while understanding both Bangla and English seamlessly; match English if the user speaks clearly in English.',
+            'en' => 'Respond naturally and concisely in spoken English by default, while understanding both English and Bangla (বাংলা) seamlessly; reply in Bangla if the user speaks clearly in Bangla.',
+            default => 'Automatically detect whether the user speaks Bangla (বাংলা) or English and respond naturally and concisely in the same language.',
         };
 
         $custom = filled($storeSetting?->custom_instructions)

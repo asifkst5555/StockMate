@@ -275,7 +275,48 @@ class Phase15SafeSettingsConfigurationTest extends TestCase
         $this->postJson("/api/ai/conversations/{$uuid}/messages", ['message' => 'Hello'])->assertStatus(200);
 
         $this->assertStringContainsString('Preferred Language: bn', $capturedSystemPrompt);
+        $this->assertStringContainsString('Language Policy:', $capturedSystemPrompt);
         $this->assertStringContainsString('Response Tone: concise', $capturedSystemPrompt);
         $this->assertStringContainsString('Always reply in BDT.', $capturedSystemPrompt);
+    }
+
+    public function test_store_language_auto_en_bn_all_persist_and_apply_bilingual_prompt_policy(): void
+    {
+        Sanctum::actingAs($this->superAdmin);
+        $this->putJson('/api/sadmin/ai/routing/settings', [
+            'settings' => [
+                'ai_default_language' => 'auto',
+            ],
+        ])->assertStatus(200);
+
+        $tenant = $this->createTenantWithAiPlan('bilingual_prefs', ['ai_copilot', 'ai_voice']);
+        Sanctum::actingAs($tenant['owner']);
+
+        // Default inherits 'auto' cleanly
+        $this->getJson('/api/ai/store-settings')
+            ->assertStatus(200)
+            ->assertJsonPath('data.preferred_language', 'auto');
+
+        // Saving 'en', 'bn', and 'auto' all persist accurately
+        $this->putJson('/api/ai/store-settings', ['preferred_language' => 'en'])
+            ->assertStatus(200)
+            ->assertJsonPath('data.preferred_language', 'en');
+        $this->putJson('/api/ai/store-settings', ['preferred_language' => 'bn'])
+            ->assertStatus(200)
+            ->assertJsonPath('data.preferred_language', 'bn');
+        $this->putJson('/api/ai/store-settings', ['preferred_language' => 'auto'])
+            ->assertStatus(200)
+            ->assertJsonPath('data.preferred_language', 'auto');
+
+        $capturedPrompt = '';
+        StubAIProvider::fakeUsing(function (AIRequestDTO $req) use (&$capturedPrompt): AIResponseDTO {
+            $capturedPrompt = $req->systemPrompt;
+            return new AIResponseDTO(content: 'বাংলা এবং ইংরেজি দুইটিই বুঝতে পারছি।', provider: 'stub', model: 'stub-copilot');
+        });
+
+        $uuid = $this->postJson('/api/ai/conversations')->assertStatus(200)->json('data.uuid');
+        $this->postJson("/api/ai/conversations/{$uuid}/messages", ['message' => 'আজকের বিক্রি কত?'])->assertStatus(200);
+        $this->assertStringContainsString('Preferred Language: auto', $capturedPrompt);
+        $this->assertStringContainsString('Automatically detect', $capturedPrompt);
     }
 }

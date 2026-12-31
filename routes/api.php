@@ -1,6 +1,9 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\AI\CopilotActionController;
+use App\Http\Controllers\AI\CopilotConversationController;
+use App\Http\Controllers\AI\VoiceController;
 use App\Http\Controllers\API\AuthController;
 use App\Http\Controllers\StoreAPIController;
 use App\Http\Controllers\API\HoldAPIController;
@@ -753,20 +756,31 @@ Route::middleware(['auth:sanctum', 'verified', 'active_user'])->group(function (
         });
 
         Route::middleware(['permission:export_custom_reports|manage_reports', 'plan_feature:reports'])->group(function () {
-            Route::get('sales-report-excel', [ReportAPIController::class, 'getWarehouseSaleReportExcel'])->name('report-getSaleReportExcel');
-            Route::get('payment-report-excel', [ReportAPIController::class, 'getPaymentReportExcel']);
-            Route::get('purchases-report-excel', [ReportAPIController::class, 'getWarehousePurchaseReportExcel']);
-            Route::get('sales-return-report-excel', [ReportAPIController::class, 'getWarehouseSaleReturnReportExcel'])->name('report-getSaleReturnReportExcel');
-            Route::get('purchases-return-report-excel', [ReportAPIController::class, 'getWarehousePurchaseReturnReportExcel'])->name('report-getPurchaseReturnReportExcel');
-            Route::get('expense-report-excel', [ReportAPIController::class, 'getWarehouseExpenseReportExcel'])->name('report-getExpenseReportExcel');
-            Route::get('total-sale-report-excel', [ReportAPIController::class, 'getSalesReportExcel'])->name('report-getSalesReportExcel');
-            Route::get('total-purchase-report-excel', [ReportAPIController::class, 'getPurchaseReportExcel']);
-            Route::get('top-selling-product-report-excel', [ReportAPIController::class, 'getSellingProductReportExcel']);
-            Route::get('stock-report-excel', [ReportAPIController::class, 'stockReportExcel'])->name('report-stockReportExcel');
-            Route::get('get-product-sale-report-excel', [ReportAPIController::class, 'getProductSaleReportExport']);
-            Route::get('get-product-purchase-report-excel', [ReportAPIController::class, 'getPurchaseProductReportExport']);
-            Route::get('get-product-sale-return-report-excel', [ReportAPIController::class, 'getSaleReturnProductReportExport']);
-            Route::get('get-product-purchase-return-report-excel', [ReportAPIController::class, 'getPurchaseReturnProductReportExport']);
+            Route::middleware(['permission:view_sales_reports|manage_reports'])->group(function () {
+                Route::get('sales-report-excel', [ReportAPIController::class, 'getWarehouseSaleReportExcel'])->name('report-getSaleReportExcel');
+                Route::get('payment-report-excel', [ReportAPIController::class, 'getPaymentReportExcel']);
+                Route::get('sales-return-report-excel', [ReportAPIController::class, 'getWarehouseSaleReturnReportExcel'])->name('report-getSaleReturnReportExcel');
+                Route::get('total-sale-report-excel', [ReportAPIController::class, 'getSalesReportExcel'])->name('report-getSalesReportExcel');
+                Route::get('get-product-sale-report-excel', [ReportAPIController::class, 'getProductSaleReportExport']);
+                Route::get('get-product-sale-return-report-excel', [ReportAPIController::class, 'getSaleReturnProductReportExport']);
+            });
+
+            Route::middleware(['permission:view_cost_margin_reports|manage_purchase|manage_reports'])->group(function () {
+                Route::get('purchases-report-excel', [ReportAPIController::class, 'getWarehousePurchaseReportExcel']);
+                Route::get('purchases-return-report-excel', [ReportAPIController::class, 'getWarehousePurchaseReturnReportExcel'])->name('report-getPurchaseReturnReportExcel');
+                Route::get('total-purchase-report-excel', [ReportAPIController::class, 'getPurchaseReportExcel']);
+                Route::get('get-product-purchase-report-excel', [ReportAPIController::class, 'getPurchaseProductReportExport']);
+                Route::get('get-product-purchase-return-report-excel', [ReportAPIController::class, 'getPurchaseReturnProductReportExport']);
+            });
+
+            Route::middleware(['permission:view_operational_reports|manage_reports'])->group(function () {
+                Route::get('top-selling-product-report-excel', [ReportAPIController::class, 'getSellingProductReportExcel']);
+                Route::get('stock-report-excel', [ReportAPIController::class, 'stockReportExcel'])->name('report-stockReportExcel');
+            });
+
+            Route::middleware(['permission:view_operational_reports|manage_expenses|manage_reports'])->group(function () {
+                Route::get('expense-report-excel', [ReportAPIController::class, 'getWarehouseExpenseReportExcel'])->name('report-getExpenseReportExcel');
+            });
 
             // Phase 4B-4 Custom Data Export, Custom Report Builder, Templates & Schedules
             Route::get('custom-reports/modules', [CustomReportAPIController::class, 'modules']);
@@ -872,9 +886,43 @@ Route::middleware(['auth:sanctum', 'verified', 'active_user'])->group(function (
             Route::resource('coupon-codes', CouponCodeAPIController::class);
         });
         Route::get('front-setting', [SettingAPIController::class, 'getFrontSettingsValue'])->name('front-settings');
-        Route::middleware('permission:manage_reports|manage_sale|manage_purchase|manage_pos_screen|manage_setting')->group(function () {
-            Route::get('private-files/{path}', [SecureFileController::class, 'download'])->where('path', '.*')->name('private-files.download');
-        });
+        Route::get('private-files/{path}', [SecureFileController::class, 'download'])->where('path', '.*')->name('private-files.download');
+
+        // StockMate AI Copilot Routes (Tenant + Subscription + PlanFeature + User-Wise AI Policy + Rate-Limited)
+        Route::middleware(['active_role', 'plan_feature:ai_copilot', 'ai_access'])
+            ->prefix('ai')
+            ->group(function () {
+                Route::middleware('throttle:ai-chat')->group(function () {
+                    Route::get('conversations', [CopilotConversationController::class, 'index']);
+                    Route::post('conversations', [CopilotConversationController::class, 'store']);
+                    Route::get('conversations/{uuid}', [CopilotConversationController::class, 'show']);
+                    Route::delete('conversations/{uuid}', [CopilotConversationController::class, 'destroy']);
+                    Route::post('conversations/{uuid}/messages', [CopilotConversationController::class, 'sendMessage']);
+                    Route::post('conversations/{uuid}/stream', [CopilotConversationController::class, 'streamMessage']);
+                    Route::post('messages/{aiMessage}/feedback', [CopilotConversationController::class, 'feedback'])->whereNumber('aiMessage');
+                    Route::get('store-settings', [CopilotConversationController::class, 'getStoreSettings']);
+                    Route::put('store-settings', [CopilotConversationController::class, 'updateStoreSettings']);
+
+                    Route::middleware('role_or_permission:superadmin|admin|manage_users|edit_users|manage_roles|edit_roles|manage_setting')->group(function () {
+                        Route::get('user-access', [\App\Http\Controllers\AI\AiUserAccessController::class, 'index']);
+                        Route::put('user-access/{user}', [\App\Http\Controllers\AI\AiUserAccessController::class, 'update'])->whereNumber('user');
+                    });
+
+                    Route::get('actions', [CopilotActionController::class, 'index']);
+                    Route::middleware('plan_feature:ai_actions')->group(function () {
+                        Route::post('actions/{uuid}/confirm', [CopilotActionController::class, 'confirm']);
+                        Route::post('actions/{uuid}/cancel', [CopilotActionController::class, 'cancel']);
+                    });
+                });
+
+                Route::middleware(['plan_feature:ai_voice', 'ai_access:voice', 'throttle:ai-voice'])->prefix('voice')->group(function () {
+                    Route::post('transcribe', [VoiceController::class, 'transcribe']);
+                    Route::post('synthesize', [VoiceController::class, 'synthesize']);
+                    Route::post('live/session', [\App\Http\Controllers\AI\VoiceLiveController::class, 'startSession']);
+                    Route::post('live/session/{sessionId}/tool-call', [\App\Http\Controllers\AI\VoiceLiveController::class, 'executeToolCall']);
+                    Route::post('live/session/{sessionId}/end', [\App\Http\Controllers\AI\VoiceLiveController::class, 'endSession']);
+                });
+            });
     });
 });
 
